@@ -28,8 +28,17 @@ class CommunicationController
             "CREATE TABLE IF NOT EXISTS aurora_message_attachments (
                 id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, message_id BIGINT UNSIGNED NOT NULL,
                 original_name VARCHAR(255) NOT NULL, stored_name VARCHAR(255) NOT NULL,
-                mime_type VARCHAR(120) NOT NULL, size_bytes BIGINT UNSIGNED NOT NULL, created_at DATETIME NOT NULL,
+                mime_type VARCHAR(120) NOT NULL, size_bytes BIGINT UNSIGNED NOT NULL,
+                storage_mode VARCHAR(16) NOT NULL DEFAULT 'database', checksum_sha256 CHAR(64) NULL,
+                created_at DATETIME NOT NULL,
                 UNIQUE KEY uq_attachment_message(message_id), KEY idx_attachment_message(message_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci",
+            "CREATE TABLE IF NOT EXISTS aurora_message_attachment_chunks (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                attachment_id BIGINT UNSIGNED NOT NULL, chunk_index INT UNSIGNED NOT NULL,
+                chunk_size INT UNSIGNED NOT NULL, chunk_data MEDIUMBLOB NOT NULL, created_at DATETIME NOT NULL,
+                UNIQUE KEY uq_attachment_chunk(attachment_id,chunk_index),
+                KEY idx_attachment_chunks_attachment(attachment_id)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci",
             "CREATE TABLE IF NOT EXISTS aurora_message_reactions (
                 message_id BIGINT UNSIGNED NOT NULL, actor_system VARCHAR(8) NOT NULL,
@@ -95,12 +104,17 @@ class CommunicationController
             $found = $db->query("SHOW COLUMNS FROM aurora_internal_messages LIKE '{$name}'");
             if ((!$found || !$found->num_rows) && !$db->query("ALTER TABLE aurora_internal_messages ADD COLUMN `{$name}` {$definition}")) return false;
         }
+        foreach (array('storage_mode'=>"VARCHAR(16) NOT NULL DEFAULT 'filesystem' AFTER size_bytes",'checksum_sha256'=>'CHAR(64) NULL AFTER storage_mode') as $name=>$definition) {
+            $found = $db->query("SHOW COLUMNS FROM aurora_message_attachments LIKE '{$name}'");
+            if ((!$found || !$found->num_rows) && !$db->query("ALTER TABLE aurora_message_attachments ADD COLUMN `{$name}` {$definition}")) return false;
+        }
         $reactionColumn=$db->query("SHOW COLUMNS FROM aurora_message_reactions LIKE 'emoji'");
         $reactionDefinition=$reactionColumn?$reactionColumn->fetch_assoc():null;
         if($reactionDefinition&&strtolower($reactionDefinition['Type'])!=='varchar(191)'&&!$db->query("ALTER TABLE aurora_message_reactions MODIFY emoji VARCHAR(191) NOT NULL"))return false;
         $indexes = array(
             'aurora_internal_messages'=>array('idx_message_thread'=>'sender_system,sender_user_id,recipient_system,recipient_user_id,id'),
             'aurora_message_attachments'=>array('idx_attachment_message'=>'message_id'),
+            'aurora_message_attachment_chunks'=>array('idx_attachment_chunks_attachment'=>'attachment_id'),
             'aurora_message_reactions'=>array('idx_reaction_message'=>'message_id'),
             'aurora_message_pins'=>array('idx_message_pins_actor'=>'actor_system,actor_user_id,created_at'),
             'aurora_message_events'=>array('idx_message_events_message'=>'message_id,created_at','idx_message_events_actor'=>'actor_system,actor_user_id,created_at'),
@@ -277,8 +291,30 @@ class CommunicationController
         if(in_array(strtolower($mime),array('text/html','image/svg+xml','application/x-php','application/x-httpd-php','application/x-msdownload'),true))jsonResponse(array('success'=>false,'message'=>'Định dạng tệp này không được phép.'),422);
         $dir=$this->uploadDir();if(!is_dir($dir)&&!mkdir($dir,0775,true))jsonResponse(array('success'=>false,'message'=>'Không thể tạo thư mục lưu tệp.'),500);
         $ext=preg_replace('/[^a-z0-9]/','',strtolower(pathinfo($file['name'],PATHINFO_EXTENSION)));$random=function_exists('random_bytes')?bin2hex(random_bytes(18)):sha1(uniqid((string)mt_rand(),true));$stored=$random.($ext?'.'.$ext:'');
-        if(!move_uploaded_file($file['tmp_name'],$dir.DIRECTORY_SEPARATOR.$stored))jsonResponse(array('success'=>false,'message'=>'Không thể lưu tệp đính kèm.'),500);
-        return array('original'=>substr(basename(str_replace('\\','/',$file['name'])),0,255),'stored'=>$stored,'mime'=>$mime,'size'=>(int)$file['size'],'type'=>strpos($mime,'image/')===0?'image':(strpos($mime,'audio/')===0?'audio':'file'));
+        $path=$dir.DIRECTORY_SEPARATOR.$stored;
+        if(!move_uploaded_file($file['tmp_name'],$path))jsonResponse(array('success'=>false,'message'=>'Không thể lưu tệp đính kèm.'),500);
+        return array('original'=>substr(basename(str_replace('\\','/',$file['name'])),0,255),'stored'=>$stored,'path'=>$path,'mime'=>$mime,'size'=>(int)$file['size'],'checksum'=>hash_file('sha256',$path),'type'=>strpos($mime,'image/')===0?'image':(strpos($mime,'audio/')===0?'audio':'file'));
+    }
+
+    private function storeAttachmentChunks($attachmentId,$path)
+    {
+        $handle=@fopen($path,'rb');
+        if(!$handle)return false;
+        $statement=$this->db->prepare("INSERT INTO aurora_message_attachment_chunks(attachment_id,chunk_index,chunk_size,chunk_data,created_at) VALUES(?,?,?,?,NOW())");
+        if(!$statement){fclose($handle);return false;}
+        $index=0;$size=0;$blob=null;
+        $statement->bind_param('iiib',$attachmentId,$index,$size,$blob);
+        $ok=true;
+        while(!feof($handle)){
+            $chunk=fread($handle,524288);
+            if($chunk===false){$ok=false;break;}
+            if($chunk==='')break;
+            $size=strlen($chunk);$blob=null;
+            if(!$statement->send_long_data(3,$chunk)||!$statement->execute()){$ok=false;break;}
+            $index++;
+        }
+        fclose($handle);$statement->close();
+        return $ok&&$index>0;
     }
 
     private function react($me,$system,$id,$input)
@@ -386,7 +422,7 @@ class CommunicationController
         if($reply){$thread=$system==='group'?"m.group_id={$id}":$this->thread($me,$system,$id);$result=$this->db->query("SELECT m.id FROM aurora_internal_messages m WHERE m.id={$reply} AND m.deleted_at IS NULL AND {$thread} LIMIT 1");if(!$result||!$result->fetch_assoc())jsonResponse(array('success'=>false,'message'=>'Tin nhắn trả lời không hợp lệ.'),422);}
         $upload=$file?$this->saveUpload($file):null;$c=$this->db->real_escape_string($content);$t=$this->db->real_escape_string($topic);$type=$upload?$upload['type']:'text';$this->db->query('START TRANSACTION');
         $groupId=$system==='group'?$id:'NULL';$recipient=$system==='group'?'group':$system;$ok=$this->db->query("INSERT INTO aurora_internal_messages(sender_system,sender_user_id,recipient_system,recipient_user_id,group_id,content,topic_tag,reply_to_id,message_type,created_at,updated_at) VALUES('tms',{$me},'{$recipient}',{$id},{$groupId},'{$c}','{$t}',".($reply?$reply:'NULL').",'{$type}',NOW(),NOW())");$messageId=(int)$this->db->insert_id;if($ok&&$system==='group')$ok=$this->db->query("UPDATE aurora_chat_groups SET updated_at=NOW() WHERE id={$id}");
-        if($ok&&$upload){$o=$this->db->real_escape_string($upload['original']);$s=$this->db->real_escape_string($upload['stored']);$m=$this->db->real_escape_string($upload['mime']);$ok=$this->db->query("INSERT INTO aurora_message_attachments(message_id,original_name,stored_name,mime_type,size_bytes,created_at) VALUES({$messageId},'{$o}','{$s}','{$m}',{$upload['size']},NOW())");}
+        if($ok&&$upload){$o=$this->db->real_escape_string($upload['original']);$s=$this->db->real_escape_string($upload['stored']);$m=$this->db->real_escape_string($upload['mime']);$checksum=$this->db->real_escape_string($upload['checksum']);$ok=$this->db->query("INSERT INTO aurora_message_attachments(message_id,original_name,stored_name,mime_type,size_bytes,storage_mode,checksum_sha256,created_at) VALUES({$messageId},'{$o}','{$s}','{$m}',{$upload['size']},'database','{$checksum}',NOW())");if($ok)$ok=$this->storeAttachmentChunks((int)$this->db->insert_id,$upload['path']);}
         if(!$ok){$error=$this->db->error;$this->db->query('ROLLBACK');if($upload)@unlink($this->uploadDir().DIRECTORY_SEPARATOR.$upload['stored']);jsonResponse(array('success'=>false,'message'=>'Không thể gửi tin nhắn: '.$error),500);}
         $this->db->query('COMMIT');$ref=$this->db->real_escape_string($this->conversationRef($system,$id));$this->db->query("UPDATE aurora_conversation_preferences SET is_hidden=0,updated_at=NOW() WHERE actor_system='tms' AND actor_user_id={$me} AND conversation_ref='{$ref}'");jsonResponse(array('success'=>true,'data'=>array('id'=>$messageId)),201);
     }
@@ -395,8 +431,8 @@ class CommunicationController
     {
         $user=requireAdmin();if(!self::ensureSchema($this->db))$this->failDatabase('Không thể chuẩn bị dữ liệu tệp.');$id=(int)(isset($_GET['id'])?$_GET['id']:0);$me=(int)$user['id'];
         $result=$this->db->query("SELECT a.* FROM aurora_message_attachments a JOIN aurora_internal_messages m ON m.id=a.message_id WHERE a.id={$id} AND m.deleted_at IS NULL AND (((m.sender_system='tms' AND m.sender_user_id={$me}) OR (m.recipient_system='tms' AND m.recipient_user_id={$me})) OR (m.group_id IS NOT NULL AND EXISTS(SELECT 1 FROM aurora_chat_group_members gm WHERE gm.group_id=m.group_id AND gm.member_system='tms' AND gm.member_user_id={$me} AND gm.left_at IS NULL))) LIMIT 1");$row=$result?$result->fetch_assoc():null;if(!$row)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tệp hoặc bạn không có quyền truy cập.'),404);
-        $path=$this->uploadDir().DIRECTORY_SEPARATOR.$row['stored_name'];if(!is_file($path))jsonResponse(array('success'=>false,'message'=>'Tệp không còn tồn tại trên máy chủ.'),404);$name=str_replace(array("\r","\n",'"'),'',basename($row['original_name']));$preview=in_array(strtolower($row['mime_type']),array('image/jpeg','image/png','image/gif','image/webp','audio/mpeg','audio/wav','audio/ogg','audio/webm'),true)&&!empty($_GET['preview']);
-        header('X-Content-Type-Options: nosniff');header('Content-Type: '.$row['mime_type']);header('Content-Length: '.filesize($path));header('Content-Disposition: '.($preview?'inline':'attachment')."; filename*=UTF-8''".rawurlencode($name));readfile($path);exit;
+        $chunks=$this->db->query("SELECT chunk_data FROM aurora_message_attachment_chunks WHERE attachment_id=".(int)$row['id']." ORDER BY chunk_index");$hasDatabaseFile=$chunks&&$chunks->num_rows>0;$path=$this->uploadDir().DIRECTORY_SEPARATOR.$row['stored_name'];if(!$hasDatabaseFile&&!is_file($path))jsonResponse(array('success'=>false,'message'=>'Tệp không còn tồn tại trên máy chủ.'),404);$name=str_replace(array("\r","\n",'"'),'',basename($row['original_name']));$preview=in_array(strtolower($row['mime_type']),array('image/jpeg','image/png','image/gif','image/webp','audio/mpeg','audio/wav','audio/ogg','audio/webm'),true)&&!empty($_GET['preview']);
+        header('X-Content-Type-Options: nosniff');header('Content-Type: '.$row['mime_type']);header('Content-Length: '.($hasDatabaseFile?(int)$row['size_bytes']:filesize($path)));header('Content-Disposition: '.($preview?'inline':'attachment')."; filename*=UTF-8''".rawurlencode($name));if($hasDatabaseFile){while($chunk=$chunks->fetch_assoc())echo $chunk['chunk_data'];}else readfile($path);exit;
     }
 
     public function handle($method)

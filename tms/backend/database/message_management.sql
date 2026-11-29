@@ -2,6 +2,36 @@
 -- Additive migration: keeps all existing messages and attachments.
 USE `aurora_db`;
 
+SET @has_attachment_storage_mode = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aurora_message_attachments' AND COLUMN_NAME = 'storage_mode'
+);
+SET @sql = IF(@has_attachment_storage_mode = 0,
+  "ALTER TABLE aurora_message_attachments ADD COLUMN storage_mode VARCHAR(16) NOT NULL DEFAULT 'filesystem' AFTER size_bytes",
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET @has_attachment_checksum = (
+  SELECT COUNT(*) FROM information_schema.COLUMNS
+  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aurora_message_attachments' AND COLUMN_NAME = 'checksum_sha256'
+);
+SET @sql = IF(@has_attachment_checksum = 0,
+  'ALTER TABLE aurora_message_attachments ADD COLUMN checksum_sha256 CHAR(64) NULL AFTER storage_mode',
+  'SELECT 1');
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+CREATE TABLE IF NOT EXISTS `aurora_message_attachment_chunks` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `attachment_id` BIGINT UNSIGNED NOT NULL,
+  `chunk_index` INT UNSIGNED NOT NULL,
+  `chunk_size` INT UNSIGNED NOT NULL,
+  `chunk_data` MEDIUMBLOB NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attachment_chunk` (`attachment_id`,`chunk_index`),
+  KEY `idx_attachment_chunks_attachment` (`attachment_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
+
 SET @has_deleted_at = (
   SELECT COUNT(*) FROM information_schema.COLUMNS
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aurora_internal_messages' AND COLUMN_NAME = 'deleted_at'
