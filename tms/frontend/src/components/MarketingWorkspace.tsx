@@ -8,6 +8,7 @@ import { formatVietnameseDate, VietnameseDateInput, VietnameseDateTimeInput } fr
 import MarketingCampaignWorkspace from './MarketingCampaignWorkspace';
 import { MarketingPromotionWorkspace } from './PromotionWorkspace';
 import WebsiteContentWorkspace from './WebsiteContentWorkspace';
+import MarketingReportsWorkspace from './MarketingReportsWorkspace';
 
 type Row = Record<string, any> & { id: number };
 type Field = { key: string; label: string; type?: 'text'|'number'|'date'|'datetime-local'|'textarea'|'select'; options?: Array<[string,string]> };
@@ -53,7 +54,7 @@ export default function MarketingWorkspace({ active, apiBase, notify, requestCon
   if (active === 'mkt-campaigns') return <MarketingCampaignWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-promotions') return <MarketingPromotionWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-contents') return <WebsiteContentWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
-  if (active === 'mkt-reports') return <MarketingReports apiBase={apiBase} notify={notify}/>;
+  if (active === 'mkt-reports') return <MarketingReportsWorkspace apiBase={apiBase} notify={notify}/>;
   const config = modules[active] || modules['mkt-promotions'];
   return <ResourceManager config={config} apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
 }
@@ -334,6 +335,5 @@ function priorityText(value:string){return value==='blockbuster'?'Bom tấn':val
 function historyText(value:string){return value==='created'?'Tạo bản nháp':value==='updated'?'Cập nhật kế hoạch':value==='submitted'?'Gửi Admin Tổng phê duyệt':value==='withdrawn'?'Thu hồi kế hoạch':value==='approved'?'Admin Tổng phê duyệt':value==='movie_published'?'Marketing đưa phim vào Danh sách phim':'Yêu cầu Marketing chỉnh sửa'}
 function formatDateTime(value:any){if(!value)return '—';const d=new Date(String(value).replace(' ','T'));return Number.isNaN(d.getTime())?String(value):d.toLocaleString('vi-VN')}
 
-function MarketingReports({apiBase,notify}:{apiBase:string;notify:(m:string)=>void}) { const [data,setData]=useState<any>(null);useEffect(()=>{fetch(`${apiBase}?action=marketing-reports`,{credentials:'include'}).then(r=>r.json()).then(j=>j.success?setData(j.data):notify(j.message)).catch(()=>notify('Không thể tải báo cáo Marketing.'))},[apiBase,notify]);const max=useMemo(()=>Math.max(1,...(data?.monthly||[]).map((x:any)=>Number(x.budget))),[data]);return <div className="mkt-page"><section className="mkt-toolbar mkt-toolbar-end"><button onClick={()=>window.print()}><BarChart3/>Xuất / In báo cáo</button></section><section className="mkt-stat-grid"><article><i><Target/></i><div><small>Tổng ngân sách</small><b>{money(data?.total_budget)}</b></div></article><article><i><CheckCircle2/></i><div><small>Chiến dịch hoàn tất</small><b>{data?.campaigns_completed||0}</b></div></article><article><i><Send/></i><div><small>Thông báo đã gửi</small><b>{data?.notifications_sent||0}</b></div></article><article><i><Gift/></i><div><small>Voucher đã dùng</small><b>{data?.voucher_usage||0}</b></div></article></section><section className="mkt-dashboard-grid"><article className="mkt-panel"><header><b>Ngân sách theo tháng</b></header><div className="mkt-bars">{(data?.monthly||[]).map((x:any)=><p key={x.month}><span>{x.month}</span><i><em style={{width:`${Number(x.budget)/max*100}%`}}/></i><b>{money(x.budget)}</b></p>)}</div></article><article className="mkt-panel"><header><b>Phân bổ theo kênh</b></header><div className="mkt-channel-list">{(data?.channels||[]).map((x:any)=><p key={x.channel}><span><Megaphone/>{x.channel}</span><b>{x.total} chiến dịch</b><small>{money(x.budget)}</small></p>)}</div></article></section></div> }
 
 function Status({value}:{value:any}) {const key=String(value||'draft').toLowerCase();return <span className={`mkt-status ${key}`}>{STATUS[key]||value||'Bản nháp'}</span>}

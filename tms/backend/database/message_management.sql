@@ -7,9 +7,11 @@ SET @has_attachment_storage_mode = (
   WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'aurora_message_attachments' AND COLUMN_NAME = 'storage_mode'
 );
 SET @sql = IF(@has_attachment_storage_mode = 0,
-  "ALTER TABLE aurora_message_attachments ADD COLUMN storage_mode VARCHAR(16) NOT NULL DEFAULT 'filesystem' AFTER size_bytes",
+  "ALTER TABLE aurora_message_attachments ADD COLUMN storage_mode VARCHAR(16) NOT NULL DEFAULT 'database' AFTER size_bytes",
   'SELECT 1');
 PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+ALTER TABLE `aurora_message_attachments` ALTER `storage_mode` SET DEFAULT 'database';
 
 SET @has_attachment_checksum = (
   SELECT COUNT(*) FROM information_schema.COLUMNS

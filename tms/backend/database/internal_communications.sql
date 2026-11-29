@@ -51,6 +51,8 @@ CREATE TABLE IF NOT EXISTS `aurora_message_attachments` (
   `stored_name` VARCHAR(255) NOT NULL,
   `mime_type` VARCHAR(120) NOT NULL,
   `size_bytes` BIGINT UNSIGNED NOT NULL,
+  `storage_mode` VARCHAR(16) NOT NULL DEFAULT 'database',
+  `checksum_sha256` CHAR(64) NULL,
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_attachment_message` (`message_id`),
@@ -65,6 +67,18 @@ CREATE TABLE IF NOT EXISTS `aurora_message_reactions` (
   `created_at` DATETIME NOT NULL,
   PRIMARY KEY (`message_id`,`actor_system`,`actor_user_id`,`emoji`),
   KEY `idx_reaction_message` (`message_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `aurora_message_attachment_chunks` (
+  `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `attachment_id` BIGINT UNSIGNED NOT NULL,
+  `chunk_index` INT UNSIGNED NOT NULL,
+  `chunk_size` INT UNSIGNED NOT NULL,
+  `chunk_data` MEDIUMBLOB NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attachment_chunk` (`attachment_id`,`chunk_index`),
+  KEY `idx_attachment_chunks_attachment` (`attachment_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `aurora_emoji_history` (

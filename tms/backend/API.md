@@ -41,6 +41,7 @@ Thời gian TMS dùng múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+07:00); cá
 - `GET ?action=reports&report={key}&from=YYYY-MM-DD&to=YYYY-MM-DD&theater_id={id}&channel=all|pos|website|app|ota` — trung tâm 15 báo cáo. Hỗ trợ thêm `group_by=day|week|month|quarter|year`, `movie_id`, `screen_id`, `employee_id`, `payment_method`, `record_status` và `category`. `report` nhận `overview`, `theaters`, `movies`, `trends`, `showtimes`, `channels`, `fnb`, `products`, `modifiers`, `inventory`, `transactions`, `reconciliation`, `promotions`, `employees`, `feedback`. Backend kiểm tra ngày, giá trị danh mục, đối tượng có tồn tại, quyền theo vai trò, phạm vi rạp/phòng/nhân viên, sau đó chỉ trả tập dữ liệu của báo cáo đã được cấp quyền. Response có `export_meta` (mã/tên báo cáo, người lập, vai trò, nguồn `aurora_db`, mức bảo mật, tiền tệ và múi giờ) để frontend tạo biểu mẫu PDF/Excel thống nhất và có thể truy xuất nguồn gốc.
 - `POST ?action=report-export` — ghi nhật ký một lần xuất PDF/Excel vào `audit_logs`; backend kiểm tra quyền xem báo cáo và chỉ lưu metadata an toàn gồm báo cáo, định dạng, kỳ, rạp, kênh và số bản ghi.
 - `GET ?action=transactions`, `GET ?action=refunds`, `POST|PUT ?action=refunds` — giao dịch và hoàn tiền.
+- `GET|POST|PUT ?action=transaction-center` — trung tâm hợp nhất giao dịch POS và hồ sơ Hủy/Hoàn tiền/Ngoại lệ; dữ liệu lấy từ `orders`, phạm vi theo rạp và mọi quyết định được lưu tại `tms_transaction_cases` cùng Audit Log.
 - `GET ?action=seats&screen_id={id}` — sơ đồ ghế.
 - `GET ?action=roles` — ma trận phân quyền.
 - `GET|POST|PUT ?action=schedules` — lịch chiếu dùng `aurora_db.showtimes` làm nguồn dữ liệu. Database lưu `OPEN`, `CLOSED`, `CANCELLED`; API trả `scheduled`, `running`, `finished`, `cancelled`, trong đó `running` và `finished` được xác định theo `starts_at`, `ends_at` thay vì cho người dùng đặt thủ công.
@@ -66,6 +67,8 @@ Thời gian TMS dùng múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+07:00); cá
 - `GET ?action=communications&partner={system:id}` — đọc nội dung hội thoại trong phạm vi còn hiển thị của tài khoản.
 - `POST ?action=communications` với `operation=conversation_pin|conversation_mute|conversation_unread|conversation_delete` — quản lý hội thoại. Xóa hội thoại chỉ ẩn lịch sử đối với người thực hiện; không xóa dữ liệu của thành viên khác và tin nhắn mới sẽ làm hội thoại xuất hiện lại.
 - `POST ?action=communications` với `operation=pin|delete|react` — ghim, thu hồi hoặc thả cảm xúc trên từng tin nhắn.
+- `POST ?action=communications` với `multipart/form-data` — gửi tệp tối đa 25 MB. Nội dung tệp được chia chunk và lưu trực tiếp trong `aurora_db`; backend không tạo bản sao trong `uploads`.
+- `GET ?action=communication-file&id={attachmentId}[&preview=1]` — xem hoặc tải tệp trực tiếp từ `aurora_db`, có kiểm tra quyền theo người tham gia hội thoại.
 
 ### Trung tâm thông báo
 

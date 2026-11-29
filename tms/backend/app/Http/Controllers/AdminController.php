@@ -1194,6 +1194,28 @@ class AdminController
         jsonResponse(array('success'=>true,'data'=>array('shift'=>$shift,'summary'=>$summary,'groups'=>$groups,'promotion'=>$promotion,'payments'=>$payments,'orders'=>$orders,'reconciliation'=>$reconciliation,'generated_at'=>date('Y-m-d H:i:s'))));
     }
 
+    /** Validate the exported shift and persist a traceable PDF export event. */
+    public function posSessionReportExport()
+    {
+        $role=$this->requirePosSessionAccess();
+        $method=isset($_SERVER['REQUEST_METHOD'])?strtoupper($_SERVER['REQUEST_METHOD']):'GET';
+        if($method!=='POST')jsonResponse(array('success'=>false,'message'=>'Chỉ hỗ trợ ghi nhận xuất báo cáo bằng POST.'),405);
+        $input=requestJson();$format=isset($input['format'])?strtolower(trim((string)$input['format'])):'';
+        if($format!=='pdf')jsonResponse(array('success'=>false,'message'=>'Định dạng báo cáo phiên không hợp lệ.'),422);
+        $shiftId=isset($input['id'])?(int)$input['id']:0;
+        if($shiftId<=0)jsonResponse(array('success'=>false,'message'=>'Mã phiên bán hàng không hợp lệ.'),422);
+        $theaterId=$this->posManagementTheaterId($role,$input,false);$scope=$theaterId>0?' AND ps.theater_id='.$theaterId:'';
+        $shift=$this->row("SELECT ps.id,ps.theater_id,ps.counter,ps.opened_at,ps.closed_at,ps.status,pu.full_name,t.name theater_name FROM pos_shifts ps INNER JOIN pos_users pu ON pu.id=ps.user_id LEFT JOIN theaters t ON t.id=ps.theater_id WHERE ps.id={$shiftId}{$scope} LIMIT 1");
+        if(!$shift)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy phiên trong phạm vi rạp phụ trách.'),404);
+        $user=requireAdmin();
+        writeTmsAuditLog($this->db,'POS_SESSION_REPORT_EXPORTED','Đã tải báo cáo PDF phiên PS-'.str_pad($shiftId,5,'0',STR_PAD_LEFT).'.',array(
+            'user_id'=>(int)$user['id'],'username'=>$user['username'],'role'=>$user['role'],'module'=>'staff',
+            'entity_type'=>'pos_shift','entity_id'=>$shiftId,'severity'=>'info','status_code'=>200,
+            'metadata'=>array('format'=>'pdf','theater_id'=>(int)$shift['theater_id'],'theater_name'=>$shift['theater_name'],'counter'=>$shift['counter'],'shift_status'=>$shift['status'])
+        ));
+        jsonResponse(array('success'=>true,'message'=>'Đã ghi nhận lần tải báo cáo PDF.','data'=>array('id'=>$shiftId,'exported_at'=>date('Y-m-d H:i:s'))));
+    }
+
     public function posWorkSchedules()
     {
         $role=$this->requirePosManagementAccess();
@@ -4188,6 +4210,192 @@ class AdminController
         $approver = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản trị viên';
         $this->execute("UPDATE refunds SET status=?, processed_at=NOW() WHERE id=?", 'si', array($status, $id));
         jsonResponse(array('success' => true, 'message' => 'Đã cập nhật yêu cầu hoàn tiền thành công.'));
+    }
+
+    /**
+     * Unified POS transaction and approval workspace.
+     * Orders are the source of truth. Approval records are deliberately kept
+     * in a separate table so every decision remains auditable in aurora_db.
+     */
+    private function ensureTransactionCenterSchema()
+    {
+        $sql = "CREATE TABLE IF NOT EXISTS tms_transaction_cases (
+            id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            order_id BIGINT UNSIGNED NOT NULL,
+            theater_id BIGINT UNSIGNED NOT NULL,
+            case_type VARCHAR(20) NOT NULL,
+            reason VARCHAR(500) NOT NULL,
+            amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+            status VARCHAR(20) NOT NULL DEFAULT 'pending',
+            requested_by BIGINT UNSIGNED NULL,
+            requester_name VARCHAR(120) NOT NULL,
+            reviewed_by BIGINT UNSIGNED NULL,
+            reviewer_name VARCHAR(120) NULL,
+            review_note VARCHAR(500) NULL,
+            reviewed_at DATETIME NULL,
+            completed_at DATETIME NULL,
+            created_at DATETIME NOT NULL,
+            updated_at DATETIME NULL,
+            KEY idx_tms_txn_cases_order (order_id),
+            KEY idx_tms_txn_cases_theater_status (theater_id,status),
+            KEY idx_tms_txn_cases_type_status (case_type,status)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci";
+        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu nghiệp vụ giao dịch: '.$this->db->error),500);
+    }
+
+    private function transactionTheaterExpression()
+    {
+        return 'COALESCE(ps.theater_id,sc.theater_id,pu.theater_id,0)';
+    }
+
+    private function transactionCenterScope($expression, $requestedTheaterId)
+    {
+        $role = $this->getCurrentRole();
+        if ($role === 'super_admin') return $requestedTheaterId > 0 ? $expression.'='.(int)$requestedTheaterId : '1=1';
+        $theaterId = $this->getCurrentTheaterId();
+        if ($theaterId <= 0) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được phân công rạp nên không thể truy cập dữ liệu giao dịch.'),403);
+        return $expression.'='.(int)$theaterId;
+    }
+
+    public function transactionCenter()
+    {
+        $this->ensureTransactionCenterSchema();
+        $role = $this->getCurrentRole();
+        if (!in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Vai trò hiện tại không được truy cập trung tâm giao dịch.'),403);
+        $view = isset($_GET['view']) ? strtolower(trim((string)$_GET['view'])) : 'transactions';
+        if (!in_array($view,array('transactions','cancel','refund','exception'),true)) $view='transactions';
+        $status = isset($_GET['status']) ? strtolower(trim((string)$_GET['status'])) : 'all';
+        $q = isset($_GET['q']) ? trim((string)$_GET['q']) : '';
+        $from = isset($_GET['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['from']) ? $_GET['from'] : date('Y-m-01');
+        $to = isset($_GET['to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['to']) ? $_GET['to'] : date('Y-m-d');
+        $requestedTheaterId = isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0;
+        $page = isset($_GET['page']) ? max(1,(int)$_GET['page']) : 1;
+        $perPage = isset($_GET['per_page']) ? max(10,min(100,(int)$_GET['per_page'])) : 30;
+        $offset = ($page-1)*$perPage;
+        $theaterExpr = $this->transactionTheaterExpression();
+        $scope = $this->transactionCenterScope($theaterExpr,$requestedTheaterId);
+        $joins = " FROM orders o
+            LEFT JOIN bookings b ON b.id=o.booking_id
+            LEFT JOIN showtimes st ON st.id=b.showtime_id
+            LEFT JOIN screens sc ON sc.id=st.screen_id
+            LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id
+            LEFT JOIN pos_users pu ON pu.id=o.cashier_id
+            LEFT JOIN users cu ON cu.id=o.customer_id
+            LEFT JOIN theaters th ON th.id={$theaterExpr}";
+        $where = array($scope,"DATE(o.created_at)>='".$this->db->real_escape_string($from)."'","DATE(o.created_at)<='".$this->db->real_escape_string($to)."'");
+        if ($q !== '') {
+            $qEsc=$this->db->real_escape_string($q);
+            $where[]="(o.order_code LIKE '%{$qEsc}%' OR cu.full_name LIKE '%{$qEsc}%' OR cu.phone LIKE '%{$qEsc}%' OR pu.full_name LIKE '%{$qEsc}%')";
+        }
+        if ($view === 'transactions' && $status !== 'all') $where[]="LOWER(o.status)='".$this->db->real_escape_string($status)."'";
+        $whereSql=' WHERE '.implode(' AND ',$where);
+
+        if ($view === 'transactions') {
+            $total=(int)$this->scalar('SELECT COUNT(DISTINCT o.id)'.$joins.$whereSql);
+            $rows=$this->rows("SELECT o.id,o.order_code transaction_code,o.channel,o.total_amount amount,o.payment_method,LOWER(o.status) status,o.created_at,
+                COALESCE(cu.full_name,'Khách vãng lai') customer_name,COALESCE(cu.phone,'') customer_phone,
+                COALESCE(pu.full_name,'Hệ thống/Online') cashier_name,{$theaterExpr} theater_id,COALESCE(th.name,'Chưa xác định rạp') theater_name,
+                (SELECT COUNT(*) FROM tms_transaction_cases tc WHERE tc.order_id=o.id AND tc.status IN ('pending','approved')) open_case_count
+                {$joins}{$whereSql} GROUP BY o.id ORDER BY o.id DESC LIMIT {$offset},{$perPage}");
+        } else {
+            $caseWhere=$where;
+            $caseWhere[]="tc.case_type='".$this->db->real_escape_string($view)."'";
+            if ($status !== 'all') $caseWhere[]="tc.status='".$this->db->real_escape_string($status)."'";
+            $caseWhereSql=' WHERE '.implode(' AND ',$caseWhere);
+            $caseJoin=$joins.' INNER JOIN tms_transaction_cases tc ON tc.order_id=o.id';
+            $total=(int)$this->scalar('SELECT COUNT(DISTINCT tc.id)'.$caseJoin.$caseWhereSql);
+            $rows=$this->rows("SELECT tc.*,o.order_code transaction_code,o.channel,o.total_amount order_amount,o.payment_method,LOWER(o.status) transaction_status,o.created_at transaction_created_at,
+                COALESCE(cu.full_name,'Khách vãng lai') customer_name,COALESCE(cu.phone,'') customer_phone,
+                COALESCE(pu.full_name,'Hệ thống/Online') cashier_name,COALESCE(th.name,'Chưa xác định rạp') theater_name
+                {$caseJoin}{$caseWhereSql} GROUP BY tc.id ORDER BY CASE tc.status WHEN 'pending' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END,tc.id DESC LIMIT {$offset},{$perPage}");
+        }
+
+        $summaryWhere=' WHERE '.$scope." AND DATE(o.created_at)>='".$this->db->real_escape_string($from)."' AND DATE(o.created_at)<='".$this->db->real_escape_string($to)."'";
+        // Keep sales totals independent from case rows: one transaction can
+        // have multiple historical cases and must never be counted twice.
+        $salesSummary=$this->row("SELECT COUNT(DISTINCT o.id) transaction_count,COALESCE(SUM(o.total_amount),0) total_amount{$joins}{$summaryWhere}");
+        $caseSummary=$this->row("SELECT COUNT(DISTINCT CASE WHEN tc.status='pending' THEN tc.id END) pending_count,
+            COUNT(DISTINCT CASE WHEN tc.case_type='cancel' AND tc.status='pending' THEN tc.id END) pending_cancel,
+            COUNT(DISTINCT CASE WHEN tc.case_type='refund' AND tc.status='pending' THEN tc.id END) pending_refund,
+            COUNT(DISTINCT CASE WHEN tc.case_type='exception' AND tc.status='pending' THEN tc.id END) pending_exception
+            {$joins} INNER JOIN tms_transaction_cases tc ON tc.order_id=o.id{$summaryWhere}");
+        $summary=array_merge($salesSummary?$salesSummary:array('transaction_count'=>0,'total_amount'=>0),$caseSummary?$caseSummary:array('pending_count'=>0,'pending_cancel'=>0,'pending_refund'=>0,'pending_exception'=>0));
+        $theaters=$role==='super_admin'?$this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name"):array();
+        $canApprove=in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true);
+        jsonResponse(array('success'=>true,'data'=>$rows,'meta'=>array(
+            'page'=>$page,'per_page'=>$perPage,'total'=>$total,'total_pages'=>max(1,(int)ceil($total/$perPage)),
+            'view'=>$view,'from'=>$from,'to'=>$to,'summary'=>$summary?$summary:array(),'theaters'=>$theaters,
+            'scope'=>array('global'=>$role==='super_admin','theater_id'=>$role==='super_admin'?$requestedTheaterId:$this->getCurrentTheaterId()),
+            'capabilities'=>array('can_create'=>true,'can_approve'=>$canApprove,'can_complete'=>in_array($role,array('super_admin','cinema_admin','accounting'),true))
+        )));
+    }
+
+    public function updateTransactionCenter()
+    {
+        $this->ensureTransactionCenterSchema();
+        $input=requestJson();
+        $method=isset($_SERVER['REQUEST_METHOD'])?strtoupper($_SERVER['REQUEST_METHOD']):'POST';
+        $role=$this->getCurrentRole();
+        $actorId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
+        $actorName=!empty($_SESSION['tms_user']['full_name'])?trim((string)$_SESSION['tms_user']['full_name']):'Người dùng TMS';
+        $actorNameEsc=$this->db->real_escape_string($actorName);
+
+        if ($method==='POST') {
+            $orderId=isset($input['order_id'])?(int)$input['order_id']:0;
+            $type=isset($input['case_type'])?strtolower(trim((string)$input['case_type'])):'';
+            $reason=isset($input['reason'])?trim((string)$input['reason']):'';
+            if (!$orderId||!in_array($type,array('cancel','refund','exception'),true)||strlen($reason)<5) jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn giao dịch, loại nghiệp vụ và nhập lý do ít nhất 5 ký tự.'),400);
+            $theaterExpr=$this->transactionTheaterExpression();
+            $scope=$this->transactionCenterScope($theaterExpr,0);
+            $order=$this->row("SELECT o.id,o.order_code,o.total_amount,o.status,{$theaterExpr} theater_id FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN screens sc ON sc.id=st.screen_id LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id WHERE o.id={$orderId} AND {$scope} LIMIT 1");
+            if (!$order) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.'),404);
+            if (in_array($type,array('cancel','refund'),true)&&strtoupper($order['status'])!=='PAID') jsonResponse(array('success'=>false,'message'=>'Chỉ giao dịch đã thanh toán mới được tạo yêu cầu hủy hoặc hoàn tiền.'),409);
+            if ((int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases WHERE order_id={$orderId} AND case_type='".$this->db->real_escape_string($type)."' AND status IN ('pending','approved')")) jsonResponse(array('success'=>false,'message'=>'Giao dịch đã có hồ sơ cùng loại đang được xử lý.'),409);
+            $amount=isset($input['amount'])?(float)$input['amount']:(float)$order['total_amount'];
+            if ($amount<0||$amount>(float)$order['total_amount']) jsonResponse(array('success'=>false,'message'=>'Số tiền xử lý không được vượt quá giá trị giao dịch.'),400);
+            if ($type==='exception') $amount=0;
+            $reasonEsc=$this->db->real_escape_string($reason);
+            $actorSql=$actorId>0?$actorId:'NULL';
+            if (!$this->db->query("INSERT INTO tms_transaction_cases (order_id,theater_id,case_type,reason,amount,status,requested_by,requester_name,created_at) VALUES ({$orderId},".(int)$order['theater_id'].",'{$type}','{$reasonEsc}',{$amount},'pending',{$actorSql},'{$actorNameEsc}',NOW())")) jsonResponse(array('success'=>false,'message'=>'Không thể tạo hồ sơ nghiệp vụ: '.$this->db->error),500);
+            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('".$this->db->real_escape_string(!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system')."','TRANSACTION_CASE_CREATED','Tạo hồ sơ {$type} cho ".$this->db->real_escape_string($order['order_code'])."','".$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'')."')");
+            jsonResponse(array('success'=>true,'message'=>'Đã tạo hồ sơ nghiệp vụ và lưu vào aurora_db.'),201);
+        }
+
+        $id=isset($input['id'])?(int)$input['id']:0;
+        $decision=isset($input['decision'])?strtolower(trim((string)$input['decision'])):'';
+        $note=isset($input['note'])?trim((string)$input['note']):'';
+        if (!$id||!in_array($decision,array('approved','rejected','completed'),true)) jsonResponse(array('success'=>false,'message'=>'Quyết định xử lý không hợp lệ.'),400);
+        $case=$this->row("SELECT tc.*,o.order_code,o.status transaction_status,o.total_amount FROM tms_transaction_cases tc INNER JOIN orders o ON o.id=tc.order_id WHERE tc.id={$id} LIMIT 1");
+        if (!$case) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ nghiệp vụ.'),404);
+        $scope=$this->transactionCenterScope('tc.theater_id',0);
+        if (!(int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases tc WHERE tc.id={$id} AND {$scope}")) jsonResponse(array('success'=>false,'message'=>'Bạn không được xử lý hồ sơ của rạp khác.'),403);
+        if ($case['case_type']==='refund'&&$role==='supervisor') jsonResponse(array('success'=>false,'message'=>'Supervisor được lập yêu cầu; hoàn tiền cần Admin rạp, Kế toán hoặc Admin Tổng phê duyệt.'),403);
+        if ($decision==='completed'&&!in_array($role,array('super_admin','cinema_admin','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xác nhận hoàn tất nghiệp vụ tài chính.'),403);
+        if ($decision==='completed'&&$case['status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Hồ sơ phải được phê duyệt trước khi hoàn tất.'),409);
+        if ($decision!=='completed'&&$case['status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Hồ sơ đã được xử lý trước đó. Hãy tải lại dữ liệu.'),409);
+        if ($decision==='rejected'&&strlen($note)<3) jsonResponse(array('success'=>false,'message'=>'Vui lòng ghi rõ lý do từ chối.'),400);
+        $noteEsc=$this->db->real_escape_string($note);
+        $actorSql=$actorId>0?$actorId:'NULL';
+        $this->beginDbTransaction();
+        try {
+            $completedSql=$decision==='completed'?',completed_at=NOW()':'';
+            if (!$this->db->query("UPDATE tms_transaction_cases SET status='{$decision}',reviewed_by={$actorSql},reviewer_name='{$actorNameEsc}',review_note='{$noteEsc}',reviewed_at=NOW(),updated_at=NOW(){$completedSql} WHERE id={$id}")) throw new Exception($this->db->error);
+            if ($decision==='approved'&&$case['case_type']==='cancel') {
+                if (!$this->db->query("UPDATE orders SET status='CANCELLED',updated_at=NOW() WHERE id=".(int)$case['order_id'])) throw new Exception($this->db->error);
+            }
+            if ($decision==='completed'&&$case['case_type']==='refund') {
+                if (!$this->db->query("UPDATE orders SET status='REFUNDED',updated_at=NOW() WHERE id=".(int)$case['order_id'])) throw new Exception($this->db->error);
+            }
+            $usernameEsc=$this->db->real_escape_string(!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system');
+            $detailsEsc=$this->db->real_escape_string('Hồ sơ #'.$id.' · '.$decision.' · '.$case['order_code']);
+            $ipEsc=$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'');
+            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$usernameEsc}','TRANSACTION_CASE_REVIEWED','{$detailsEsc}','{$ipEsc}')");
+            if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ: '.$error->getMessage()),500);
+        }
+        jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt hồ sơ.':($decision==='rejected'?'Đã từ chối hồ sơ.':'Đã hoàn tất nghiệp vụ hoàn tiền.')));
     }
 
     public function seats()

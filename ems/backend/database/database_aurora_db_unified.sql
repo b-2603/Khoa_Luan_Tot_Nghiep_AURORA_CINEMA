@@ -1067,10 +1067,26 @@ CREATE TABLE `aurora_message_attachments` (
   `id` bigint(20) UNSIGNED NOT NULL,
   `message_id` bigint(20) UNSIGNED NOT NULL,
   `original_name` varchar(255) NOT NULL,
-  `stored_name` varchar(255) NOT NULL,
+  `stored_name` varchar(255) NOT NULL DEFAULT '',
   `mime_type` varchar(120) NOT NULL,
   `size_bytes` bigint(20) UNSIGNED NOT NULL,
+  `storage_mode` varchar(16) NOT NULL DEFAULT 'database',
+  `checksum_sha256` char(64) DEFAULT NULL,
   `created_at` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
+
+-- --------------------------------------------------------
+
+CREATE TABLE `aurora_message_attachment_chunks` (
+  `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+  `attachment_id` bigint(20) UNSIGNED NOT NULL,
+  `chunk_index` int(10) UNSIGNED NOT NULL,
+  `chunk_size` int(10) UNSIGNED NOT NULL,
+  `chunk_data` mediumblob NOT NULL,
+  `created_at` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_attachment_chunk` (`attachment_id`,`chunk_index`),
+  KEY `idx_attachment_chunks_attachment` (`attachment_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 -- --------------------------------------------------------

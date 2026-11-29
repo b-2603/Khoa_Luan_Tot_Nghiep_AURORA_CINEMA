@@ -446,6 +446,7 @@ require_once dirname(__FILE__) . '/../app/Http/Controllers/AdminController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/AuditLogController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/UserPreferencesController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/CommunicationController.php';
+require_once dirname(__FILE__) . '/../app/Http/Controllers/AttendanceController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/RevenueController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/ReportController.php';
 require_once dirname(__FILE__) . '/../app/Http/Controllers/PosDeviceController.php';
@@ -456,6 +457,7 @@ $controller = new AdminController($db);
 $auditLogController = new AuditLogController($db);
 $userPreferencesController = new UserPreferencesController($db);
 $communicationController = new CommunicationController($db);
+$attendanceController = new AttendanceController($db);
 $revenueController = new RevenueController($db);
 $reportController = new ReportController($db);
 $posDeviceController = new PosDeviceController($db);
@@ -472,6 +474,9 @@ if ($action === 'communications') {
 }
 if ($action === 'communication-file') {
     $communicationController->download();
+}
+if ($action === 'ems-attendance') {
+    $attendanceController->handle($requestMethod);
 }
 
 // Pricing is a dedicated, audited matrix rather than a generic CRUD list.
@@ -544,6 +549,9 @@ if ($action === 'pos-sessions') {
 
 if ($action === 'pos-session-report') {
     $controller->posSessionReport();
+}
+if ($action === 'pos-session-report-export') {
+    $controller->posSessionReportExport();
 }
 
 if ($action === 'pos-work-schedules') {
@@ -1316,6 +1324,14 @@ if ($action === 'refunds') {
         $controller->updateRefund();
     }
     $controller->refunds();
+}
+
+if ($action === 'transaction-center') {
+    requireAdmin();
+    $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'GET' ? 'view' : ($requestMethod === 'POST' ? 'create' : 'approve'));
+    if ($requestMethod === 'GET') $controller->transactionCenter();
+    if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateTransactionCenter();
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho trung tâm giao dịch.'),405);
 }
 
 if ($action === 'seats') {

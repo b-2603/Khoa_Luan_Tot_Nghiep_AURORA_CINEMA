@@ -19,6 +19,10 @@ import AccountProfileModal, { type AccountProfile } from './components/AccountPr
 import UserPreferencesPage, { DEFAULT_TMS_PREFERENCES, type TmsPreferences } from './components/UserPreferencesPage';
 import CommunicationWorkspace from './components/CommunicationWorkspace';
 import CommunicationErrorBoundary from './components/CommunicationErrorBoundary';
+import EmsAttendanceWorkspace from './components/EmsAttendanceWorkspace';
+import TransactionApprovalCenter from './components/TransactionApprovalCenter';
+import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf';
+import './components/PosSessionReport.css';
 import './components/MarketingWorkspace.css';
 import './components/MarketingReviewHierarchy.css';
 import './components/MarketingWorkspace.layout.css';
@@ -33,7 +37,7 @@ import {
   ShieldAlert, UserCheck, Monitor, ScrollText, CreditCard, Search, RefreshCw,
   Tv, Clapperboard as ShowtimeIcon, MapPin, Clock, Target,
   CalendarCheck, Sparkles, Globe, CirclePause,
-  Play, WalletCards, KeyRound, LockKeyhole, CircleDollarSign, Phone, Activity, History, Printer, Megaphone, MessageSquare
+  Play, WalletCards, KeyRound, LockKeyhole, CircleDollarSign, Phone, Activity, History, Printer, Megaphone, MessageSquare, ClipboardCheck
 } from 'lucide-react';
 
 // ============================================================
@@ -119,7 +123,7 @@ const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Tổng quan hệ thống', accounts: 'Tài khoản & Phân quyền', cinemas: 'Hệ thống rạp', movies: 'Danh sách phim',
   theater_plans: 'Kế hoạch rạp', theater_plan_approvals: 'Duyệt kế hoạch phim', promotion_approvals: 'Duyệt chương trình khuyến mãi', movie_plan: 'Duyệt kế hoạch phim', schedules: 'Lịch chiếu', screens: 'Quản lý phòng chiếu', pricing: 'Chính sách giá',
   catalog: 'Danh mục dùng chung', promotions: 'Chương trình khuyến mãi', products: 'Quản lý hàng hóa', staff: 'Nhân viên & Ca làm việc',
-  reports: 'Báo cáo vận hành', pos_devices: 'Thiết bị POS', audit_log: 'Nhật ký hệ thống', settings: 'Cài đặt', communications:'Kênh trao đổi',
+  reports: 'Báo cáo vận hành', pos_devices: 'Thiết bị POS', audit_log: 'Nhật ký hệ thống', settings: 'Cài đặt', communications:'Kênh trao đổi', attendance:'Quản lý Chấm Công',
   transactions: 'Giao dịch', refunds: 'Hoàn tiền', showtimes: 'Lịch chiếu', shifts: 'Phiên làm việc', cinema_customers: 'Khách hàng', booking_history: 'Lịch sử đặt vé'
   , 'mkt-dashboard':'Tổng quan', 'mkt-movies':'Danh sách phim', 'mkt-plans':'Kế hoạch phim', 'mkt-campaigns':'Quảng bá phim',
   'mkt-promotions':'Chương trình khuyến mãi', 'mkt-vouchers':'Voucher', 'mkt-contents':'Nội dung Customer Website',
@@ -153,6 +157,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'catalog', name: 'Danh mục dùng chung', icon: Package },
         { id: 'promotions', name: 'Chương trình khuyến mãi', icon: Ticket },
         { id: 'reports', name: 'Báo cáo tổng hợp', icon: BarChart3 },
+        { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'pos_devices', name: 'Thiết bị POS', icon: Monitor, children: ['Quản lý POS', 'Phê duyệt POS'] },
         { id: 'audit_log', name: 'Audit Log', icon: ScrollText },
       ];
@@ -168,6 +173,8 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'cinema_customers', name: 'Khách hàng', icon: UserRound },
         { id: 'booking_history', name: 'Lịch sử đặt vé', icon: History },
         { id: 'staff', name: 'Nhân viên & Phiên', icon: Users, children: ['NV bán hàng', 'Phiên bán hàng'] },
+        { id: 'attendance', name: 'Quản lý Chấm Công', icon: ClipboardCheck },
+        { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
       ];
     case 'supervisor':
@@ -176,17 +183,16 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'showtimes', name: 'Theo dõi suất chiếu', icon: CalendarDays },
         { id: 'screens', name: 'Theo dõi phòng chiếu', icon: Building2 },
         { id: 'staff', name: 'Nhân viên & Phiên', icon: Users, children: ['NV bán hàng', 'Phiên bán hàng'] },
-        { id: 'pos_txns', name: 'Giao dịch POS', icon: Receipt },
-        { id: 'approvals', name: 'Phê duyệt', icon: ShieldCheck, children: ['Hủy giao dịch', 'Hoàn tiền', 'Nghiệp vụ ngoại lệ'] },
+        { id: 'attendance', name: 'Quản lý Chấm Công', icon: ClipboardCheck },
+        { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'reports', name: 'Báo cáo vận hành', icon: BarChart3 },
       ];
     case 'accounting':
       return [
         { id: 'dashboard', name: 'Tổng quan tài chính', icon: Home },
-        { id: 'transactions', name: 'Giao dịch', icon: Receipt, children: ['Xem giao dịch', 'Lịch sử thanh toán'] },
+        { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'invoices', name: 'Hóa đơn', icon: FileText },
         { id: 'reconciliation', name: 'Đối soát', icon: CheckCircle2, children: ['Đối soát giao dịch', 'Đối soát thanh toán'] },
-        { id: 'refunds', name: 'Hoàn tiền', icon: DollarSign },
         { id: 'reports', name: 'Báo cáo', icon: BarChart3, children: ['Báo cáo doanh thu', 'Báo cáo bán vé', 'Báo cáo bán hàng', 'Báo cáo phương thức TT'] },
       ];
     case 'marketing_manager':
@@ -227,6 +233,7 @@ const VIEW_RBAC_MODULE: Record<string, string> = {
   staff: 'staff', shifts: 'staff', 'NV bán hàng': 'staff', 'Nhân viên rạp': 'staff', 'Phiên bán hàng': 'staff', 'Phiên làm việc': 'staff',
   reports: 'reports',
   pos_devices: 'pos_devices', 'Quản lý POS': 'pos_devices', 'Phê duyệt POS': 'pos_devices',
+  transaction_center: 'transactions_refunds', 'Giao dịch & Phê duyệt': 'transactions_refunds',
   transactions: 'transactions_refunds', pos_txns: 'transactions_refunds', refunds: 'transactions_refunds',
   approvals: 'transactions_refunds', 'Xem giao dịch': 'transactions_refunds', 'Lịch sử thanh toán': 'transactions_refunds',
   'Hủy giao dịch': 'transactions_refunds', 'Hoàn tiền': 'transactions_refunds', 'Nghiệp vụ ngoại lệ': 'transactions_refunds',
@@ -282,10 +289,10 @@ const allowedTmsViews = (role: TMSRole) => {
     (item.children || []).forEach(child => allowed.add(child));
   });
   const operationalViews: Record<TMSRole, string[]> = {
-    super_admin: ['screens', 'transactions', 'refunds', 'movies', 'marketing_approvals', 'promotion_approvals', 'Duyệt kế hoạch CTKM', 'Quản lý CTKM hệ thống'],
-    cinema_admin: ['screens', 'movie_plan', 'schedules'],
-    supervisor: ['screens', 'showtimes', 'transactions', 'refunds'],
-    accounting: ['transactions', 'refunds'],
+    super_admin: ['screens', 'transaction_center', 'transactions', 'refunds', 'movies', 'marketing_approvals', 'promotion_approvals', 'Duyệt kế hoạch CTKM', 'Quản lý CTKM hệ thống'],
+    cinema_admin: ['screens', 'movie_plan', 'schedules', 'transaction_center'],
+    supervisor: ['screens', 'showtimes', 'transaction_center', 'transactions', 'refunds'],
+    accounting: ['transaction_center', 'transactions', 'refunds'],
     marketing_manager: [],
   };
   operationalViews[role].forEach(view => allowed.add(view));
@@ -696,6 +703,7 @@ export default function App() {
   const [posReportSession, setPosReportSession] = useState<PosSessionItem|null>(null);
   const [posSessionReport, setPosSessionReport] = useState<any>(null);
   const [posSessionReportLoading, setPosSessionReportLoading] = useState(false);
+  const [posSessionReportExporting, setPosSessionReportExporting] = useState(false);
   const [posSessionDate, setPosSessionDate] = useState(localIsoDate());
   const [posSessionStatus, setPosSessionStatus] = useState('all');
   const [posSessionView, setPosSessionView] = useState<'today'|'history'>('today');
@@ -1354,23 +1362,32 @@ export default function App() {
     } finally { setPosSessionReportLoading(false); }
   };
 
-  const exportPosSessionReportPdf = () => {
-    if (!posSessionReport || !posReportSession) return;
-    const escape = (value: unknown) => String(value ?? '').replace(/[&<>'"]/g, char => ({ '&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;' }[char] || char));
-    const money = (value: number) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
-    const report = posSessionReport;
-    const groupRows = Object.values(report.groups || {}) as any[];
-    const lineRows = groupRows.flatMap(group => (group.items || []).map((item: any) => `<tr><td>${escape(group.label)}</td><td><b>${escape(item.name)}</b><br><small>${escape(item.code)}</small></td><td class="right">${item.quantity}</td><td class="right">${money(item.unit_price)}</td><td class="right"><b>${money(item.revenue)}</b></td></tr>`)).join('') || '<tr><td colspan="5" class="empty">Chưa phát sinh chi tiết bán hàng.</td></tr>';
-    const orderRows = (report.orders || []).map((order: any) => `<tr><td><b>${escape(order.order_code)}</b><br><small>${escape(formatPosDateTime(order.created_at))}</small></td><td>${escape(order.item_summary || '—')}</td><td class="right">${order.item_quantity}</td><td>${escape(order.payment_method)}</td><td class="right">${money(order.discount_amount)}</td><td class="right"><b>${money(order.total_amount)}</b></td></tr>`).join('') || '<tr><td colspan="6" class="empty">Chưa phát sinh đơn hàng.</td></tr>';
-    const paymentRows = (report.payments || []).map((payment: any) => `<tr><td>${escape(payment.method==='CASH'?'Tiền mặt':payment.method==='CARD'?'Thẻ':'Chuyển khoản')}</td><td class="right">${payment.order_count}</td><td class="right"><b>${money(payment.revenue)}</b></td></tr>`).join('') || '<tr><td colspan="3" class="empty">Chưa có thanh toán.</td></tr>';
-    const groupCards = groupRows.map(group => `<div class="metric"><small>${escape(group.label)}</small><b>${group.quantity}</b><span>${money(group.revenue)}</span></div>`).join('');
-    const fileTitle = `Bao-cao-doanh-thu-PS-${String(posReportSession.id).padStart(5,'0')}`;
-    const popup = window.open('', '_blank', 'noopener,noreferrer');
-    if (!popup) { setSystemNotice({ message:'Trình duyệt đang chặn cửa sổ xuất PDF. Hãy cho phép pop-up và thử lại.', type:'error' }); return; }
-    popup.document.write(`<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${fileTitle}</title><style>@page{size:A4 landscape;margin:12mm}*{box-sizing:border-box}body{font-family:Arial,'Segoe UI',sans-serif;color:#0d1b2e;font-size:11px;margin:0}.head{padding:18px 20px;color:#fff;background:linear-gradient(120deg,#0d1b2e,#286fc1)}.head h1{margin:4px 0;font-size:23px}.head p{margin:0;color:#d8e9ff}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:13px 0}.meta div,.metric{padding:10px;border:1px solid #d9e4ef;border-radius:7px;background:#f8fbff}.meta small,.metric small{display:block;color:#71839a;text-transform:uppercase;font-size:8px;font-weight:bold}.meta b{display:block;margin-top:4px}.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.metric b{display:block;margin:5px 0 2px;color:#0d1b2e;font-size:18px}.metric span{color:#57708e;font-weight:bold}h2{margin:15px 0 7px;color:#0d1b2e;font-size:14px;border-bottom:2px solid #f4c04a;padding-bottom:5px}table{width:100%;border-collapse:collapse;margin-bottom:11px}th{padding:7px;background:#0d1b2e;color:#fff;font-size:9px;text-align:left}td{padding:7px;border-bottom:1px solid #dfe7ef;vertical-align:top}small{color:#718196}.right{text-align:right}.split{display:grid;grid-template-columns:1fr 1fr;gap:14px}.note{margin-top:12px;padding-top:7px;border-top:1px solid #dce5ee;color:#73849a;font-size:9px}.empty{text-align:center;color:#8c9aab;padding:14px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}.no-print{display:none}}</style></head><body><section class="head"><small>AURORA CINEMA · AURORA_DB</small><h1>BÁO CÁO DOANH THU PHIÊN ${escape(`PS-${String(posReportSession.id).padStart(5,'0')}`)}</h1><p>Ngày xuất: ${escape(formatPosDateTime(report.generated_at))}</p></section><section class="meta"><div><small>Nhân viên</small><b>${escape(report.shift.full_name)}</b></div><div><small>Rạp / quầy</small><b>${escape(report.shift.theater_name)} · ${escape(report.shift.counter)}</b></div><div><small>Mở phiên</small><b>${escape(formatPosDateTime(report.shift.opened_at))}</b></div><div><small>Đóng phiên</small><b>${escape(formatPosDateTime(report.shift.closed_at))}</b></div></section><section class="metrics"><div class="metric"><small>Doanh thu gộp</small><b>${money(report.summary.gross_revenue)}</b><span>${report.summary.total_quantity} sản phẩm</span></div><div class="metric"><small>Giảm giá / CTKM</small><b>${money(report.summary.promotion_discount)}</b><span>${report.promotion.order_count} đơn áp dụng</span></div><div class="metric"><small>Doanh thu thuần</small><b>${money(report.summary.total_revenue)}</b><span>${report.summary.order_count} đơn thanh toán</span></div><div class="metric"><small>Đối soát tiền mặt</small><b>${money(report.reconciliation.cash_at_close ?? 0)}</b><span>Dự kiến ${money(report.reconciliation.expected_cash)}</span></div></section><h2>1. Doanh thu theo nhóm hàng</h2><section class="metrics">${groupCards}</section><h2>2. Chi tiết vé, combo, F&B và hàng hóa</h2><table><thead><tr><th>Nhóm</th><th>Sản phẩm / vé</th><th class="right">SL</th><th class="right">Đơn giá</th><th class="right">Thành tiền</th></tr></thead><tbody>${lineRows}</tbody></table><section class="split"><div><h2>3. Phương thức thanh toán</h2><table><thead><tr><th>Phương thức</th><th class="right">Số đơn</th><th class="right">Doanh thu</th></tr></thead><tbody>${paymentRows}</tbody></table></div><div><h2>4. Đối soát phiên</h2><table><tbody><tr><td>Tiền đầu phiên</td><td class="right"><b>${money(report.reconciliation.initial_cash)}</b></td></tr><tr><td>Thu tiền mặt</td><td class="right"><b>${money(report.reconciliation.cash_revenue)}</b></td></tr><tr><td>Quỹ dự kiến</td><td class="right"><b>${money(report.reconciliation.expected_cash)}</b></td></tr><tr><td>Tiền thực tế</td><td class="right"><b>${report.reconciliation.cash_at_close===null?'Chưa chốt':money(report.reconciliation.cash_at_close)}</b></td></tr><tr><td>Chênh lệch</td><td class="right"><b>${report.reconciliation.cash_difference===null?'—':money(report.reconciliation.cash_difference)}</b></td></tr></tbody></table></div></section><h2>5. Danh sách đơn hàng</h2><table><thead><tr><th>Mã đơn / thời gian</th><th>Nội dung bán</th><th class="right">SL</th><th>Thanh toán</th><th class="right">Giảm giá</th><th class="right">Tổng tiền</th></tr></thead><tbody>${orderRows}</tbody></table><p class="note">Báo cáo được tổng hợp trực tiếp từ đơn hàng và chi tiết đơn trong Aurora DB. Dữ liệu chỉ bao gồm các đơn đã thanh toán thuộc phiên này.</p><script>window.onload=()=>window.print();</script></body></html>`);
-    popup.document.close();
+  const exportPosSessionReportPdf = async () => {
+    if (!posSessionReport || !posReportSession || posSessionReportExporting) return;
+    setPosSessionReportExporting(true);
+    try {
+      const fileName = await downloadPosSessionReportPdf(posSessionReport);
+      const auditResponse = await fetch(`${API_BASE}?action=pos-session-report-export`, {
+        method: 'POST',
+        credentials: 'include',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: posReportSession.id, theater_id: posReportSession.theater_id, format: 'pdf' }),
+      });
+      const auditResult = await auditResponse.json();
+      if (!auditResponse.ok || !auditResult.success) {
+        throw new Error(auditResult.message || 'Tệp đã tải nhưng không thể ghi nhận lịch sử xuất báo cáo.');
+      }
+      setSystemNotice({ message: `Đã tải ${fileName} về máy.`, type: 'success' });
+    } catch (error) {
+      setSystemNotice({
+        message: error instanceof Error ? error.message : 'Không thể tạo tệp PDF báo cáo phiên.',
+        type: 'error',
+      });
+    } finally {
+      setPosSessionReportExporting(false);
+    }
   };
-
   const loadPosCounters = async (theaterId: number) => {
     if (!theaterId) { setPosCounters([]); return; }
     try {
@@ -2946,6 +2963,7 @@ export default function App() {
     if (role === 'super_admin' && (a === 'theater_plans' || a === 'theater_plan_approvals' || a === 'Duyệt kế hoạch phim' || a === 'Duyệt kế hoạch' || a === 'Kế hoạch phim' || a === 'Phân bổ phim cho rạp' || a === 'marketing_approvals')) return <MarketingPlanApproval apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
     if (role === 'super_admin' && (a === 'promotion_approvals' || a === 'Duyệt chương trình khuyến mãi' || a === 'Duyệt kế hoạch CTKM')) return <PromotionApprovalWorkspace apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
     if (a === 'communications' || a === 'Kênh trao đổi') return <CommunicationErrorBoundary><CommunicationWorkspace apiBase={API_BASE} notify={showSystemNotice}/></CommunicationErrorBoundary>;
+    if (a === 'attendance' && (role === 'cinema_admin' || role === 'supervisor')) return <EmsAttendanceWorkspace apiBase={API_BASE} theaterName={currentUser?.theater_name}/>;
     if (role === 'marketing_manager') return <MarketingWorkspace active={a} apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation} onNavigate={setActive}/>;
 
     if (a === 'dashboard' || a === 'Tổng quan tài chính') return renderDashboard();
@@ -3638,7 +3656,7 @@ export default function App() {
           <label className="pos-session-notes"><span>Ghi chú bàn giao <small>Không bắt buộc</small></span><textarea rows={3} maxLength={1000} value={posSessionForm.notes} onChange={e=>setPosSessionForm(f=>({...f,notes:e.target.value}))} placeholder="Ví dụ: Nhận két tiền, máy in vé và máy quét mã hoạt động bình thường."/></label>
         </div><footer className="pos-session-modal-footer"><span><ShieldCheck size={15}/> {posSessionPolicy.can_open?'Người cấp phiên, quầy bán và vai trò được lưu trong Aurora DB.':posSessionPolicy.message}</span><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>setShowPosSessionModal(false)}>Hủy</button><button type="submit" className="tms-btn tms-btn-primary" disabled={posSessionSaving||!posSessionPolicy.can_open||!posSessionForm.user_id||!posSessionForm.counter||!posSessionForm.sales_areas.length}><Play size={16}/>{posSessionSaving?'Đang cấp phiên…':posSessionPolicy.can_open?'Cấp quyền & mở phiên':'Mở lại từ 00:01'}</button></div></footer></form></div>}
 
-        {posReportSession&&posSessionReport&&<button type="button" onClick={exportPosSessionReportPdf} style={{position:'fixed',top:'calc(50% - 284px)',right:'calc(50% - 505px)',zIndex:1005,display:'inline-flex',alignItems:'center',gap:7,minHeight:36,padding:'0 12px',border:'1px solid rgba(255,255,255,.34)',borderRadius:9,color:'#0d1b2e',background:'#fff',fontSize:12,fontWeight:900,boxShadow:'0 8px 22px rgba(13,27,46,.2)',cursor:'pointer'}}><Printer size={16}/> Xuất PDF</button>}
+        {posReportSession&&posSessionReport&&<button type="button" className="pos-report-export-button" onClick={()=>void exportPosSessionReportPdf()} disabled={posSessionReportExporting}><span>{posSessionReportExporting?<RefreshCw className="spin" size={16}/>:<Printer size={16}/>}</span><span><b>{posSessionReportExporting?'Đang tạo PDF…':'Tải báo cáo PDF'}</b><small>{posSessionReportExporting?'Đang đóng gói dữ liệu':'Tải trực tiếp về máy'}</small></span></button>}
 
         {posReportSession&&<div className="tms-modal-overlay pos-report-overlay"><div className="tms-modal-box pos-report-modal" role="dialog" aria-modal="true" aria-labelledby="pos-report-title"><header className="pos-report-header"><div><span>BÁO CÁO DOANH THU PHIÊN · AURORA DB</span><h2 id="pos-report-title">Chi tiết phiên PS-{String(posReportSession.id).padStart(5,'0')}</h2><p>{posReportSession.full_name} · {posReportSession.counter} · {formatPosDateTime(posReportSession.opened_at)}</p></div><button type="button" className="temp-btn" aria-label="Đóng báo cáo" onClick={()=>setPosReportSession(null)}><X size={18}/></button></header>{posSessionReportLoading?<div className="pos-report-loading"><RefreshCw size={25}/><b>Đang tổng hợp doanh thu</b><span>Đang đọc đơn hàng và chi tiết bán hàng từ Aurora DB…</span></div>:posSessionReport?<div className="pos-report-body"><section className="pos-report-summary"><article><small>Tổng doanh thu</small><b>{formatMoney(posSessionReport.summary.total_revenue)}</b><span>Sau giảm giá</span></article><article><small>Tổng đơn hàng</small><b>{posSessionReport.summary.order_count}</b><span>Đơn đã thanh toán</span></article><article><small>Tổng vé đã bán</small><b>{posSessionReport.groups?.tickets?.quantity||0}</b><span>{formatMoney(posSessionReport.groups?.tickets?.revenue||0)}</span></article><article><small>Giảm giá / CTKM</small><b>{formatMoney(posSessionReport.promotion.discount_amount)}</b><span>{posSessionReport.promotion.order_count||0} đơn áp dụng</span></article></section><section className="pos-report-section"><header><div><Receipt size={18}/><span><b>Doanh thu theo nhóm</b><small>Số lượng và giá trị bán thực tế của phiên</small></span></div></header><div className="pos-report-group-grid">{(Object.values(posSessionReport.groups||{}) as any[]).map(group=><article key={group.label}><div><span>{group.label}</span><b>{group.quantity} sản phẩm</b></div><strong>{formatMoney(group.revenue)}</strong></article>)}</div></section><section className="pos-report-section"><header><div><Ticket size={18}/><span><b>Chi tiết vé, combo và hàng hóa</b><small>Mỗi dòng được tổng hợp từ chi tiết đơn POS của phiên</small></span></div></header><div className="pos-report-lines">{(Object.values(posSessionReport.groups||{}) as any[]).map(group=>group.items?.length?<div key={group.label} className="pos-report-line-group"><h4>{group.label}<em>{formatMoney(group.revenue)}</em></h4>{group.items.map((item:any)=><div key={`${group.label}-${item.code}`}><span><b>{item.name}</b><small>{item.code}</small></span><strong>{item.quantity} × {formatMoney(item.unit_price)}</strong><em>{formatMoney(item.revenue)}</em></div>)}</div>:null)}</div></section><div className="pos-report-bottom-grid"><section className="pos-report-section"><header><div><CreditCard size={18}/><span><b>Phương thức thanh toán</b><small>Doanh thu thu được theo phương thức</small></span></div></header>{posSessionReport.payments?.length?<div className="pos-report-payments">{posSessionReport.payments.map((payment:any)=><div key={payment.method}><span>{payment.method==='CASH'?'Tiền mặt':payment.method==='CARD'?'Thẻ':'Chuyển khoản'}<small>{payment.order_count} đơn</small></span><b>{formatMoney(payment.revenue)}</b></div>)}</div>:<p className="pos-report-empty">Chưa có thanh toán phát sinh trong phiên.</p>}</section><section className="pos-report-section"><header><div><Tag size={18}/><span><b>CTKM / khuyến mãi</b><small>Đơn hàng có chiết khấu được ghi nhận</small></span></div></header><div className="pos-report-promotion"><b>{posSessionReport.promotion.order_count||0}</b><span>đơn áp dụng CTKM</span><strong>{formatMoney(posSessionReport.promotion.discount_amount||0)}</strong></div></section></div><section className="pos-report-section pos-report-orders"><header><div><FileText size={18}/><span><b>Đơn hàng trong phiên</b><small>Tối đa 100 đơn mới nhất</small></span></div></header><div className="pos-table-scroll"><table><thead><tr><th>Mã đơn</th><th>Thời gian</th><th>SL sản phẩm</th><th>Thanh toán</th><th>Giảm giá</th><th>Tổng tiền</th></tr></thead><tbody>{posSessionReport.orders?.length?posSessionReport.orders.map((order:any)=><tr key={order.order_code}><td>{order.order_code}</td><td>{formatPosDateTime(order.created_at)}</td><td>{order.item_quantity}</td><td>{order.payment_method}</td><td>{formatMoney(order.discount_amount)}</td><td>{formatMoney(order.total_amount)}</td></tr>):<tr><td colSpan={6} className="pos-report-empty">Chưa có đơn hàng trong phiên này.</td></tr>}</tbody></table></div></section></div>:null}<footer className="pos-report-footer"><span><ShieldCheck size={15}/> Báo cáo được tổng hợp trực tiếp từ dữ liệu giao dịch Aurora DB.</span><button type="button" className="tms-btn tms-btn-primary" onClick={()=>setPosReportSession(null)}>Đóng báo cáo</button></footer></div></div>}
 
@@ -3646,64 +3664,9 @@ export default function App() {
       </div>;
     }
 
-    // TRANSACTIONS (POS / accounting)
-    if (a === 'transactions' || a === 'pos_txns' || a === 'Xem giao dịch' || a === 'Lịch sử thanh toán' || a === 'Giao dịch POS') return (
-      <div className="tms-card-table">
-        <div className="tms-table-toolbar">
-          <div style={{fontWeight:700}}>{role==='supervisor'?'Giao dịch POS hôm nay':role==='accounting'?'Danh sách giao dịch':'Giao dịch'}</div>
-          {role==='supervisor'&&cancelRequests>0&&<div style={{fontSize:'0.8rem',background:'#fef3c7',color:'#92400e',padding:'4px 12px',borderRadius:6,fontWeight:700}}>{cancelRequests} yêu cầu hủy chờ duyệt</div>}
-        </div>
-        <table className="tms-data-table">
-          <thead><tr><th>Mã GD</th><th>Khách hàng</th><th>Kênh</th><th>Số tiền</th><th>Thanh toán</th><th>Trạng thái</th>{role==='supervisor'&&<th>Phê duyệt hủy</th>}</tr></thead>
-          <tbody>{txnsList.map(t=>(
-            <tr key={t.id} style={{background:t.cancel_requested?'#fffbeb':'transparent'}}>
-              <td><code>{t.transaction_code}</code>{t.cancel_requested&&<span style={{marginLeft:6,fontSize:'0.7rem',background:'#fef3c7',color:'#92400e',padding:'1px 5px',borderRadius:3,fontWeight:700}}>Yêu cầu hủy</span>}</td>
-              <td><div style={{fontWeight:600}}>{t.customer_name}</div><div style={{fontSize:'0.73rem',color:'#64748b'}}>{t.customer_phone}</div></td>
-              <td><span style={{fontSize:'0.73rem',fontWeight:700,padding:'2px 8px',borderRadius:4,background:t.channel==='pos'?'#dbeafe':t.channel==='website'?'#d1fae5':'#fde8d8',color:t.channel==='pos'?'#1e40af':t.channel==='website'?'#065f46':'#c2410c'}}>{t.channel.toUpperCase()}</span></td>
-              <td style={{fontWeight:700,color:'#059669'}}>{t.amount.toLocaleString('vi-VN')} đ</td>
-              <td>{t.payment_method}</td>
-              <td><span style={{fontSize:'0.73rem',fontWeight:700,padding:'2px 7px',borderRadius:4,background:t.status==='paid'?'#ecfdf5':t.status==='cancelled'?'#fee2e2':'#fef3c7',color:t.status==='paid'?'#065f46':t.status==='cancelled'?'#991b1b':'#92400e'}}>{t.status==='paid'?'Đã TT':t.status==='cancelled'?'Đã hủy':'Chờ xử lý'}</span></td>
-              {role==='supervisor'&&<td>{t.cancel_requested&&t.status==='paid'?<div style={{display:'flex',gap:4}}><button className="tms-btn tms-btn-success" style={{padding:'3px 8px',fontSize:'0.72rem'}} onClick={()=>handleCancelTxn(t.id,true)}><Check size={12}/> Duyệt</button><button className="tms-btn tms-btn-danger" style={{padding:'3px 8px',fontSize:'0.72rem'}} onClick={()=>handleCancelTxn(t.id,false)}><X size={12}/> Từ chối</button></div>:<span style={{color:'#94a3b8',fontSize:'0.75rem'}}>—</span>}</td>}
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    );
-
-    // REFUNDS / APPROVALS
-    if (a === 'refunds' || a === 'approvals' || a === 'Hoàn tiền' || a === 'Hủy giao dịch' || a === 'Nghiệp vụ ngoại lệ') return (
-      <div>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:16}}>
-          <div>
-            <h2 style={{margin:0,fontSize:'1.1rem',fontWeight:800}}>Phê duyệt hoàn tiền</h2>
-            <p style={{margin:'4px 0 0',fontSize:'0.82rem',color:'#64748b'}}>{role==='supervisor'?'Phê duyệt/Từ chối yêu cầu từ nhân viên POS':'Theo dõi và đối soát hoàn tiền'}</p>
-          </div>
-          {role==='supervisor'&&<button className="tms-btn tms-btn-primary" onClick={()=>{setRefundForm({transaction_code:'',customer_name:'',amount:190000,reason:'',payment_method:'cash'});setShowRefundModal(true);}}><Plus size={16}/><span>Tạo phiếu hoàn tiền</span></button>}
-        </div>
-        {role==='supervisor'&&<div style={{padding:'12px 16px',background:'#f0fdf4',border:'1px solid #bbf7d0',borderRadius:10,marginBottom:16,fontSize:'0.84rem',color:'#15803d'}}><b>Quy trình phê duyệt:</b> Nhân viên POS → Gửi yêu cầu hủy → <b>Supervisor kiểm tra → Phê duyệt/Từ chối</b> → Hệ thống cập nhật giao dịch</div>}
-        <div className="tms-card-table">
-          <table className="tms-data-table">
-            <thead><tr><th>Mã GD</th><th>Khách hàng</th><th>Lý do</th><th>Số tiền</th><th>Yêu cầu bởi</th><th>Ngày</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
-            <tbody>{refundsList.map(r=>(
-              <tr key={r.id}>
-                <td><code>{r.transaction_code}</code></td>
-                <td>{r.customer_name}</td>
-                <td style={{fontSize:'0.8rem',color:'#64748b',maxWidth:160}}>{r.reason}</td>
-                <td style={{fontWeight:700,color:'#d97706'}}>{r.amount.toLocaleString('vi-VN')} đ</td>
-                <td style={{fontSize:'0.78rem',color:'#64748b'}}>{r.requested_by||'—'}</td>
-                <td style={{fontSize:'0.78rem',color:'#64748b'}}>{r.created_at}</td>
-                <td><span style={{fontSize:'0.73rem',fontWeight:700,padding:'2px 8px',borderRadius:4,background:r.status==='pending'?'#fef3c7':r.status==='approved'?'#eff6ff':r.status==='completed'?'#ecfdf5':'#fee2e2',color:r.status==='pending'?'#92400e':r.status==='approved'?'#1e40af':r.status==='completed'?'#065f46':'#991b1b'}}>{r.status==='pending'?'Chờ duyệt':r.status==='approved'?'Đã duyệt':r.status==='completed'?'Hoàn tất':'Từ chối'}</span></td>
-                <td>
-                  {r.status==='pending'&&<div style={{display:'flex',gap:4}}><button className="tms-btn tms-btn-success" style={{padding:'3px 8px',fontSize:'0.72rem'}} onClick={()=>handleRefundApproval(r.id,'approved')}><Check size={12}/> Duyệt</button><button className="tms-btn tms-btn-danger" style={{padding:'3px 8px',fontSize:'0.72rem'}} onClick={()=>handleRefundApproval(r.id,'rejected')}><X size={12}/> Từ chối</button></div>}
-                  {r.status==='approved'&&<button className="tms-btn tms-btn-primary" style={{padding:'3px 8px',fontSize:'0.72rem'}} onClick={()=>handleRefundApproval(r.id,'completed')}>Hoàn tất</button>}
-                  {(r.status==='completed'||r.status==='rejected')&&<span style={{color:'#94a3b8',fontSize:'0.75rem'}}>—</span>}
-                </td>
-              </tr>
-            ))}</tbody>
-          </table>
-        </div>
-      </div>
-    );
+    // Unified transaction and approval workspace. Legacy URLs are retained as
+    // aliases so saved browser links continue to work after the menu merge.
+    if (a === 'transaction_center' || a === 'Giao dịch & Phê duyệt' || a === 'transactions' || a === 'pos_txns' || a === 'Xem giao dịch' || a === 'Lịch sử thanh toán' || a === 'Giao dịch POS' || a === 'refunds' || a === 'approvals' || a === 'Hoàn tiền' || a === 'Hủy giao dịch' || a === 'Nghiệp vụ ngoại lệ') return <TransactionApprovalCenter apiBase={API_BASE} role={role!} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
     // PRICING
     if (a === 'pricing' || a === 'Chính sách giá chung' || a === 'Áp dụng giá vé') return (

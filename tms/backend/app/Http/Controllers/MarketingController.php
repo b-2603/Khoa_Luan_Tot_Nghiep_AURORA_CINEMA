@@ -1530,15 +1530,115 @@ class MarketingController
 
     private function reports()
     {
-        $monthly = $this->rows("SELECT DATE_FORMAT(created_at,'%Y-%m') month, COUNT(*) campaign_count, COALESCE(SUM(budget),0) budget FROM marketing_campaigns GROUP BY DATE_FORMAT(created_at,'%Y-%m') ORDER BY month DESC LIMIT 6");
-        $channels = $this->rows("SELECT channel,COUNT(*) total,COALESCE(SUM(budget),0) budget FROM marketing_campaigns GROUP BY channel ORDER BY total DESC");
+        global $requestMethod;
+        $user = requireAdmin();
+        if ($requestMethod === 'POST') {
+            $input = requestJson();
+            $format = isset($input['format']) ? strtolower(trim((string)$input['format'])) : '';
+            if (!in_array($format,array('excel','pdf','csv','print'),true)) jsonResponse(array('success'=>false,'message'=>'Định dạng xuất báo cáo không hợp lệ.'),422);
+            writeTmsAuditLog($this->db,'MARKETING_REPORT_EXPORTED','Đã xuất báo cáo Marketing.',array(
+                'user_id'=>(int)$user['id'],'username'=>$user['username'],'role'=>$user['role'],'module'=>'marketing',
+                'entity_type'=>'marketing_report','severity'=>'info','status_code'=>200,
+                'metadata'=>array('format'=>$format,'report'=>isset($input['report'])?$input['report']:'overview','from'=>isset($input['from'])?$input['from']:'','to'=>isset($input['to'])?$input['to']:'','rows'=>isset($input['rows'])?(int)$input['rows']:0)
+            ));
+            jsonResponse(array('success'=>true,'message'=>'Đã ghi nhận lần xuất báo cáo.'));
+        }
+        if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+
+        $defaultFrom=date('Y-m-d',strtotime('-90 days'));
+        $from=$this->reportDate(isset($_GET['from'])?$_GET['from']:'',$defaultFrom);
+        $to=$this->reportDate(isset($_GET['to'])?$_GET['to']:'',date('Y-m-d'));
+        if($from>$to){$swap=$from;$from=$to;$to=$swap;}
+        $status=isset($_GET['status'])?trim((string)$_GET['status']):'all';
+        if(!in_array($status,array('all','draft','planned','running','paused','completed'),true))$status='all';
+        $channel=isset($_GET['channel'])?trim((string)$_GET['channel']):'all';
+        if(strlen($channel)>80)$channel=substr($channel,0,80);
+        $report=isset($_GET['report'])?trim((string)$_GET['report']):'overview';
+        $reportKeys=array('overview','campaigns','budgets','channels','engagement','conversions','vouchers','notifications');
+        if(!in_array($report,$reportKeys,true))$report='overview';
+        $reportCatalog=array(
+            array('key'=>'overview','number'=>'01','group'=>'Tổng quan Marketing','title'=>'Tổng quan hiệu quả','accessible'=>true),
+            array('key'=>'campaigns','number'=>'02','group'=>'Chiến dịch','title'=>'Hiệu quả chiến dịch','accessible'=>true),
+            array('key'=>'budgets','number'=>'03','group'=>'Chiến dịch','title'=>'Ngân sách & chi phí','accessible'=>true),
+            array('key'=>'channels','number'=>'04','group'=>'Kênh & tương tác','title'=>'Hiệu suất theo kênh','accessible'=>true),
+            array('key'=>'engagement','number'=>'05','group'=>'Kênh & tương tác','title'=>'Tiếp cận & tương tác','accessible'=>true),
+            array('key'=>'conversions','number'=>'06','group'=>'Chuyển đổi','title'=>'Chuyển đổi chiến dịch','accessible'=>true),
+            array('key'=>'vouchers','number'=>'07','group'=>'Chuyển đổi','title'=>'Hiệu suất voucher','accessible'=>true),
+            array('key'=>'notifications','number'=>'08','group'=>'Truyền thông','title'=>'Thông báo Marketing','accessible'=>true)
+        );
+        $fromEsc=$this->db->real_escape_string($from);$toEsc=$this->db->real_escape_string($to);
+        $period="COALESCE(c.start_date,DATE(c.created_at))<='{$toEsc}' AND COALESCE(c.end_date,c.start_date,DATE(c.created_at))>='{$fromEsc}'";
+        $where=array($period);
+        if($status!=='all')$where[]="c.status='".$this->db->real_escape_string($status)."'";
+        if($channel!=='all'&&$channel!=='')$where[]="c.channel='".$this->db->real_escape_string($channel)."'";
+        $whereSql=implode(' AND ',$where);
+
+        $summaryRows=$this->rows("SELECT COUNT(*) campaigns,COALESCE(SUM(c.budget),0) total_budget,COALESCE(SUM(c.spent_budget),0) total_spent,
+            COALESCE(SUM(c.expected_reach),0) expected_reach,COALESCE(SUM(c.actual_reach),0) actual_reach,
+            COALESCE(SUM(c.impressions),0) impressions,COALESCE(SUM(c.clicks),0) clicks,COALESCE(SUM(c.conversions),0) conversions,
+            SUM(IF(c.status='running',1,0)) running,SUM(IF(c.status='completed',1,0)) completed
+            FROM marketing_campaigns c WHERE {$whereSql}");
+        $summary=$summaryRows[0];
+        $budget=(float)$summary['total_budget'];$spent=(float)$summary['total_spent'];$impressions=(int)$summary['impressions'];$clicks=(int)$summary['clicks'];$conversions=(int)$summary['conversions'];
+        $summary['campaigns']=(int)$summary['campaigns'];$summary['total_budget']=$budget;$summary['total_spent']=$spent;
+        $summary['expected_reach']=(int)$summary['expected_reach'];$summary['actual_reach']=(int)$summary['actual_reach'];
+        $summary['impressions']=$impressions;$summary['clicks']=$clicks;$summary['conversions']=$conversions;
+        $summary['running']=(int)$summary['running'];$summary['completed']=(int)$summary['completed'];
+        $summary['budget_utilization']=$budget>0?round($spent*100/$budget,2):0;
+        $summary['ctr']=$impressions>0?round($clicks*100/$impressions,2):0;
+        $summary['conversion_rate']=$clicks>0?round($conversions*100/$clicks,2):0;
+        $summary['cost_per_conversion']=$conversions>0?round($spent/$conversions,0):0;
+        $summary['notifications_sent']=(int)$this->scalar("SELECT COALESCE(SUM(sent_count),0) FROM marketing_notifications WHERE DATE(COALESCE(scheduled_at,created_at)) BETWEEN '{$fromEsc}' AND '{$toEsc}' AND status='sent'");
+        $summary['voucher_usage']=(int)$this->scalar("SELECT COALESCE(SUM(used_count),0) FROM marketing_vouchers WHERE COALESCE(start_date,DATE(created_at))<='{$toEsc}' AND COALESCE(end_date,start_date,DATE(created_at))>='{$fromEsc}'");
+
+        $campaigns=$this->rows("SELECT c.id,c.campaign_code,c.name,c.objective,c.channel,c.status,c.start_date,c.end_date,c.budget,c.spent_budget,
+            c.expected_reach,c.actual_reach,c.impressions,c.clicks,c.conversions,m.title movie_title,
+            CASE WHEN c.budget>0 THEN ROUND(c.spent_budget*100/c.budget,2) ELSE 0 END budget_utilization,
+            CASE WHEN c.impressions>0 THEN ROUND(c.clicks*100/c.impressions,2) ELSE 0 END ctr,
+            CASE WHEN c.clicks>0 THEN ROUND(c.conversions*100/c.clicks,2) ELSE 0 END conversion_rate
+            FROM marketing_campaigns c LEFT JOIN movies m ON m.id=c.movie_id WHERE {$whereSql}
+            ORDER BY FIELD(c.status,'running','planned','paused','completed','draft'),COALESCE(c.start_date,DATE(c.created_at)) DESC,c.id DESC");
+        foreach($campaigns as $key=>$row){
+            $campaigns[$key]['id']=(int)$row['id'];$campaigns[$key]['budget']=(float)$row['budget'];$campaigns[$key]['spent_budget']=(float)$row['spent_budget'];
+            $campaigns[$key]['expected_reach']=(int)$row['expected_reach'];$campaigns[$key]['actual_reach']=(int)$row['actual_reach'];$campaigns[$key]['impressions']=(int)$row['impressions'];
+            $campaigns[$key]['clicks']=(int)$row['clicks'];$campaigns[$key]['conversions']=(int)$row['conversions'];
+            $campaigns[$key]['budget_utilization']=(float)$row['budget_utilization'];$campaigns[$key]['ctr']=(float)$row['ctr'];$campaigns[$key]['conversion_rate']=(float)$row['conversion_rate'];
+        }
+
+        $monthly=$this->rows("SELECT DATE_FORMAT(COALESCE(c.start_date,DATE(c.created_at)),'%Y-%m') month,COUNT(*) campaign_count,
+            COALESCE(SUM(c.budget),0) budget,COALESCE(SUM(c.spent_budget),0) spent,COALESCE(SUM(c.actual_reach),0) reach,
+            COALESCE(SUM(c.conversions),0) conversions FROM marketing_campaigns c WHERE {$whereSql}
+            GROUP BY DATE_FORMAT(COALESCE(c.start_date,DATE(c.created_at)),'%Y-%m') ORDER BY month ASC");
+        $channels=$this->rows("SELECT c.channel,COUNT(*) campaign_count,COALESCE(SUM(c.budget),0) budget,COALESCE(SUM(c.spent_budget),0) spent,
+            COALESCE(SUM(c.actual_reach),0) reach,COALESCE(SUM(c.impressions),0) impressions,COALESCE(SUM(c.clicks),0) clicks,COALESCE(SUM(c.conversions),0) conversions,
+            CASE WHEN SUM(c.impressions)>0 THEN ROUND(SUM(c.clicks)*100/SUM(c.impressions),2) ELSE 0 END ctr,
+            CASE WHEN SUM(c.clicks)>0 THEN ROUND(SUM(c.conversions)*100/SUM(c.clicks),2) ELSE 0 END conversion_rate
+            FROM marketing_campaigns c WHERE {$whereSql} GROUP BY c.channel ORDER BY budget DESC,c.channel");
+        $statuses=$this->rows("SELECT c.status,COUNT(*) campaign_count,COALESCE(SUM(c.budget),0) budget FROM marketing_campaigns c WHERE {$period} GROUP BY c.status ORDER BY FIELD(c.status,'running','planned','paused','completed','draft')");
+        $vouchers=$this->rows("SELECT voucher_code,name,status,quantity,used_count,start_date,end_date,
+            CASE WHEN quantity>0 THEN ROUND(used_count*100/quantity,2) ELSE 0 END redemption_rate
+            FROM marketing_vouchers WHERE COALESCE(start_date,DATE(created_at))<='{$toEsc}' AND COALESCE(end_date,start_date,DATE(created_at))>='{$fromEsc}' ORDER BY used_count DESC,id DESC");
+        $notifications=$this->rows("SELECT id,title,channel,audience,scheduled_at,sent_count,status
+            FROM marketing_notifications WHERE DATE(COALESCE(scheduled_at,created_at)) BETWEEN '{$fromEsc}' AND '{$toEsc}'
+            ORDER BY COALESCE(scheduled_at,created_at) DESC,id DESC");
+        foreach($notifications as $key=>$row){$notifications[$key]['id']=(int)$row['id'];$notifications[$key]['sent_count']=(int)$row['sent_count'];}
+        $channelOptions=$this->rows("SELECT DISTINCT channel FROM marketing_campaigns WHERE channel IS NOT NULL AND TRIM(channel)<>'' ORDER BY channel");
+        $reportTitle='Tổng quan hiệu quả Marketing';
+        foreach($reportCatalog as $catalogItem){if($catalogItem['key']===$report){$reportTitle=$catalogItem['title'];break;}}
+        $dayCount=(int)floor((strtotime($to)-strtotime($from))/86400)+1;
         jsonResponse(array('success'=>true,'data'=>array(
-            'monthly'=>$monthly,
-            'channels'=>$channels,
-            'campaigns_completed'=>(int)$this->scalar("SELECT COUNT(*) FROM marketing_campaigns WHERE status='completed'"),
-            'notifications_sent'=>(int)$this->scalar("SELECT COALESCE(SUM(sent_count),0) FROM marketing_notifications"),
-            'voucher_usage'=>(int)$this->scalar('SELECT COALESCE(SUM(used_count),0) FROM marketing_vouchers'),
-            'total_budget'=>(float)$this->scalar('SELECT COALESCE(SUM(budget),0) FROM marketing_campaigns')
+            'generated_at'=>date('Y-m-d H:i:s'),'selected_report'=>$report,'report_catalog'=>$reportCatalog,
+            'filters'=>array('from'=>$from,'to'=>$to,'status'=>$status,'channel'=>$channel,'day_count'=>$dayCount),
+            'scope'=>array('department'=>'Marketing','data_source'=>'aurora_db'),
+            'summary'=>$summary,'monthly'=>$monthly,'channels'=>$channels,'statuses'=>$statuses,'campaigns'=>$campaigns,'vouchers'=>$vouchers,'notifications'=>$notifications,
+            'channel_options'=>$channelOptions,
+            'export_meta'=>array('report_code'=>'MKT-'.strtoupper($report).'-'.date('Ymd-His'),'report_title'=>$reportTitle,'generated_by'=>$user['full_name'],'data_source'=>'aurora_db','timezone'=>'Asia/Ho_Chi_Minh','currency'=>'VND')
         )));
+    }
+
+    private function reportDate($value,$fallback)
+    {
+        $value=trim((string)$value);if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$value))return $fallback;
+        $parts=explode('-',$value);return checkdate((int)$parts[1],(int)$parts[2],(int)$parts[0])?$value:$fallback;
     }
 }
