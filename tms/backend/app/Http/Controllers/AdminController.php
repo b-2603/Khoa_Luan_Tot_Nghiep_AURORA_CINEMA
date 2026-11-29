@@ -247,7 +247,7 @@ class AdminController
                 'key' => 'staff',
                 'super_admin' => 'Toàn quyền phân công nhân sự các rạp',
                 'cinema_admin' => 'Lập lịch ca trực, phân công nhân viên rạp',
-                'supervisor' => 'Điểm danh, check-in / check-out nhân viên ca trực',
+                'supervisor' => 'Lập lịch ca trực, phân công nhân viên rạp',
                 'accounting' => 'Xem dữ liệu chấm công để hạch toán chi phí lương'
             ),
             array(
@@ -837,8 +837,8 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Rạp hoặc Admin Tổng được quản lý nhân viên và phiên bán hàng.'), 403);
+        if (!in_array($role, array('super_admin', 'cinema_admin', 'supervisor'), true)) {
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Rạp, Supervisor hoặc Admin Tổng được quản lý nhân viên và phiên bán hàng.'), 403);
         }
         $this->ensureCinemaOwnershipSchema();
         $this->ensurePosManagementSchema();

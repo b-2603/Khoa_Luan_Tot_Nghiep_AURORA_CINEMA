@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Bot, Clock3, Film, Minimize2, Send, Sparkles, Tag } from 'lucide-react';
 import './AuroraAssistant.css';
 import AuroraMascot3D, { Mascot3DPose, Mascot3DExpression, Mascot3DConfig } from './AuroraMascot3D';
@@ -9,6 +9,9 @@ type AuroraBehavior   = Mascot3DPose;
 type Language = 'vi' | 'en';
 type CustomerUser = { id?: number; fullName: string; email: string } | null;
 type MascotPose = 'wave' | 'advisor' | 'thinking' | 'intro' | 'notify' | 'thanks';
+type MascotPosition = { x: number; y: number };
+
+const MASCOT_POSITION_KEY = 'aurora-assistant-position';
 
 type MovieRecommendation = {
   id: number;
@@ -103,6 +106,16 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
   const [expression, setExpression] = useState<AuroraExpression>('happy');
   const [mascotConfig, setMascotConfig] = useState<Mascot3DConfig>({});
   const [mascotPressed, setMascotPressed] = useState(false);
+  const [mascotDragging, setMascotDragging] = useState(false);
+  const [mascotPosition, setMascotPosition] = useState<MascotPosition | null>(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(MASCOT_POSITION_KEY) || 'null');
+      return Number.isFinite(stored?.x) && Number.isFinite(stored?.y) ? stored : null;
+    } catch { return null; }
+  });
+  const mascotButtonRef = useRef<HTMLButtonElement>(null);
+  const mascotDrag = useRef({ active: false, moved: false, pointerId: -1, offsetX: 0, offsetY: 0, x: 0, y: 0 });
+  const suppressMascotClick = useRef(false);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const poseBeforeInteraction = useRef<MascotPose>('wave');
@@ -232,6 +245,14 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     showPose(tourPoses[tourStep] || 'advisor');
   }, [tourOpen, tourStep]);
 
+  useEffect(() => {
+    if (!mascotPosition) return;
+    const keepMascotVisible = () => setMascotPosition(position => position ? clampMascotPosition(position.x, position.y) : null);
+    keepMascotVisible();
+    window.addEventListener('resize', keepMascotVisible);
+    return () => window.removeEventListener('resize', keepMascotVisible);
+  }, []);
+
   function showPose(pose: MascotPose, nextExpression: AuroraExpression = POSE_EXPRESSIONS[pose]) {
     setMascotPose(pose);
     setExpression(nextExpression);
@@ -244,8 +265,69 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
   }
 
   function handleMascotLeave() {
+    if (mascotDrag.current.active) return;
     setMascotPressed(false);
     showPose(poseBeforeInteraction.current, expressionBeforeInteraction.current);
+  }
+
+  function clampMascotPosition(x: number, y: number): MascotPosition {
+    const width = mascotButtonRef.current?.offsetWidth || 150;
+    const height = mascotButtonRef.current?.offsetHeight || 160;
+    const edge = 8;
+    return {
+      x: Math.min(Math.max(edge, x), Math.max(edge, window.innerWidth - width - edge)),
+      y: Math.min(Math.max(edge, y), Math.max(edge, window.innerHeight - height - edge)),
+    };
+  }
+
+  function handleMascotPointerDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    mascotDrag.current = {
+      active: true, moved: false, pointerId: event.pointerId,
+      offsetX: event.clientX - rect.left, offsetY: event.clientY - rect.top,
+      x: rect.left, y: rect.top,
+    };
+    suppressMascotClick.current = false;
+    setMascotPressed(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  function handleMascotPointerMove(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = mascotDrag.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    const next = clampMascotPosition(event.clientX - drag.offsetX, event.clientY - drag.offsetY);
+    if (!drag.moved && Math.hypot(next.x - drag.x, next.y - drag.y) < 5) return;
+    event.preventDefault();
+    drag.moved = true;
+    drag.x = next.x;
+    drag.y = next.y;
+    setMascotDragging(true);
+    setMascotPosition(next);
+    if (showTeaser) {
+      setShowTeaser(false);
+      localStorage.setItem('aurora-ai-teaser-seen', '1');
+    }
+  }
+
+  function finishMascotDrag(event: ReactPointerEvent<HTMLButtonElement>) {
+    const drag = mascotDrag.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    drag.active = false;
+    setMascotPressed(false);
+    setMascotDragging(false);
+    suppressMascotClick.current = drag.moved;
+    if (drag.moved) localStorage.setItem(MASCOT_POSITION_KEY, JSON.stringify({ x: drag.x, y: drag.y }));
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+  }
+
+  function handleMascotClick(event: ReactMouseEvent<HTMLButtonElement>) {
+    if (suppressMascotClick.current) {
+      event.preventDefault();
+      suppressMascotClick.current = false;
+      return;
+    }
+    openAssistant();
   }
 
   function logMascotEvent(eventType: string, trigger: string, expressionOverride?: AuroraExpression) {
@@ -331,11 +413,11 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
       </section>
     </div>}
 
-    <aside className={`aurora-assistant ${open ? 'is-open' : ''}`} aria-live="polite">
+    <aside className={`aurora-assistant ${open ? 'is-open' : ''} ${mascotDragging ? 'is-dragging' : ''}`} style={!open && mascotPosition ? { left: mascotPosition.x, top: mascotPosition.y, right: 'auto', bottom: 'auto' } : undefined} aria-live="polite">
       {!open && <>
         {showTeaser && <button type="button" className="aurora-assistant-teaser" onClick={openAssistant}><b>{language === 'vi' ? 'Bạn muốn xem phim gì?' : 'What would you like to watch?'}</b><span>{language === 'vi' ? 'Aurora giúp bạn chọn trong vài giây' : 'Aurora can help in seconds'}</span></button>}
         <span className="aurora-assistant-orbit star-one">✦</span><span className="aurora-assistant-orbit star-two">✦</span>
-        <button type="button" className={`aurora-mascot-button ${mascotPressed ? 'is-pressed' : ''}`} onPointerEnter={handleMascotEnter} onPointerLeave={handleMascotLeave} onPointerDown={() => setMascotPressed(true)} onPointerUp={() => setMascotPressed(false)} onClick={openAssistant} aria-label={language === 'vi' ? 'Mở trợ lý Aurora' : 'Open Aurora assistant'} aria-expanded={open} aria-controls="aurora-ai-panel">
+        <button ref={mascotButtonRef} type="button" className={`aurora-mascot-button ${mascotPressed ? 'is-pressed' : ''}`} onPointerEnter={handleMascotEnter} onPointerLeave={handleMascotLeave} onPointerDown={handleMascotPointerDown} onPointerMove={handleMascotPointerMove} onPointerUp={finishMascotDrag} onPointerCancel={finishMascotDrag} onClick={handleMascotClick} aria-label={language === 'vi' ? 'Kéo để di chuyển hoặc bấm để mở trợ lý Aurora' : 'Drag to move or click to open Aurora assistant'} aria-expanded={open} aria-controls="aurora-ai-panel">
           <span className="aurora-online-dot" />
           <span className="aurora-mascot-stage"><AuroraMascot3D expression={expression} pose={POSE_MOTIONS[mascotPose]} talking={loading} interactive size={MASCOT_3D_SIZE_BUTTON} config={mascotConfig} /></span>
           <span className="aurora-pose-status">{poseStatus}</span>

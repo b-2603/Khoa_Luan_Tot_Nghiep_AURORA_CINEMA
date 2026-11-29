@@ -22,3 +22,8 @@
 .aurora-mascot-button{width:150px;height:160px}.aurora-mascot-stage{width:150px;height:150px}.aurora-assistant-teaser{right:140px;bottom:64px}.aurora-pose-status{right:116px;bottom:22px}.aurora-online-dot{right:21px;top:18px}.aurora-mascot-label{right:7px}
 @media(max-width:620px){.aurora-mascot-button{width:116px;height:127px}.aurora-mascot-stage{width:116px;height:116px}.aurora-assistant-teaser{right:108px;bottom:53px}}
 .aurora-mascot-label,.aurora-pose-status{z-index:5}.aurora-online-dot{z-index:6}
+
+/* The floating assistant can be repositioned with mouse, pen or touch. */
+.aurora-mascot-button{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.aurora-assistant.is-dragging .aurora-mascot-button{cursor:grabbing}
+.aurora-assistant.is-dragging .aurora-mascot-stage{transition:none}

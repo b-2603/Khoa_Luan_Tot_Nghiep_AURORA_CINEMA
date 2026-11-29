@@ -175,8 +175,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'dashboard', name: 'Tổng quan', icon: Home },
         { id: 'showtimes', name: 'Theo dõi suất chiếu', icon: CalendarDays },
         { id: 'screens', name: 'Theo dõi phòng chiếu', icon: Building2 },
-        { id: 'staff', name: 'Nhân viên', icon: Users },
-        { id: 'shifts', name: 'Phiên làm việc', icon: UserCheck },
+        { id: 'staff', name: 'Nhân viên & Phiên', icon: Users, children: ['NV bán hàng', 'Phiên bán hàng'] },
         { id: 'pos_txns', name: 'Giao dịch POS', icon: Receipt },
         { id: 'approvals', name: 'Phê duyệt', icon: ShieldCheck, children: ['Hủy giao dịch', 'Hoàn tiền', 'Nghiệp vụ ngoại lệ'] },
         { id: 'reports', name: 'Báo cáo vận hành', icon: BarChart3 },
@@ -320,7 +319,6 @@ interface CinemaSystemScreen extends ScreenData { showtimes: number; booked_seat
 interface CinemaSystemOverview { date: string; selected_theater_id: number; summary: { theaters:number; screens:number; active_screens:number; seats:number; showtimes:number; booked_seats:number; locked_seats:number }; theaters:CinemaSystemTheater[]; screens:CinemaSystemScreen[]; }
 interface RefundItem { id: number; transaction_code: string; customer_name: string; reason: string; amount: number; payment_method: string; status: 'pending'|'approved'|'rejected'|'completed'; created_at?: string; requested_by?: string; }
 interface TxnItem { id: number; transaction_code: string; customer_name?: string; customer_phone?: string; channel: 'pos'|'website'|'ota'; amount: number; payment_method: string; status: 'paid'|'pending'|'cancelled'|'refunded'; created_at?: string; cancel_requested?: boolean; }
-interface StaffShift { id: number; name: string; position: string; shift: string; time: string; status: 'on_duty'|'checked_in'|'absent'; checkin: string; }
 interface PosStaffItem {
   id: number; employee_code: string; username: string; full_name: string; phone: string;
   role: 'cashier'|'supervisor'; status: 'active'|'inactive'|'locked'; theater_id: number; theater_name: string;
@@ -677,13 +675,6 @@ export default function App() {
     { id: 103, transaction_code: 'TXN-260903', customer_name: 'Lê Minh Quân', customer_phone: '0912888999', channel: 'ota', amount: 420000, payment_method: 'Thẻ NH', status: 'paid', created_at: '19:10', cancel_requested: false },
     { id: 104, transaction_code: 'TXN-260902', customer_name: 'Đặng Mai Phương', customer_phone: '0933777888', channel: 'pos', amount: 160000, payment_method: 'Tiền mặt', status: 'paid', created_at: '18:55', cancel_requested: true },
     { id: 105, transaction_code: 'TXN-260898', customer_name: 'Phạm Quốc Hùng', customer_phone: '0944111222', channel: 'pos', amount: 95000, payment_method: 'Tiền mặt', status: 'paid', created_at: '18:20', cancel_requested: false },
-  ]);
-  const [staffShifts, setStaffShifts] = useState<StaffShift[]>([
-    { id: 1, name: 'Nguyễn Văn Hùng', position: 'Nhân viên POS', shift: 'Ca Sáng', time: '08:00 - 16:00', status: 'on_duty', checkin: '07:58' },
-    { id: 2, name: 'Trần Thị Lan', position: 'Nhân viên Soát vé', shift: 'Ca Sáng', time: '08:00 - 16:00', status: 'on_duty', checkin: '08:02' },
-    { id: 3, name: 'Lê Văn Hưng', position: 'Kỹ thuật viên', shift: 'Ca Sáng', time: '08:30 - 16:30', status: 'on_duty', checkin: '08:28' },
-    { id: 4, name: 'Đặng Minh Khoa', position: 'Vận hành 4DX', shift: 'Ca Chiều', time: '15:00 - 23:00', status: 'checked_in', checkin: '14:55' },
-    { id: 5, name: 'Phạm Thị Nhung', position: 'Thu ngân quầy', shift: 'Ca Chiều', time: '15:00 - 23:00', status: 'absent', checkin: '—' },
   ]);
   const [posStaff, setPosStaff] = useState<PosStaffItem[]>([]);
   const [posStaffSummary, setPosStaffSummary] = useState({ total:0, active:0, working:0, locked:0, inactive:0, cashiers:0, supervisors:0, today_orders:0, today_revenue:0 });
@@ -1256,7 +1247,7 @@ export default function App() {
   };
 
   const loadPosStaff = async (search = posStaffSearch, status = posStaffStatus) => {
-    if (!['cinema_admin','super_admin'].includes(currentUser?.role || '')) return;
+    if (!['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '')) return;
     setPosStaffLoading(true);
     try {
       const params = new URLSearchParams({ action:'pos-staff' });
@@ -1618,7 +1609,7 @@ export default function App() {
   }, [isLoggedIn, currentUser?.id, currentUser?.role, active]);
 
   useEffect(() => {
-    if (!isLoggedIn || !['cinema_admin','super_admin'].includes(currentUser?.role || '') || !['staff','NV bán hàng','Nhân viên rạp'].includes(active)) return;
+    if (!isLoggedIn || !['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '') || !['staff','NV bán hàng','Nhân viên rạp'].includes(active)) return;
     const timer=window.setTimeout(()=>{ void loadPosStaff(posStaffSearch,posStaffStatus); },posStaffSearch?250:0);
     return()=>window.clearTimeout(timer);
   },[isLoggedIn,currentUser?.id,currentUser?.role,active,posStaffSearch,posStaffStatus]);
@@ -1626,7 +1617,7 @@ export default function App() {
   useEffect(() => {
     if (!isLoggedIn || !['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '') || !['Phiên bán hàng','Phiên làm việc','shifts'].includes(active)) return;
     void loadPosSessions(posSessionDate,posSessionStatus,posSessionView);
-    if (currentUser?.role!=='supervisor'&&!posStaff.length) void loadPosStaff('','active');
+    if (!posStaff.length) void loadPosStaff('','active');
   },[isLoggedIn,currentUser?.id,currentUser?.role,active,posSessionDate,posSessionStatus,posSessionView]);
 
   // Keep an open management screen synchronized across the midnight boundary.
@@ -3535,13 +3526,13 @@ export default function App() {
       const availableStaff=posStaff.filter(item=>item.status==='active');
       const staffReadyForNewSession=availableStaff.filter(item=>!item.open_shift_id);
       return <div className="pos-management-page">
-        {role!=='supervisor'&&<div className="pos-management-tabs">
+        <div className="pos-management-tabs">
           <button type="button" className={!isSessionPage?'active':''} onClick={()=>setActive('NV bán hàng')}><Users size={17}/><span>NV bán hàng</span></button>
           <button type="button" className={isSessionPage?'active':''} onClick={()=>setActive('Phiên bán hàng')}><WalletCards size={17}/><span>Phiên bán hàng</span></button>
-        </div>}
+        </div>
 
         {!isSessionPage ? <>
-          <section className="pos-management-heading"><div><span>NHÂN SỰ QUẦY · AURORA DB</span><h2>Nhân viên bán hàng</h2><p>Quản lý tài khoản POS; quầy và khu vực bán hàng được chọn riêng khi mở phiên làm việc.</p></div><button type="button" onClick={()=>openPosStaffEditor()}><Plus size={17}/> Thêm nhân viên</button></section>
+          <section className="pos-management-heading"><div><h2>Nhân viên bán hàng</h2></div><button type="button" onClick={()=>openPosStaffEditor()}><Plus size={17}/> Thêm nhân viên</button></section>
           <section className="pos-management-kpis">
             <article><span className="blue"><Users size={19}/></span><div><small>Tổng nhân viên</small><b>{posStaffSummary.total}</b><em>{posStaffSummary.active} đang hoạt động</em></div></article>
             <article><span className="green"><UserCheck size={19}/></span><div><small>Đang có phiên</small><b>{posStaffSummary.working}</b><em>Đang bán hoặc tạm nghỉ</em></div></article>
@@ -3577,8 +3568,7 @@ export default function App() {
             </aside>
           </div>
         </> : <>
-          <section className="pos-management-heading"><div><span>CẤP QUYỀN PHIÊN · AURORA DB</span><h2>Phiên bán hàng</h2><p>Quầy và vai trò nghiệp vụ được chọn cho từng phiên; nhân viên chỉ đăng nhập khi có phiên được cấp.</p></div><button type="button" disabled={!posSessionPolicy.can_open} title={posSessionPolicy.message} onClick={()=>{ if(!posSessionPolicy.can_open)return; const theaterId=Number(currentUser?.theater_id||0); setPosSessionForm({work_schedule_id:0,user_id:0,theater_id:theaterId,initial_cash:500000,counter:'',sales_areas:['box_ticket'],notes:''}); setShowPosSessionModal(true); void loadPosCounters(theaterId); }}><Plus size={17}/> {posSessionPolicy.can_open?'Cấp & mở phiên':'Mở lại từ 00:01'}</button></section>
-          <section className={`pos-session-policy ${posSessionPolicy.can_open?'ready':'rollover'}`}><span><Clock size={18}/></span><div><b>Quy tắc ngày nghiệp vụ</b><p>Mọi phiên đang bán hoặc tạm nghỉ được cưỡng chế đóng lúc <strong>00:00</strong>; phiên ngày mới được mở từ <strong>00:01</strong>.</p></div><aside><small>GIỜ MÁY CHỦ · {posSessionPolicy.timezone}</small><b>{posSessionPolicy.server_now?formatPosDateTime(posSessionPolicy.server_now):'Đang đồng bộ…'}</b><em>{posSessionPolicy.message}</em></aside></section>
+          <section className="pos-management-heading"><div><h2>Phiên bán hàng</h2></div><button type="button" disabled={!posSessionPolicy.can_open} title={posSessionPolicy.message} onClick={()=>{ if(!posSessionPolicy.can_open)return; const theaterId=Number(currentUser?.theater_id||0); setPosSessionForm({work_schedule_id:0,user_id:0,theater_id:theaterId,initial_cash:500000,counter:'',sales_areas:['box_ticket'],notes:''}); setShowPosSessionModal(true); void loadPosCounters(theaterId); }}><Plus size={17}/> {posSessionPolicy.can_open?'Cấp & mở phiên':'Mở lại từ 00:01'}</button></section>
           <section className="pos-management-kpis session">
             <article><span className="green">{posSessionView==='history'?<History size={19}/>:<Play size={19}/>}</span><div><small>{posSessionView==='history'?'Phiên lưu trữ':'Đang bán'}</small><b>{posSessionView==='history'?posSessionSummary.total:posSessionSummary.active}</b><em>{posSessionView==='history'?`Trước ${formatVietnameseDate(posSessionDate)}`:`${posSessionSummary.paused} phiên tạm nghỉ`}</em></div></article>
             <article><span className="blue"><Receipt size={19}/></span><div><small>{posSessionView==='history'?'Đã đóng':'Đơn trong phiên'}</small><b>{posSessionView==='history'?posSessionSummary.closed:posSessionSummary.order_count}</b><em>{posSessionView==='history'?'Phiên hoàn tất lưu trong Aurora DB':`Ngày ${formatVietnameseDate(posSessionDate)}`}</em></div></article>
@@ -3655,28 +3645,6 @@ export default function App() {
         {closingPosSession&&<div className="tms-modal-overlay"><form className="tms-modal-box pos-session-modal" onSubmit={closePosSession}><header className="tms-modal-header"><div><span className="pos-modal-kicker">KIỂM ĐẾM & ĐỐI SOÁT</span><div className="tms-modal-title">Kết phiên PS-{String(closingPosSession.id).padStart(5,'0')}</div><p>{closingPosSession.full_name} · {closingPosSession.counter}</p></div><button type="button" className="temp-btn" onClick={()=>setClosingPosSession(null)}><X size={16}/></button></header><div className="tms-modal-body pos-editor-body"><div className="pos-close-summary"><span><small>Tiền đầu phiên</small><b>{formatMoney(closingPosSession.initial_cash)}</b></span><span><small>Thu tiền mặt</small><b>{formatMoney(closingPosSession.cash_revenue)}</b></span><span><small>Quỹ dự kiến</small><b>{formatMoney(closingPosSession.expected_cash)}</b></span></div><div className="pos-form-grid"><label className="full"><span>Tiền mặt kiểm đếm thực tế *</span><input required autoFocus type="number" min={0} max={1000000000} step={1000} value={posCloseForm.cash_at_close} onChange={e=>setPosCloseForm(f=>({...f,cash_at_close:Number(e.target.value)}))}/><small className={posCloseForm.cash_at_close-closingPosSession.expected_cash<0?'negative':''}>Chênh lệch: {formatMoney(posCloseForm.cash_at_close-closingPosSession.expected_cash)}</small></label><label className="full"><span>Ghi chú kết phiên</span><textarea rows={3} maxLength={1000} value={posCloseForm.close_note} onChange={e=>setPosCloseForm(f=>({...f,close_note:e.target.value}))} placeholder="Ghi rõ nguyên nhân nếu tiền thực tế lệch quỹ dự kiến."/></label></div></div><footer className="tms-modal-footer"><span><ShieldCheck size={15}/> Sau khi kết phiên, nhân viên mới có thể mở phiên tiếp theo.</span><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>setClosingPosSession(null)}>Hủy</button><button type="submit" className="tms-btn tms-btn-primary" disabled={posSessionSaving}><Check size={16}/>{posSessionSaving?'Đang đối soát…':'Xác nhận kết phiên'}</button></div></footer></form></div>}
       </div>;
     }
-
-    if (a === 'staff' || a === 'shifts' || a === 'Nhân viên' || a === 'Nhân viên rạp' || a === 'Phiên làm việc') return (
-      <div className="tms-card-table">
-        <div className="tms-table-toolbar">
-          <div style={{fontWeight:700}}>{role==='supervisor'?'Nhân viên ca trực hôm nay':'Danh sách nhân viên rạp'}</div>
-          {role==='supervisor'&&staffShifts.filter(s=>s.status==='absent').length>0&&<div style={{fontSize:'0.8rem',background:'#fee2e2',color:'#991b1b',padding:'4px 12px',borderRadius:6,fontWeight:700}}>{staffShifts.filter(s=>s.status==='absent').length} nhân viên vắng mặt</div>}
-        </div>
-        <table className="tms-data-table">
-          <thead><tr><th>Họ tên</th><th>Vị trí</th><th>Ca làm</th><th>Giờ làm</th><th>Check-in</th><th>Trạng thái</th>{role==='supervisor'&&<th>Thao tác</th>}</tr></thead>
-          <tbody>{staffShifts.map(s=>(
-            <tr key={s.id}>
-              <td style={{fontWeight:700}}>{s.name}</td>
-              <td style={{fontSize:'0.82rem',color:'#64748b'}}>{s.position}</td>
-              <td>{s.shift}</td><td>{s.time}</td>
-              <td><code style={{fontSize:'0.82rem'}}>{s.checkin}</code></td>
-              <td><span style={{fontSize:'0.73rem',fontWeight:700,padding:'2px 8px',borderRadius:4,background:s.status==='on_duty'?'#ecfdf5':s.status==='checked_in'?'#eff6ff':'#fee2e2',color:s.status==='on_duty'?'#065f46':s.status==='checked_in'?'#1e40af':'#991b1b'}}>{s.status==='on_duty'?'Đang trực':s.status==='checked_in'?'Đã check-in':'Vắng mặt'}</span></td>
-              {role==='supervisor'&&<td>{s.status==='absent'?<button className="tms-btn tms-btn-outline" style={{padding:'4px 10px',fontSize:'0.73rem'}} onClick={()=>{setStaffShifts(prev=>prev.map(x=>x.id===s.id?{...x,status:'absent'}:x));alert('Đã ghi nhận vắng mặt và thông báo cấp trên.')}}>Ghi nhận vắng</button>:<button className="tms-btn tms-btn-outline" style={{padding:'4px 10px',fontSize:'0.73rem'}}>Điểm danh</button>}</td>}
-            </tr>
-          ))}</tbody>
-        </table>
-      </div>
-    );
 
     // TRANSACTIONS (POS / accounting)
     if (a === 'transactions' || a === 'pos_txns' || a === 'Xem giao dịch' || a === 'Lịch sử thanh toán' || a === 'Giao dịch POS') return (
