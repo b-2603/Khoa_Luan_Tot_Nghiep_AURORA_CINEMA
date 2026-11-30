@@ -1540,6 +1540,8 @@ class AdminController
             'date' => $reportDate,
             'role' => $role,
             'role_definition' => $roleDef,
+            'scope' => array('type'=>$theaterId > 0 ? 'theater' : 'system','theater_id'=>$theaterId,'data_source'=>'aurora_db'),
+            'capabilities' => array('can_view_schedule_board'=>in_array($role,array('super_admin','cinema_admin','supervisor'),true),'can_update_showtimes'=>in_array($role,array('super_admin','cinema_admin'),true),'can_monitor_operations'=>in_array($role,array('cinema_admin','supervisor'),true)),
             'theater' => $theater,
             'revenue' => $this->numberFields($revenue, array('total_revenue', 'ticket_sales', 'concession_sales', 'occupancy_rate')),
             'revenue_source' => 'orders',
@@ -1605,7 +1607,7 @@ class AdminController
         $salesRows = $this->rows("SELECT COUNT(DISTINCT o.id) paid_orders,COALESCE(SUM(o.total_amount),0) revenue FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN screens sc ON sc.id=st.screen_id WHERE o.status='PAID' AND DATE(o.created_at)='{$dateEsc}'{$revenueScope}");
         $sales = !empty($salesRows) ? $salesRows[0] : array('paid_orders'=>0,'revenue'=>0);
         $summary = array('total_showtimes'=>count($showtimes),'scheduled'=>$scheduled,'running'=>$running,'finished'=>$finished,'cancelled'=>$cancelled,'active_screens'=>count($screens),'booked_seats'=>$totalBooked,'total_capacity'=>$totalCapacity,'occupancy_rate'=>$totalCapacity > 0 ? round($totalBooked*100/$totalCapacity,1) : 0,'paid_orders'=>(int)$sales['paid_orders'],'revenue'=>(float)$sales['revenue']);
-        jsonResponse(array('success' => true, 'data' => array('date'=>$date,'theater'=>$theater,'cinema_name'=>$theater ? $theater['name'] : 'Toàn hệ thống Aurora','screens'=>$screens,'showtimes'=>$showtimes,'summary'=>$summary)));
+        jsonResponse(array('success' => true, 'data' => array('date'=>$date,'role'=>$role,'theater'=>$theater,'cinema_name'=>$theater ? $theater['name'] : 'Toàn hệ thống Aurora','scope'=>array('type'=>$theaterId>0?'theater':'system','theater_id'=>$theaterId,'data_source'=>'aurora_db'),'capabilities'=>array('can_update_showtimes'=>in_array($role,array('super_admin','cinema_admin'),true),'can_monitor_operations'=>true),'screens'=>$screens,'showtimes'=>$showtimes,'summary'=>$summary)));
     }
 
     private function ensureMovieAllocationTasksSchema()

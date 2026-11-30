@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle, Bell, CheckCheck, CheckCircle2, ChevronRight,
-  CircleDollarSign, Film, Inbox, Megaphone, Package, Receipt, RefreshCw, ShieldAlert, Truck, X,
+  CircleDollarSign, Film, Gift, Inbox, Megaphone, Package, Receipt, RefreshCw, ShieldAlert, Truck, X,
 } from 'lucide-react';
 
 export type TmsNotification = {
@@ -49,6 +49,7 @@ function NotificationIcon({ item }: { item: TmsNotification }) {
   if (item.category === 'transaction') return <Receipt size={18} />;
   if (item.category === 'movie_plan') return <Film size={18} />;
   if (item.category === 'marketing_approval' || item.category === 'marketing_result') return <Megaphone size={18} />;
+  if (item.category === 'voucher_plan') return <Gift size={18} />;
   if (item.category === 'product_plan') return <Package size={18} />;
   if (item.category === 'product_distribution') return <Truck size={18} />;
   if (item.severity === 'critical') return <ShieldAlert size={18} />;
@@ -60,7 +61,7 @@ function NotificationIcon({ item }: { item: TmsNotification }) {
 function categoryLabel(category: string) {
   const labels: Record<string, string> = {
     refund: 'Hoàn tiền', transaction: 'Giao dịch', movie_plan: 'Kế hoạch phim',
-    marketing_approval: 'Marketing', marketing_result: 'Marketing',
+    marketing_approval: 'Marketing', marketing_result: 'Marketing', voucher_plan: 'Kế hoạch voucher',
     product_plan: 'KPI hàng hóa', product_distribution: 'Phân bố hàng hóa', system: 'Hệ thống',
   };
   return labels[category] || 'Vận hành';

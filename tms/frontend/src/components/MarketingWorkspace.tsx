@@ -9,6 +9,9 @@ import MarketingCampaignWorkspace from './MarketingCampaignWorkspace';
 import { MarketingPromotionWorkspace } from './PromotionWorkspace';
 import WebsiteContentWorkspace from './WebsiteContentWorkspace';
 import MarketingReportsWorkspace from './MarketingReportsWorkspace';
+import MarketingSegmentsWorkspace from './MarketingSegmentsWorkspace';
+import MarketingNotificationsWorkspace from './MarketingNotificationsWorkspace';
+import VoucherPlanWorkspace from './VoucherPlanWorkspace';
 
 type Row = Record<string, any> & { id: number };
 type Field = { key: string; label: string; type?: 'text'|'number'|'date'|'datetime-local'|'textarea'|'select'; options?: Array<[string,string]> };
@@ -33,15 +36,6 @@ const modules: Record<string, ModuleConfig> = {
     {key:'discount_value',label:'Giá trị',type:'number'},{key:'quantity',label:'Số lượng phát hành',type:'number'},{key:'start_date',label:'Hiệu lực từ',type:'date'},
     {key:'end_date',label:'Hết hạn',type:'date'},{key:'status',label:'Trạng thái',type:'select',options:[['draft','Bản nháp'],['active','Đang phát hành'],['paused','Tạm dừng'],['expired','Hết hạn']]}
   ]},
-  'mkt-notifications': { resource:'notifications', title:'Thông báo Marketing', singular:'thông báo', description:'Soạn nội dung, chọn kênh, đối tượng nhận và lịch gửi.', icon:Bell, primary:'title', status:'status', fields:[
-    {key:'title',label:'Tiêu đề'},{key:'channel',label:'Kênh gửi',type:'select',options:[['in_app','Trong ứng dụng'],['email','Email'],['push','Push notification'],['sms','SMS']]},
-    {key:'audience',label:'Đối tượng nhận'},{key:'message',label:'Nội dung',type:'textarea'},{key:'scheduled_at',label:'Thời gian gửi',type:'datetime-local'},
-    {key:'status',label:'Trạng thái',type:'select',options:[['draft','Bản nháp'],['scheduled','Đã lên lịch'],['sent','Đã gửi'],['cancelled','Đã hủy']]}
-  ]},
-  'mkt-segments': { resource:'segments', title:'Phân nhóm khách hàng', singular:'nhóm khách hàng', description:'Xây dựng tệp mục tiêu theo hạng thành viên và hành vi được phép.', icon:Users, primary:'name', status:'status', fields:[
-    {key:'name',label:'Tên nhóm'},{key:'description',label:'Mô tả',type:'textarea'},{key:'criteria_json',label:'Tiêu chí (JSON)',type:'textarea'},
-    {key:'estimated_size',label:'Quy mô ước tính',type:'number'},{key:'status',label:'Trạng thái',type:'select',options:[['active','Đang sử dụng'],['inactive','Ngừng sử dụng']]}
-  ]}
 };
 
 const money = (value:any) => `${Number(value || 0).toLocaleString('vi-VN')} ₫`;
@@ -53,8 +47,11 @@ export default function MarketingWorkspace({ active, apiBase, notify, requestCon
   if (active === 'mkt-movies' || active === 'mkt-plans') return <MoviePlanning active={active} apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-campaigns') return <MarketingCampaignWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-promotions') return <MarketingPromotionWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
+  if (active === 'mkt-vouchers') return <VoucherPlanWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm} mode="marketing"/>;
   if (active === 'mkt-contents') return <WebsiteContentWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-reports') return <MarketingReportsWorkspace apiBase={apiBase} notify={notify}/>;
+  if (active === 'mkt-segments') return <MarketingSegmentsWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
+  if (active === 'mkt-notifications') return <MarketingNotificationsWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   const config = modules[active] || modules['mkt-promotions'];
   return <ResourceManager config={config} apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
 }
@@ -65,13 +62,13 @@ function MarketingDashboard({apiBase,notify,onNavigate}:{apiBase:string;notify:(
   useEffect(()=>{void load()},[load]);
   if(loading)return <div className="mkt-loading"><RefreshCw className="spin"/>Đang tổng hợp dữ liệu Marketing từ aurora_db…</div>;
   if(error&&!data)return <section className="mkt-dashboard-error"><AlertTriangle/><div><b>Chưa thể tải Tổng quan Marketing</b><p>{error}</p><button onClick={load}><RefreshCw/>Thử lại</button></div></section>;
-  const totalTasks=Number(data?.promotions_pending||0)+Number(data?.movie_plans_revision||0)+Number(data?.scheduled_notifications||0);
+  const totalTasks=Number(data?.promotions_pending||0)+Number(data?.movie_plans_revision||0)+Number(data?.voucher_plans_revision||0)+Number(data?.scheduled_notifications||0);
   const voucherQuantity=Number(data?.voucher_quantity||0),voucherUsed=Number(data?.voucher_redemptions||0);
   const voucherRate=voucherQuantity?Math.min(100,Math.round(voucherUsed/voucherQuantity*100)):0;
   const stats=[['Chiến dịch',data?.campaigns_total||0,`${data?.campaigns_running||0} đang triển khai`,Megaphone,'rose'],['Ngân sách kế hoạch',money(data?.budget_total),`${money(data?.budget_active)} đang vận hành`,Target,'blue'],['Hồ sơ chờ xử lý',totalTasks,`${data?.movie_plans_revision||0} kế hoạch cần sửa`,ClipboardCheck,'amber'],['Voucher hiệu lực',data?.active_vouchers||0,`${voucherUsed.toLocaleString('vi-VN')} lượt sử dụng`,Gift,'emerald']] as any[];
   return <div className="mkt-page mkt-dashboard-page">
     <section className="mkt-stat-grid">{stats.map(([label,value,note,Icon])=><article key={label}><i><Icon size={21}/></i><div><small>{label}</small><b>{value}</b><span>{note}</span></div></article>)}</section>
-    <section className="mkt-dashboard-grid"><article className="mkt-panel"><header><div><Activity size={18}/><b>Công việc cần xử lý</b></div><span>{totalTasks}</span></header><div className="mkt-task-list"><button onClick={()=>onNavigate('mkt-plans')}><AlertTriangle/><span><b>{data?.movie_plans_revision||0} kế hoạch cần chỉnh sửa</b><small>Xem ý kiến Admin Tổng, cập nhật và gửi lại</small></span><ChevronRight/></button><button onClick={()=>onNavigate('mkt-plans')}><Clock3/><span><b>{data?.movie_plans_pending||0} kế hoạch đang chờ duyệt</b><small>Theo dõi kết quả phê duyệt từ Admin Tổng</small></span><ChevronRight/></button><button onClick={()=>onNavigate('mkt-promotions')}><TicketPercent/><span><b>{data?.promotions_pending||0} chương trình khuyến mãi chờ duyệt</b><small>Kiểm tra trạng thái và thời gian triển khai</small></span><ChevronRight/></button></div></article>
+    <section className="mkt-dashboard-grid"><article className="mkt-panel"><header><div><Activity size={18}/><b>Công việc cần xử lý</b></div><span>{totalTasks}</span></header><div className="mkt-task-list"><button onClick={()=>onNavigate('mkt-plans')}><AlertTriangle/><span><b>{data?.movie_plans_revision||0} kế hoạch cần chỉnh sửa</b><small>Xem ý kiến Admin Tổng, cập nhật và gửi lại</small></span><ChevronRight/></button><button onClick={()=>onNavigate('mkt-plans')}><Clock3/><span><b>{data?.movie_plans_pending||0} kế hoạch đang chờ duyệt</b><small>Theo dõi kết quả phê duyệt từ Admin Tổng</small></span><ChevronRight/></button><button onClick={()=>onNavigate('mkt-vouchers')}><Gift/><span><b>{data?.voucher_plans_revision||0} kế hoạch voucher cần sửa</b><small>Cập nhật phản hồi và gửi lại Admin Tổng</small></span><ChevronRight/></button><button onClick={()=>onNavigate('mkt-promotions')}><TicketPercent/><span><b>{data?.promotions_pending||0} chương trình khuyến mãi chờ duyệt</b><small>Kiểm tra trạng thái và thời gian triển khai</small></span><ChevronRight/></button></div></article>
       <article className="mkt-panel"><header><div><CalendarDays size={18}/><b>Lịch Marketing</b></div></header><div className="mkt-timeline">{(data?.upcoming_contents||[]).map((item:Row)=><p key={item.id}><i/><span><b>{item.title}</b><small>{item.placement} · {displayDate(item.publish_at)}</small></span></p>)}{!data?.upcoming_contents?.length&&<em>Chưa có nội dung sắp hiển thị.</em>}</div></article></section>
     <section className="mkt-insight-grid"><article className="mkt-panel mkt-health-card"><header><div><TrendingUp/><b>Hiệu quả triển khai</b></div></header><div><p><span>Chiến dịch đang chạy</span><b>{data?.campaigns_running||0}/{data?.campaigns_total||0}</b></p><meter min="0" max={Math.max(1,Number(data?.campaigns_total||0))} value={Number(data?.campaigns_running||0)}/><p><span>Mức sử dụng voucher</span><b>{voucherRate}%</b></p><meter min="0" max="100" value={voucherRate}/><p><span>Nội dung đã công bố</span><b>{data?.published_contents||0}</b></p></div></article><article className="mkt-panel mkt-quick-card"><header><div><SparkAction/><b>Thao tác nhanh</b></div></header><div><button onClick={()=>onNavigate('mkt-campaigns')}><Megaphone/><span><b>Tạo chiến dịch</b><small>Lập kế hoạch kênh và ngân sách</small></span></button><button onClick={()=>onNavigate('mkt-contents')}><Globe2/><span><b>Lên lịch nội dung</b><small>Website và phim nổi bật</small></span></button><button onClick={()=>onNavigate('mkt-notifications')}><Bell/><span><b>Soạn thông báo</b><small>Gửi đến đúng nhóm khách hàng</small></span></button></div></article></section>
     <section className="mkt-panel"><header><div><Megaphone size={18}/><b>Chiến dịch gần đây</b></div><button className="mkt-panel-link" onClick={()=>onNavigate('mkt-campaigns')}>Xem tất cả <ChevronRight/></button></header>{data?.recent_campaigns?.length?<div className="mkt-table-wrap"><table><thead><tr><th>Mã</th><th>Chiến dịch</th><th>Kênh</th><th>Thời gian</th><th>Ngân sách</th><th>Trạng thái</th></tr></thead><tbody>{data.recent_campaigns.map((row:Row)=><tr key={row.id}><td><code>{row.campaign_code}</code></td><td><b>{row.name}</b></td><td>{row.channel}</td><td>{displayDate(row.start_date)} – {displayDate(row.end_date)}</td><td>{money(row.budget)}</td><td><Status value={row.status}/></td></tr>)}</tbody></table></div>:<div className="mkt-empty"><Megaphone/><b>Chưa có chiến dịch</b><span>Tạo chiến dịch đầu tiên để bắt đầu theo dõi kế hoạch Marketing.</span><button onClick={()=>onNavigate('mkt-campaigns')}>Tạo chiến dịch</button></div>}</section>

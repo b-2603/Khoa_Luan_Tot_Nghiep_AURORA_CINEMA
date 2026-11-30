@@ -771,6 +771,11 @@ nav button.nav-active { color: #0d1b2e; background: linear-gradient(105deg, #f4c
 .cinema-health-list span b { margin-left: auto; color: #0d1b2e; }
 @media (max-width: 1050px) { .cinema-board-kpis { grid-template-columns: repeat(2,1fr); }.cinema-dashboard-insights { grid-template-columns: 1fr 1fr; }.cinema-insight-card.health { grid-column: 1 / -1; } }
 @media (max-width: 700px) { .cinema-dashboard-hero,.cinema-board-header { align-items: flex-start; flex-direction: column; }.cinema-hero-summary { justify-items: start; }.cinema-hero-summary small { text-align: left; }.cinema-board-kpis,.cinema-dashboard-insights { grid-template-columns: 1fr; }.cinema-insight-card.health { grid-column: auto; }.cinema-board-actions { width: 100%; }.cinema-board-actions button { flex: 1; }.cinema-board-legend { flex-wrap: wrap; }.cinema-board-legend b { width: 100%; margin-left: 0; }.dashboard-load-error { align-items: flex-start; flex-direction: column; } }
+
+/* Shared Admin Rạp / Supervisor operations dashboard: full 24-hour timeline. */
+.cinema-board-hours{grid-template-columns:repeat(25,minmax(42px,1fr))}
+.cinema-board-lane{background-color:#fff;background-image:repeating-linear-gradient(to right,transparent 0,transparent calc(4.166667% - 1px),#e5ebf3 calc(4.166667% - 1px),#e5ebf3 4.166667%)}
+.cinema-board-lane>i{display:none}
 @keyframes dashboard-spin { to { transform: rotate(360deg); } }
 .dashboard-hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-height: 150px; overflow: hidden; padding: 27px 30px; border-radius: 17px; color: #fff; background: radial-gradient(circle at 88% 18%, rgba(125, 211, 252, .27), transparent 24%), radial-gradient(circle at 72% 125%, rgba(129, 140, 248, .32), transparent 34%), linear-gradient(118deg, #172554, #233a80 55%, #3658aa); box-shadow: 0 14px 32px rgba(13,27,46,.2); }
 .dashboard-eyebrow { display: flex; align-items: center; gap: 9px; color: #b9c8ff; font-size: 10px; letter-spacing: .12em; font-weight: 800; }

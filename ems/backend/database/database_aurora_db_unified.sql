@@ -6337,8 +6337,18 @@ CREATE TABLE `marketing_notifications` (
   `title` varchar(200) NOT NULL,
   `channel` enum('email','push','sms','in_app') NOT NULL DEFAULT 'in_app',
   `audience` varchar(160) NOT NULL DEFAULT 'Tất cả khách hàng',
+  `segment_id` bigint(20) UNSIGNED DEFAULT NULL,
+  `audience_count` int(10) UNSIGNED NOT NULL DEFAULT 0,
   `message` text DEFAULT NULL,
+  `image_name` varchar(255) DEFAULT NULL,
+  `image_mime` varchar(50) DEFAULT NULL,
+  `image_size` int(10) UNSIGNED NOT NULL DEFAULT 0,
+  `image_data` mediumblob DEFAULT NULL,
+  `image_alt` varchar(255) DEFAULT NULL,
+  `action_label` varchar(80) DEFAULT NULL,
+  `action_url` varchar(500) DEFAULT NULL,
   `scheduled_at` datetime DEFAULT NULL,
+  `sent_at` datetime DEFAULT NULL,
   `sent_count` int(10) UNSIGNED NOT NULL DEFAULT 0,
   `status` enum('draft','scheduled','sent','cancelled') NOT NULL DEFAULT 'draft',
   `created_by` bigint(20) UNSIGNED DEFAULT NULL,
@@ -6436,13 +6446,27 @@ CREATE TABLE `marketing_vouchers` (
   `id` bigint(20) UNSIGNED NOT NULL,
   `voucher_code` varchar(40) NOT NULL,
   `name` varchar(180) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `terms_text` text DEFAULT NULL,
+  `audience` varchar(80) NOT NULL DEFAULT 'all',
   `discount_type` enum('percent','amount') NOT NULL DEFAULT 'percent',
   `discount_value` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `min_order_amount` decimal(12,2) NOT NULL DEFAULT 0.00,
+  `max_discount` decimal(12,2) NOT NULL DEFAULT 0.00,
   `quantity` int(10) UNSIGNED NOT NULL DEFAULT 0,
   `used_count` int(10) UNSIGNED NOT NULL DEFAULT 0,
   `start_date` date DEFAULT NULL,
   `end_date` date DEFAULT NULL,
-  `status` enum('draft','active','paused','expired') NOT NULL DEFAULT 'draft',
+  `status` varchar(30) NOT NULL DEFAULT 'draft',
+  `approval_status` varchar(30) NOT NULL DEFAULT 'draft',
+  `submitted_by` varchar(120) DEFAULT NULL,
+  `submitted_at` datetime DEFAULT NULL,
+  `reviewed_by` varchar(120) DEFAULT NULL,
+  `reviewed_at` datetime DEFAULT NULL,
+  `approval_note` text DEFAULT NULL,
+  `published_by` varchar(120) DEFAULT NULL,
+  `published_at` datetime DEFAULT NULL,
+  `core_voucher_id` bigint(20) UNSIGNED DEFAULT NULL,
   `created_by` bigint(20) UNSIGNED DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT current_timestamp(),
   `updated_at` datetime DEFAULT NULL
@@ -6452,8 +6476,27 @@ CREATE TABLE `marketing_vouchers` (
 -- Dumping data for table `marketing_vouchers`
 --
 
-INSERT INTO `marketing_vouchers` (`id`, `voucher_code`, `name`, `discount_type`, `discount_value`, `quantity`, `used_count`, `start_date`, `end_date`, `status`, `created_by`, `created_at`, `updated_at`) VALUES
-(1, 'AURORA10', 'Giảm 10% vé xem phim', 'percent', 10.00, 1000, 128, '2026-10-15', '2026-12-14', 'active', NULL, '2026-10-14 18:53:10', NULL);
+INSERT INTO `marketing_vouchers` (`id`, `voucher_code`, `name`, `description`, `terms_text`, `audience`, `discount_type`, `discount_value`, `min_order_amount`, `max_discount`, `quantity`, `used_count`, `start_date`, `end_date`, `status`, `approval_status`, `created_by`, `created_at`, `updated_at`) VALUES
+(1, 'AURORA10', 'Giảm 10% vé xem phim', 'Voucher ưu đãi vé xem phim Aurora', 'Áp dụng theo điều kiện của hệ thống.', 'all', 'percent', 10.00, 0.00, 0.00, 1000, 128, '2026-10-15', '2026-12-14', 'active', 'approved', NULL, '2026-10-14 18:53:10', NULL);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `marketing_voucher_history`
+--
+
+CREATE TABLE `marketing_voucher_history` (
+  `id` bigint(20) UNSIGNED NOT NULL,
+  `voucher_plan_id` bigint(20) UNSIGNED NOT NULL,
+  `action_name` varchar(40) NOT NULL,
+  `from_status` varchar(30) DEFAULT NULL,
+  `to_status` varchar(30) NOT NULL,
+  `actor_id` bigint(20) UNSIGNED DEFAULT NULL,
+  `actor_name` varchar(120) NOT NULL,
+  `actor_role` varchar(40) NOT NULL,
+  `note` text DEFAULT NULL,
+  `created_at` datetime NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -16966,6 +17009,13 @@ ALTER TABLE `marketing_promotion_history`
   ADD KEY `idx_mkt_promotion_history` (`promotion_id`,`created_at`);
 
 --
+-- Indexes for table `marketing_voucher_history`
+--
+ALTER TABLE `marketing_voucher_history`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_mkt_voucher_history` (`voucher_plan_id`,`created_at`);
+
+--
 -- Indexes for table `marketing_vouchers`
 --
 ALTER TABLE `marketing_vouchers`
@@ -17953,6 +18003,12 @@ ALTER TABLE `marketing_promotions`
 -- AUTO_INCREMENT for table `marketing_promotion_history`
 --
 ALTER TABLE `marketing_promotion_history`
+  MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `marketing_voucher_history`
+--
+ALTER TABLE `marketing_voucher_history`
   MODIFY `id` bigint(20) UNSIGNED NOT NULL AUTO_INCREMENT;
 
 --
