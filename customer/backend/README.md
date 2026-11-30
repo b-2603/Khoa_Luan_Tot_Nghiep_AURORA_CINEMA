@@ -54,7 +54,8 @@ Public:
 - GET action=promotions
 - GET action=promotion_detail&id=1
 - GET action=ai_assistant&language=vi|en (lịch sử hội thoại, gợi ý nhanh, trạng thái tour)
-- POST action=ai_assistant (`message`, `language`) – tư vấn phim/lịch chiếu/giá vé từ dữ liệu thật
+- POST action=ai_assistant (`message`, `language`, optional `pageContext`, `clientMessageId`) - tư vấn phim, lịch chiếu, phòng chiếu và số ghế trống theo suất gần nhất (tính cả ghế đã đặt, đang giữ hoặc bị khóa) từ aurora_db.
+  - Khi gửi lại sau lỗi mạng, giữ nguyên `clientMessageId`; API trả phản hồi đã lưu mà không tạo tin nhắn trùng. Nút suất chiếu mở bước xác nhận đặt vé hiện có.
 - POST action=ai_mascot_event (`eventType`, `pose`, `trigger`) – ghi tương tác và hành vi linh vật
 
 Authentication:

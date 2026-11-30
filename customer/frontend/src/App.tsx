@@ -505,6 +505,17 @@ export default function App() {
     scrollContentToTop();
   }
 
+  function handleAssistantShowtime(movie: any, showtime: { id: number; startsAt: string; price: number; theaterId: number; theaterName: string }) {
+    const catalogMovie = moviesList.find((item: any) => Number(item.id) === Number(movie.id));
+    const bookingMovie = catalogMovie || mapApiMovie(movie);
+    requestBooking(bookingMovie, {
+      id: Number(showtime.id),
+      theater_id: Number(showtime.theaterId),
+      starts_at: showtime.startsAt,
+      ticket_price: Number(showtime.price),
+    }, showtime.theaterName);
+  }
+
   function openFooterPage(page: 'faq' | 'booking-guide' | 'privacy' | 'terms') {
     setAuthMode(null);
     setShowAccount(false);
@@ -547,7 +558,7 @@ export default function App() {
             setAuthMode('login');
           }}
         />
-        <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} />
+        <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
       </>
     );
   }
@@ -1589,7 +1600,7 @@ export default function App() {
       )}
       <SiteFooter language={language} onNavigate={openFooterPage} />
       </div>
-      <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page={authMode ? `auth-${authMode}` : footerPage ? `footer-${footerPage}` : showAccount ? 'account' : detailMovie ? 'movie-detail' : currentPage} open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} />
+      <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page={authMode ? `auth-${authMode}` : footerPage ? `footer-${footerPage}` : showAccount ? 'account' : detailMovie ? 'movie-detail' : currentPage} open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
       {pendingBooking && !authMode && <BookingConfirmationModal
         movie={pendingBooking.movie}
         showtime={pendingBooking.showtime}

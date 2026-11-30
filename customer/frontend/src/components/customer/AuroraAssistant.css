@@ -31,3 +31,68 @@
 /* Complete customer-support workspace: compact controls and live showtimes. */
 .aurora-chat-header-actions{position:relative;z-index:2;display:flex;flex:0 0 auto!important;gap:6px}.aurora-chat-header-actions button{width:33px;height:33px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.12);border-radius:10px;background:rgba(255,255,255,.06);color:#d4dfeb;cursor:pointer;transition:background .18s,transform .18s}.aurora-chat-header-actions button:hover{background:rgba(255,255,255,.13);transform:translateY(-1px)}.aurora-chat-header-actions button:disabled{opacity:.45;cursor:not-allowed}.aurora-message-bubble{white-space:pre-line}.aurora-recommendations article:has(.aurora-rec-showtimes){grid-template-rows:auto auto}.aurora-rec-showtimes{grid-column:1/-1;display:grid;gap:4px;padding-top:5px;border-top:1px dashed #dce5ed}.aurora-rec-showtimes button{width:100%;min-height:27px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:6px;padding:4px 7px;border:1px solid #e2e9ef;border-radius:7px;background:#f8fafc;color:#40566c;text-align:left;cursor:pointer}.aurora-rec-showtimes button span{min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden;color:#687d91;font-size:7px;text-overflow:ellipsis;white-space:nowrap}.aurora-rec-showtimes button b{color:#173b5e;font-size:7px}.aurora-rec-showtimes button em{color:#21865b;font-size:7px;font-style:normal;font-weight:800}.aurora-chat-panel>footer{line-height:1.35}
 .aurora-message-feedback{display:flex;align-items:center;gap:4px;margin-top:5px;color:#8493a2;font-size:7px}.aurora-message-feedback span{margin-right:2px}.aurora-message-feedback button{width:22px;height:20px;display:grid;place-items:center;border:1px solid #dce5ec;border-radius:6px;background:#fff;color:#73869a;cursor:pointer}.aurora-message-feedback button:hover,.aurora-message-feedback button.active{border-color:#8fd1b2;background:#edf9f3;color:#238357}.aurora-message-feedback button.active.negative{border-color:#e5aaaa;background:#fff1f1;color:#b34848}.aurora-message-feedback button:disabled:not(.active){opacity:.4}
+
+
+/* Professional customer support chat sizing */
+.aurora-chat-panel{width:min(560px,calc(100vw - 32px));height:min(820px,calc(100vh - 36px));border-radius:28px;background:#f4f7fb;box-shadow:0 32px 100px rgba(6,20,37,.38)}
+.aurora-chat-panel>header{min-height:132px;gap:15px;padding:18px 22px}
+.aurora-chat-avatar{width:88px;height:90px;flex-basis:88px;border-radius:24px}
+.aurora-chat-panel header span{font-size:12px}
+.aurora-chat-panel header h2{margin:7px 0;font-size:21px;letter-spacing:-.02em}
+.aurora-chat-panel header small{font-size:12px}
+.aurora-chat-header-actions{gap:8px}
+.aurora-chat-header-actions button{width:42px;height:42px;border-radius:13px}
+.aurora-chat-trust{min-height:42px;font-size:11px}
+.aurora-chat-messages{padding:22px 20px 12px}
+.aurora-message-row{gap:10px;margin-bottom:16px}
+.aurora-message-mark{width:34px;height:34px;flex-basis:34px;border-radius:11px;font-size:15px}
+.aurora-message-content{max-width:calc(100% - 44px)}
+.aurora-message-bubble{padding:14px 16px;border-radius:7px 18px 18px 18px;font-size:15px;line-height:1.55}
+.user .aurora-message-content{max-width:82%}
+.aurora-recommendations{gap:10px;margin-top:11px}
+.aurora-recommendations article{min-height:94px;grid-template-columns:64px minmax(0,1fr) 40px;gap:12px;padding:9px;border-radius:17px}
+.aurora-rec-poster{width:64px;height:78px;border-radius:10px}
+.aurora-recommendations h3{margin-bottom:6px;font-size:14px}
+.aurora-recommendations p{font-size:11px}
+.aurora-recommendations small{gap:5px;margin-top:8px;font-size:10px}
+.aurora-recommendations article>button{width:38px;height:38px;border-radius:12px}
+.aurora-rec-showtimes{gap:6px;padding-top:8px}
+.aurora-rec-showtimes button{min-height:36px;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;padding:6px 9px;border-radius:9px}
+.aurora-rec-showtimes button span,.aurora-rec-showtimes button b,.aurora-rec-showtimes button em{font-size:10px}
+.aurora-message-actions{gap:8px;margin-top:10px}
+.aurora-message-actions button{gap:7px;padding:9px 12px;border-radius:11px;font-size:11px}
+.aurora-message-feedback{gap:7px;margin-top:8px;font-size:10px}
+.aurora-message-feedback button{width:30px;height:27px;border-radius:8px}
+.aurora-typing{gap:6px;padding:13px 16px;border-radius:7px 18px 18px 18px}
+.aurora-typing i{width:7px;height:7px}
+.aurora-chat-loading-state p{font-size:13px}
+.aurora-quick-prompts{gap:8px;padding:11px 18px 10px}
+.aurora-quick-prompts button{gap:6px;padding:9px 12px;font-size:10px}
+.aurora-chat-error{gap:12px;padding:11px 18px;font-size:11px}
+.aurora-chat-error button{padding:7px 10px;border-radius:8px;font-size:10px}
+.aurora-chat-panel>form{gap:10px;padding:13px 16px 10px}
+.aurora-chat-panel>form input{min-height:54px;padding:0 17px;border-radius:15px;font-size:14px}
+.aurora-chat-panel>form button{width:54px;height:54px;border-radius:15px}
+.aurora-chat-panel>footer{padding:0 14px 12px;font-size:9px}
+.aurora-chat-panel button:focus-visible{outline:3px solid #e6b23f;outline-offset:2px}
+@media(max-width:620px){
+  .aurora-assistant.is-open{inset:0;display:grid;place-items:center;padding:10px;box-sizing:border-box;background:rgba(7,18,31,.38);backdrop-filter:blur(4px)}
+  .aurora-chat-panel{width:100%;height:100%;max-height:900px;border-radius:24px}
+  .aurora-chat-panel>header{min-height:108px;padding:13px 14px;gap:10px}
+  .aurora-chat-avatar{width:66px;height:68px;flex-basis:66px;border-radius:18px}
+  .aurora-chat-panel header h2{font-size:16px}
+  .aurora-chat-panel header small{font-size:9px}
+  .aurora-chat-header-actions{gap:5px}
+  .aurora-chat-header-actions button{width:34px;height:34px}
+  .aurora-chat-trust{min-height:36px;font-size:9px}
+  .aurora-chat-messages{padding:16px 12px 9px}
+  .aurora-message-bubble{padding:11px 12px;font-size:13px}
+  .aurora-recommendations article{grid-template-columns:52px minmax(0,1fr) 32px;gap:8px;padding:7px}
+  .aurora-rec-poster{width:52px;height:65px}
+  .aurora-recommendations h3{font-size:12px}
+  .aurora-rec-showtimes button{grid-template-columns:minmax(0,1fr) auto;gap:5px}
+  .aurora-rec-showtimes button em{grid-column:2}
+  .aurora-quick-prompts{padding:8px 11px}
+  .aurora-chat-panel>form input{min-height:48px;font-size:13px}
+  .aurora-chat-panel>form button{width:48px;height:48px}
+}
