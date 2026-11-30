@@ -11,6 +11,7 @@ import NotificationCenter from './components/NotificationCenter';
 import ProductCatalogManagement from './components/ProductCatalogManagement';
 import AuditLogManagement from './components/AuditLogManagement';
 import ReportsWorkspace, { type ReportKey } from './components/ReportsWorkspace';
+import PayrollAccountingWorkspace from './components/PayrollAccountingWorkspace';
 import PosDeviceManagement from './components/PosDeviceManagement';
 import UserAccountModal, { type UserAccountForm } from './components/UserAccountModal';
 import RbacManagement, { type PermissionAction, type PermissionActions, type RbacAccount, type RbacGrant, type RbacModule } from './components/RbacManagement';
@@ -165,6 +166,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'promotions', name: 'Chương trình khuyến mãi', icon: Ticket },
         { id: 'reports', name: 'Báo cáo tổng hợp', icon: BarChart3 },
         { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
+        { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
         { id: 'pos_devices', name: 'Thiết bị POS', icon: Monitor, children: ['Quản lý POS', 'Phê duyệt POS'] },
         { id: 'audit_log', name: 'Audit Log', icon: ScrollText },
       ];
@@ -182,6 +184,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'staff', name: 'Nhân viên & Phiên', icon: Users, children: ['NV bán hàng', 'Phiên bán hàng'] },
         { id: 'attendance', name: 'Quản lý Chấm Công', icon: ClipboardCheck },
         { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
+        { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
         { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
       ];
     case 'supervisor':
@@ -201,6 +204,8 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'invoices', name: 'Hóa đơn', icon: FileText },
         { id: 'reconciliation', name: 'Đối soát', icon: CheckCircle2, children: ['Đối soát giao dịch', 'Đối soát thanh toán'] },
         { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
+        { id: 'refunds', name: 'Hoàn tiền', icon: DollarSign },
+        { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
       ];
     case 'marketing_manager':
       return [
@@ -242,6 +247,7 @@ const VIEW_RBAC_MODULE: Record<string, string> = {
   reports: 'reports',
   'Báo cáo tổng hợp': 'reports', 'Báo cáo rạp': 'reports', 'Báo cáo vận hành': 'reports', 'Báo cáo': 'reports',
   'Báo cáo doanh thu': 'reports', 'Báo cáo bán vé': 'reports', 'Báo cáo bán hàng': 'reports', 'Báo cáo phương thức TT': 'reports',
+  ems_payroll: 'reports', 'Quỹ lương nhân sự': 'reports',
   pos_devices: 'pos_devices', 'Quản lý POS': 'pos_devices', 'Phê duyệt POS': 'pos_devices',
   transaction_center: 'transactions_refunds', 'Giao dịch & Phê duyệt': 'transactions_refunds',
   transactions: 'transactions_refunds', pos_txns: 'transactions_refunds', refunds: 'transactions_refunds',
@@ -3445,6 +3451,9 @@ export default function App() {
       return <ReportsWorkspace key={a} apiBase={API_BASE} role={role!} initialReport={reportsByMenu[a]}
         canExport={canPerform('reports', 'export')} notify={showSystemNotice} />;
     }
+
+    // EMS PAYROLL (accounting / super_admin / cinema_admin)
+    if (a === 'ems_payroll' || a === 'Quỹ lương nhân sự') return <PayrollAccountingWorkspace apiBase={API_BASE} role={role!} notify={showSystemNotice}/>;
 
     if (a === 'invoices' || a === 'Hóa đơn') return <AccountingInvoices apiBase={API_BASE}
       canCreate={canPerform('transactions_refunds', 'create')} canPrint={canPerform('transactions_refunds', 'export')} />;

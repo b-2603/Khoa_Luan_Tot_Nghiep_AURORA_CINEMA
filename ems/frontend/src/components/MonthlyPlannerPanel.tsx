@@ -1,14 +1,29 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User } from '../types';
+import {
+  fetchAvailabilitiesApi,
+  fetchSwapRequestsApi,
+  publishMonthlySchedulesApi,
+  upsertSwapRequestApi,
+  assignWorkSchedule,
+  deleteWorkScheduleApi,
+} from '../services/apiClient';
 import {
   SHIFT_DEFS,
   MIN_SHIFTS_PER_WEEK,
   MonthlyDraft,
+  ShiftCapacityConfig,
+  getShiftCapacityConfig,
+  saveShiftCapacityConfig,
+  recomputeDraftShortages,
   generateMonthlyPlan,
   getMonthlyDraft,
   saveMonthlyDraft,
   publishMonthlyDraft,
   getAvailability,
+  hydrateAvailabilitiesFromServer,
+  hydrateSwapRequestsFromServer,
+  managerAssignSwapReplacement,
   availableDaysPerWeek,
   getMonthDates,
   getMonthKey,
@@ -18,6 +33,7 @@ import {
   parseDate,
   toDateStr,
   getSwapRequests,
+  SwapRequest,
 } from '../services/shiftPlanner';
 import {
   Sparkles,
@@ -49,6 +65,24 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
   const [draft, setDraft] = useState<MonthlyDraft | null>(() => getMonthlyDraft(shiftMonth(getMonthKey(new Date()), 1)));
   const [message, setMessage] = useState<string>('');
   const [onlyProblems, setOnlyProblems] = useState(false);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const [syncTick, setSyncTick] = useState(0);
+  const [replacementChoice, setReplacementChoice] = useState<Record<string, string>>({});
+  const [capConfig, setCapConfig] = useState<ShiftCapacityConfig>(() => getShiftCapacityConfig());
+  const [addingCell, setAddingCell] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([fetchAvailabilitiesApi(), fetchSwapRequestsApi()]).then(([avList, swapList]) => {
+      if (!active) return;
+      if (avList) hydrateAvailabilitiesFromServer(avList);
+      if (swapList) hydrateSwapRequestsFromServer(swapList);
+      setSyncTick(t => t + 1);
+    });
+    return () => {
+      active = false;
+    };
+  }, [month]);
 
   const changeMonth = (delta: number) => {
     const next = shiftMonth(month, delta);
@@ -68,12 +102,92 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
 
   const dates = getMonthDates(month);
   const totalNeeded = dates.reduce(
-    (sum, d) => sum + SHIFT_DEFS.reduce((acc, s) => acc + (isWeekendDate(d) ? s.weekend : s.weekday), 0),
+    (sum, d) =>
+      sum +
+      SHIFT_DEFS.reduce((acc, s) => {
+        const c = capConfig[s.id] || { weekday: s.weekday, weekend: s.weekend };
+        return acc + (isWeekendDate(d) ? c.weekend : c.weekday);
+      }, 0),
     0
   );
 
+  const updateCapacity = (shiftId: string, field: 'weekday' | 'weekend', val: number) => {
+    const safeVal = Math.max(0, Math.min(20, val));
+    const next: ShiftCapacityConfig = {
+      ...capConfig,
+      [shiftId]: {
+        weekday: capConfig[shiftId]?.weekday ?? 1,
+        weekend: capConfig[shiftId]?.weekend ?? 1,
+        [field]: safeVal,
+      },
+    };
+    setCapConfig(next);
+    saveShiftCapacityConfig(next);
+    if (draft) {
+      const updatedDraft: MonthlyDraft = {
+        ...draft,
+        shortages: recomputeDraftShortages(month, draft.schedules, next),
+      };
+      saveMonthlyDraft(updatedDraft);
+      setDraft(updatedDraft);
+    }
+  };
+
+  const handleManualAddToDraft = (date: string, shiftId: string, userId: string) => {
+    if (!draft || !userId) return;
+    const u = staff.find(s => s.id === userId);
+    const def = SHIFT_DEFS.find(s => s.id === shiftId);
+    if (!u || !def) return;
+    const already = draft.schedules.some(
+      s => s.date === date && s.shiftId === shiftId && String(s.userId).replace('usr-', '') === String(u.id).replace('usr-', '')
+    );
+    if (already) {
+      setAddingCell(null);
+      return;
+    }
+    const newEntry = {
+      id: `sch-man-${date}-${String(u.id).replace('usr-', '')}-${shiftId.replace('shift-', '')}`,
+      userId: u.id,
+      userName: u.name,
+      userAvatar: u.avatar,
+      staffCode: u.phone || u.staffCode,
+      department: u.department,
+      date,
+      shiftId,
+      shiftName: def.name,
+      location: 'Cụm Rạp 1 - Quầy Vé Box Office',
+      status: 'assigned' as const,
+      assignedBy: 'Quản lý bổ sung thủ công',
+    };
+    const nextSchedules = [...draft.schedules, newEntry].sort(
+      (a, b) => a.date.localeCompare(b.date) || a.shiftId.localeCompare(b.shiftId)
+    );
+    const nextDraft: MonthlyDraft = {
+      ...draft,
+      schedules: nextSchedules,
+      shortages: recomputeDraftShortages(month, nextSchedules, capConfig),
+    };
+    saveMonthlyDraft(nextDraft);
+    setDraft(nextDraft);
+    setAddingCell(null);
+  };
+
+  const handleManualRemoveFromDraft = (date: string, shiftId: string, userName: string) => {
+    if (!draft) return;
+    const nextSchedules = draft.schedules.filter(
+      s => !(s.date === date && s.shiftId === shiftId && s.userName === userName)
+    );
+    const nextDraft: MonthlyDraft = {
+      ...draft,
+      schedules: nextSchedules,
+      shortages: recomputeDraftShortages(month, nextSchedules, capConfig),
+    };
+    saveMonthlyDraft(nextDraft);
+    setDraft(nextDraft);
+  };
+
   const handleGenerate = () => {
-    const result = generateMonthlyPlan(month, staff);
+    const result = generateMonthlyPlan(month, staff, capConfig);
     saveMonthlyDraft(result);
     setDraft(result);
     setMessage(
@@ -83,20 +197,61 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     );
   };
 
-  const handlePublish = () => {
-    if (!draft) return;
+  const handlePublish = async () => {
+    if (!draft || isPublishing) return;
     const ok = window.confirm(
       `Xuất bản lịch ${monthLabel(month)}? Lịch hiện có của các ngày từ hôm nay trở đi trong tháng này sẽ được thay bằng bản nháp.`
     );
     if (!ok) return;
-    const count = publishMonthlyDraft(draft, toDateStr(new Date()));
-    setMessage(`Đã xuất bản ${count} ca cho ${monthLabel(month)}.`);
-    onPublished(count);
+    setIsPublishing(true);
+    try {
+      const todayStr = toDateStr(new Date());
+      const count = publishMonthlyDraft(draft, todayStr);
+      const replaceDates = getMonthDates(draft.month).filter(d => d >= todayStr);
+      const items = draft.schedules.filter(s => s.date >= todayStr);
+      const synced = await publishMonthlySchedulesApi(items, replaceDates, 'Quản lý EMS');
+      setMessage(
+        synced
+          ? `Đã xuất bản và đồng bộ ${count} ca cho ${monthLabel(month)} vào hệ thống.`
+          : `Đã xuất bản ${count} ca cho ${monthLabel(month)} (lưu cục bộ).`
+      );
+      onPublished(count);
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
-  const swapRows = getSwapRequests().filter(r => r.date.startsWith(month));
+  const handleAssignReplacement = async (req: SwapRequest) => {
+    const chosenId = replacementChoice[req.id];
+    const replacement = staff.find(u => u.id === chosenId);
+    if (!replacement) {
+      setMessage('Vui lòng chọn nhân viên làm thay trước khi xác nhận.');
+      return;
+    }
+    const res = managerAssignSwapReplacement(req.id, replacement);
+    if (!res.ok) {
+      setMessage(res.message);
+      return;
+    }
+    if (res.updatedSwap) await upsertSwapRequestApi(res.updatedSwap);
+    await deleteWorkScheduleApi({ userId: req.fromUserId, date: req.date });
+    await assignWorkSchedule({
+      userId: replacement.id,
+      shiftId: req.shiftId,
+      date: req.date,
+      location: res.updatedSchedule?.location || 'Cụm Rạp 1 - Quầy Vé Box Office',
+      managerName: `Quản lý điều phối thay ${req.fromUserName}`,
+    });
+    setSyncTick(t => t + 1);
+    setMessage(res.message);
+  };
+
+  void syncTick;
+  const allSwaps = getSwapRequests();
+  const swapRows = allSwaps.filter(r => r.date.startsWith(month));
+  const escalatedList = allSwaps.filter(r => r.status === 'escalated');
   const waitingSwaps = swapRows.filter(r => r.status === 'waiting').length;
-  const escalatedSwaps = swapRows.filter(r => r.status === 'escalated').length;
+  const escalatedSwaps = escalatedList.length;
   const acceptedSwaps = swapRows.filter(r => r.status === 'accepted').length;
 
   const namesFor = (date: string, shiftId: string) =>
@@ -165,15 +320,15 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
           </button>
           <button
             onClick={handlePublish}
-            disabled={!draft}
+            disabled={!draft || isPublishing}
             className={`px-5 py-2.5 font-bold text-sm rounded-xl flex items-center gap-2 transition ${
-              draft
+              draft && !isPublishing
                 ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer active:scale-[0.99]'
                 : 'bg-slate-100 text-slate-400 cursor-not-allowed'
             }`}
           >
             <CheckCheck className="w-4 h-4" />
-            <span>Xuất bản lịch tháng</span>
+            <span>{isPublishing ? 'Đang xuất bản...' : 'Xuất bản lịch tháng'}</span>
           </button>
         </div>
       </div>
@@ -186,6 +341,38 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
       )}
 
       {/* KPI */}
+      <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs flex flex-wrap items-center justify-between gap-3">
+        <div className="text-xs font-bold text-slate-700">Định biên nhân sự / ca (tự chỉnh theo quy mô rạp):</div>
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          {SHIFT_DEFS.map(s => {
+            const c = capConfig[s.id] || { weekday: s.weekday, weekend: s.weekend };
+            return (
+              <div key={s.id} className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+                <span className="font-bold text-slate-800">{s.short}:</span>
+                <label className="text-slate-500">Thường</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={c.weekday}
+                  onChange={e => updateCapacity(s.id, 'weekday', Number(e.target.value))}
+                  className="w-11 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-center font-mono font-bold text-slate-900"
+                />
+                <label className="text-slate-500 ml-1">Cuối tuần</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={c.weekend}
+                  onChange={e => updateCapacity(s.id, 'weekend', Number(e.target.value))}
+                  className="w-11 px-1.5 py-0.5 bg-white border border-slate-300 rounded text-center font-mono font-bold text-slate-900"
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
           <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
@@ -238,6 +425,55 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
           </div>
         </div>
       </div>
+
+      {/* Escalated swap requests needing manager assignment */}
+      {escalatedList.length > 0 && (
+        <div className="bg-rose-50 border border-rose-200 rounded-2xl p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-bold text-rose-900">
+            <Repeat className="w-4.5 h-4.5 text-rose-600" />
+            Ca báo bận cần Quản lý điều phối ({escalatedList.length})
+          </div>
+          <div className="space-y-2.5">
+            {escalatedList.map(req => (
+              <div
+                key={req.id}
+                className="bg-white border border-rose-200/80 rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3"
+              >
+                <div className="text-xs text-slate-700 space-y-0.5">
+                  <div className="font-bold text-slate-900 text-sm">
+                    {req.fromUserName} • {req.shiftName} • {req.date}
+                  </div>
+                  <div>Lý do: {req.reason}</div>
+                  {req.escalateReason && <div className="text-rose-600 font-medium">{req.escalateReason}</div>}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    value={replacementChoice[req.id] || ''}
+                    onChange={e => setReplacementChoice(prev => ({ ...prev, [req.id]: e.target.value }))}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700"
+                  >
+                    <option value="">Chọn người làm thay...</option>
+                    {staff
+                      .filter(u => String(u.id).replace('usr-', '') !== String(req.fromUserId).replace('usr-', ''))
+                      .map(u => (
+                        <option key={u.id} value={u.id}>
+                          {u.name} ({u.department})
+                        </option>
+                      ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => handleAssignReplacement(req)}
+                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-lg cursor-pointer transition"
+                  >
+                    Gán người thay
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Needs attention */}
       {needyCount > 0 && (
@@ -389,20 +625,55 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
                           const backup = draft.backupCount[`${date}|${s.id}`] || 0;
                           return (
                             <td key={s.id} className="px-4 py-3 align-top">
-                              <div className="flex flex-wrap gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
                                 {names.map(n => (
                                   <span
                                     key={n}
                                     title={n}
-                                    className={`px-2.5 py-1 rounded-lg border text-xs font-medium ${SHIFT_STYLE[s.id]}`}
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-medium ${SHIFT_STYLE[s.id]}`}
                                   >
-                                    {lastName(n)}
+                                    <span>{lastName(n)}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleManualRemoveFromDraft(date, s.id, n)}
+                                      className="opacity-50 hover:opacity-100 hover:text-rose-600 cursor-pointer leading-none ml-0.5"
+                                      title="Gỡ khỏi ca này"
+                                    >
+                                      ×
+                                    </button>
                                   </span>
                                 ))}
                                 {short && (
                                   <span className="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
                                     Thiếu {short.needed - short.got}
                                   </span>
+                                )}
+                                {addingCell === `${date}|${s.id}` ? (
+                                  <select
+                                    autoFocus
+                                    defaultValue=""
+                                    onBlur={() => setAddingCell(null)}
+                                    onChange={e => handleManualAddToDraft(date, s.id, e.target.value)}
+                                    className="px-2 py-1 bg-white border border-amber-400 rounded-lg text-xs font-medium text-slate-800"
+                                  >
+                                    <option value="">Chọn NV...</option>
+                                    {staff
+                                      .filter(u => !names.includes(u.name))
+                                      .map(u => (
+                                        <option key={u.id} value={u.id}>
+                                          {u.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setAddingCell(`${date}|${s.id}`)}
+                                    className="px-2 py-1 rounded-lg border border-dashed border-slate-300 hover:border-amber-400 hover:bg-amber-50 text-[11px] font-semibold text-slate-500 hover:text-amber-800 cursor-pointer transition"
+                                    title="Bổ sung nhân viên vào ca này"
+                                  >
+                                    + Gán
+                                  </button>
                                 )}
                               </div>
                               {backup > 0 && (

@@ -9,7 +9,8 @@ import {
 import {
   fetchWorkSchedules, fetchShiftRegistrations, fetchShifts, fetchEmployees,
   approveShiftRegistration, rejectShiftRegistration, approveAllShiftRegistrations,
-  assignWorkSchedule, deleteWorkScheduleApi
+  assignWorkSchedule, deleteWorkScheduleApi,
+  fetchPlannerGateApi, setPlannerGateApi
 } from '../services/apiClient';
 import {
   CheckCircle2, AlertCircle, XCircle, Inbox, LayoutGrid, CheckCheck,
@@ -30,22 +31,22 @@ const FIXED_SHIFTS = [
     shiftId: 'shift-1',
     shiftName: 'Ca Sáng (08:00–16:00)',
     shortName: 'Ca Sáng',
-    neededWeekday: 1,
-    neededWeekend: 2,
+    neededWeekday: 5,
+    neededWeekend: 7,
   },
   {
     shiftId: 'shift-2',
     shiftName: 'Ca Chiều (15:30–23:00)',
     shortName: 'Ca Chiều',
-    neededWeekday: 2,
-    neededWeekend: 2,
+    neededWeekday: 7,
+    neededWeekend: 9,
   },
   {
     shiftId: 'shift-3',
     shiftName: 'Ca Đêm (22:00–02:00)',
     shortName: 'Ca Đêm',
-    neededWeekday: 1,
-    neededWeekend: 1,
+    neededWeekday: 3,
+    neededWeekend: 4,
   },
 ];
 
@@ -85,6 +86,13 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
   const [isPublishing, setIsPublishing] = useState(false);
   const [processingId, setProcessingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; msg: string } | null>(null);
+  const [registrationGateStatus, setRegistrationGateStatus] = useState<'open' | 'locked'>(() => {
+    try {
+      return localStorage.getItem('aurora_ems_gate_status') === 'locked' ? 'locked' : 'open';
+    } catch {
+      return 'open';
+    }
+  });
 
   const [editingCell, setEditingCell] = useState<{ userId: string; date: string; shiftId?: string } | null>(null);
   const [editShiftId, setEditShiftId] = useState('');
@@ -95,12 +103,17 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [staffList, shiftList, regList, schedList] = await Promise.all([
+        const [staffList, shiftList, regList, schedList, gate] = await Promise.all([
           fetchEmployees(),
           fetchShifts(),
           fetchShiftRegistrations(),
           fetchWorkSchedules(),
+          fetchPlannerGateApi(),
         ]);
+        if (gate) {
+          setRegistrationGateStatus(gate);
+          localStorage.setItem('aurora_ems_gate_status', gate);
+        }
         const staffOnly = staffList.filter(u => u.role === 'staff');
         if (staffOnly.length > 0) setUsers(staffOnly);
         if (shiftList?.length) setShifts(shiftList);
@@ -121,6 +134,17 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
   const showToast = (type: 'success' | 'info' | 'error', msg: string) => {
     setToast({ type, msg });
     setTimeout(() => setToast(null), 5000);
+  };
+
+  const handleToggleGate = async () => {
+    const nextStatus: 'open' | 'locked' = registrationGateStatus === 'open' ? 'locked' : 'open';
+    setRegistrationGateStatus(nextStatus);
+    localStorage.setItem('aurora_ems_gate_status', nextStatus);
+    await setPlannerGateApi(nextStatus);
+    showToast(
+      nextStatus === 'open' ? 'success' : 'info',
+      nextStatus === 'open' ? 'Đã mở cổng đăng ký ca!' : 'Đã khóa cổng đăng ký ca!'
+    );
   };
 
   const handleApproveSingle = async (reg: ShiftRegistration) => {
@@ -296,7 +320,20 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
           Quản Lý Phân Ca ({weekDays[0]?.dayNum} – {weekDays[6]?.dayNum})
         </h2>
 
-        <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleToggleGate()}
+            className={`px-3 py-2 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              registrationGateStatus === 'open'
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-rose-50 border-rose-300 text-rose-800 hover:bg-rose-100'
+            }`}
+          >
+            Cổng đăng ký: {registrationGateStatus === 'open' ? 'Đang mở' : 'Đã khóa'}
+          </button>
+
+          <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
           <button
             onClick={() => {
               setWeekOffset(0);
@@ -323,6 +360,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
           >
             Tuần Tiếp Theo ({nextWeekDays[0]?.dayNum} – {nextWeekDays[6]?.dayNum})
           </button>
+          </div>
         </div>
       </div>
 

@@ -1039,9 +1039,6 @@ export function exportPayrollCSV(summary: MonthlyPayrollSummary): void {
 }
 
 export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: string): void {
-  const win = window.open('', '_blank', 'width=840,height=920');
-  if (!win) return;
-
   const esc = (s?: string) =>
     String(s || '')
       .replace(/&/g, '&amp;')
@@ -1066,13 +1063,13 @@ export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: str
     )
     .join('');
 
-  win.document.write(`<!DOCTYPE html>
+  const html = `<!DOCTYPE html>
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
   <title>Phiếu Lương ${esc(emp.userName)} - ${esc(monthName)}</title>
   <style>
-    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; margin: 32px; font-size: 13px; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; margin: 28px; font-size: 13px; }
     .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0f172a; padding-bottom: 16px; margin-bottom: 20px; }
     .brand { font-size: 18px; font-weight: 800; letter-spacing: 0.5px; }
     .sub { color: #64748b; font-size: 12px; margin-top: 2px; }
@@ -1084,7 +1081,7 @@ export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: str
     .card h3 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; color: #475569; border-bottom: 1px solid #f1f5f9; padding-bottom: 6px; }
     .row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13px; }
     .row.total { border-top: 1px dashed #cbd5e1; margin-top: 6px; padding-top: 8px; font-weight: 700; }
-    .net-box { background: #0f172a; color: #fff; border-radius: 12px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .net-box { background: #0f172a; color: #fff; border-radius: 12px; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .net-amount { font-size: 22px; font-weight: 800; color: #fbbf24; }
     table { width: 100%; border-collapse: collapse; font-size: 12px; }
     th, td { border-bottom: 1px solid #e2e8f0; padding: 8px 6px; text-align: left; }
@@ -1167,10 +1164,48 @@ export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: str
     <div><strong>Người Lập Biểu / Quản Lý Rạp</strong><div class="sub">(Ký và ghi rõ họ tên)</div></div>
     <div><strong>Nhân Viên Xác Nhận</strong><div class="sub">(Ký và ghi rõ họ tên)</div></div>
   </div>
-  <script>window.onload = function() { window.print(); };</script>
 </body>
-</html>`);
-  win.document.close();
+</html>`;
+
+  // In trực tiếp qua iframe ẩn để không mở popup cùng luồng JS gây treo tab EMS
+  const existing = document.getElementById('aurora-payslip-print-frame');
+  if (existing) existing.remove();
+
+  const iframe = document.createElement('iframe');
+  iframe.id = 'aurora-payslip-print-frame';
+  iframe.style.position = 'fixed';
+  iframe.style.right = '0';
+  iframe.style.bottom = '0';
+  iframe.style.width = '0';
+  iframe.style.height = '0';
+  iframe.style.border = '0';
+  iframe.style.visibility = 'hidden';
+
+  const cleanup = () => {
+    setTimeout(() => {
+      if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
+    }, 300);
+  };
+
+  iframe.onload = () => {
+    const win = iframe.contentWindow;
+    if (!win) {
+      cleanup();
+      return;
+    }
+    win.addEventListener('afterprint', cleanup, { once: true });
+    setTimeout(() => {
+      try {
+        win.focus();
+        win.print();
+      } catch {
+        cleanup();
+      }
+    }, 80);
+  };
+
+  iframe.srcdoc = html;
+  document.body.appendChild(iframe);
 }
 
 // =========================================================================

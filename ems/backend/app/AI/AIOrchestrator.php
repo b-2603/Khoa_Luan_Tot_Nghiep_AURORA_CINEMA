@@ -19,14 +19,16 @@ class AIOrchestrator
     protected array $tools = [];
     protected PDO $pdo;
     protected string $defaultApiKey;
+    protected string $geminiModel;
     protected array $ctx = [];
     protected array $trace = [];
     protected ?array $movies = null;
 
-    public function __construct(PDO $pdo, string $defaultApiKey = '')
+    public function __construct(PDO $pdo, string $defaultApiKey = '', string $geminiModel = 'gemini-flash-latest')
     {
         $this->pdo = $pdo;
         $this->defaultApiKey = $defaultApiKey;
+        $this->geminiModel = $geminiModel ?: 'gemini-flash-latest';
     }
 
     public function registerTool(AITool $tool): self
@@ -70,11 +72,16 @@ class AIOrchestrator
         $text = $this->handleConfirmation($message, $user, $conversationId);
         if ($text !== null) $source = 'confirmation-gate';
 
-        // 2) LLM (nếu có key) -> fallback engine nội bộ
+        // 2) LLM (Gemini hoặc OpenAI nếu có key) -> fallback engine nội bộ
         if ($text === null && $apiKey !== '') {
             try {
-                $text = $this->runWithOpenAI($message, $user, $apiKey, $conversationId);
-                if ($text !== '' && $text !== null) $source = 'openai-tool-calling'; else $text = null;
+                if (stripos($apiKey, 'sk-') === 0) {
+                    $text = $this->runWithOpenAI($message, $user, $apiKey, $conversationId);
+                    if ($text !== '' && $text !== null) $source = 'openai-tool-calling'; else $text = null;
+                } else {
+                    $text = $this->runWithGemini($message, $user, $apiKey, $conversationId);
+                    if ($text !== '' && $text !== null) $source = 'gemini-aurora-ai'; else $text = null;
+                }
             } catch (Throwable $e) {
                 $text = null;
                 $this->trace = [];
@@ -235,6 +242,246 @@ class AIOrchestrator
     }
 
     // =====================================================================
+    // GEMINI AI (HỎI GÌ CŨNG BIẾT + NGỮ CẢNH DỮ LIỆU THẬT AURORA DB)
+    // =====================================================================
+    protected function buildLiveCinemaSnapshot(array $user, string $message = ''): string
+    {
+        $parts = [];
+        $today = date('Y-m-d');
+        $month = date('Y-m');
+        $role = $user['role'] ?? 'staff';
+        $uid = (int)($user['id'] ?? 0);
+        $weekStart = date('Y-m-d', strtotime('monday this week'));
+        $weekEnd = date('Y-m-d', strtotime('sunday this week'));
+
+        // 1. Dữ liệu cá nhân của người đang hỏi (Số công tháng, chấm công hôm nay, lịch tuần này, bài test chưa làm)
+        if ($uid > 0) {
+            try {
+                $attM = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?");
+                $attM->execute([$uid, $month]);
+                $am = $attM->fetch(PDO::FETCH_ASSOC);
+                $hrs = round((float)($am['hours'] ?? 0), 1);
+                $workDays = round($hrs / 8, 2);
+                $shiftsCnt = (int)($am['shifts'] ?? 0);
+                $lateCnt = (int)($am['late_cnt'] ?? 0);
+                $parts[] = "Chấm công tháng {$month} của {$user['name']}: {$shiftsCnt} ca, tổng {$hrs} giờ = {$workDays} công chuẩn (quy đổi 8 giờ = 1 công, chuẩn tháng 26 công), đi muộn {$lateCnt} lần.";
+
+                $attT = $this->pdo->prepare("SELECT check_in, check_out, status, hours_worked, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1");
+                $attT->execute([$uid, $today]);
+                $at = $attT->fetch(PDO::FETCH_ASSOC);
+                if ($at && !empty($at['check_in'])) {
+                    $ci = substr((string)$at['check_in'], 0, 5);
+                    $co = !empty($at['check_out']) ? substr((string)$at['check_out'], 0, 5) : 'chưa check-out';
+                    $parts[] = "Chấm công hôm nay ({$today}) của {$user['name']}: ĐÃ check-in lúc {$ci}, check-out: {$co}, trạng thái: {$at['status']}.";
+                } else {
+                    $parts[] = "Chấm công hôm nay ({$today}) của {$user['name']}: CHƯA check-in.";
+                }
+            } catch (Throwable $e) {}
+
+            try {
+                $sch = $this->pdo->prepare("SELECT w.date, sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date BETWEEN ? AND ? ORDER BY w.date ASC");
+                $sch->execute([$uid, $weekStart, $weekEnd]);
+                $weekSch = $sch->fetchAll(PDO::FETCH_ASSOC);
+                if ($weekSch) {
+                    $sList = implode('; ', array_map(fn($r) => "{$r['date']} - {$r['shift_name']} ({$r['location']})", $weekSch));
+                    $parts[] = "Lịch làm việc tuần này ({$weekStart} đến {$weekEnd}) của {$user['name']}: {$sList}.";
+                } else {
+                    $parts[] = "Lịch làm việc tuần này ({$weekStart} đến {$weekEnd}) của {$user['name']}: chưa có ca phân công trong tuần này.";
+                }
+            } catch (Throwable $e) {}
+
+            try {
+                $qRows = $this->pdo->prepare("SELECT q.id, q.title, c.title AS course_title,
+                        (SELECT MAX(a.score) FROM ems_quiz_attempts a WHERE a.quiz_id = q.id AND a.user_id = ?) AS best_score,
+                        (SELECT MAX(a.passed) FROM ems_quiz_attempts a WHERE a.quiz_id = q.id AND a.user_id = ?) AS is_passed
+                    FROM ems_quizzes q
+                    LEFT JOIN ems_courses c ON c.id = q.course_id
+                    ORDER BY q.id ASC");
+                $qRows->execute([$uid, $uid]);
+                $notDone = [];
+                $doneCnt = 0;
+                foreach ($qRows->fetchAll(PDO::FETCH_ASSOC) as $qr) {
+                    if ((int)($qr['is_passed'] ?? 0) === 1) {
+                        $doneCnt++;
+                    } else {
+                        $statusTxt = $qr['best_score'] !== null ? "đã làm nhưng chưa đạt ({$qr['best_score']}đ)" : "chưa làm";
+                        $notDone[] = "{$qr['title']}" . (!empty($qr['course_title']) ? " [Khóa: {$qr['course_title']}]" : '') . " ({$statusTxt})";
+                    }
+                }
+                if ($notDone) {
+                    $parts[] = "Bài test/kiểm tra CHƯA hoàn thành của {$user['name']} (đã đạt {$doneCnt} bài): " . implode('; ', $notDone) . ".";
+                } else {
+                    $parts[] = "Bài test/kiểm tra của {$user['name']}: đã hoàn thành và đạt toàn bộ {$doneCnt} bài test.";
+                }
+            } catch (Throwable $e) {}
+        }
+
+        // 2. Tổng quan nhân sự + CTKM + Thiết bị
+        try {
+            $deptRows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role='staff' AND status='active' GROUP BY department")->fetchAll(PDO::FETCH_ASSOC);
+            $totalStaff = array_sum(array_column($deptRows, 'cnt'));
+            $deptStr = implode(', ', array_map(fn($r) => "{$r['department']}: {$r['cnt']}", $deptRows));
+            $parts[] = "Nhân sự đang hoạt động: {$totalStaff} nhân viên ({$deptStr}).";
+        } catch (Throwable $e) {}
+
+        try {
+            $promos = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value FROM marketing_promotions WHERE status='active' OR publication_status='published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            if ($promos) {
+                $pList = implode('; ', array_map(fn($p) => "{$p['promotion_code']}: {$p['name']}", $promos));
+                $parts[] = "CTKM đang chạy trên TMS/POS/Customer: {$pList}.";
+            }
+        } catch (Throwable $e) {}
+
+        try {
+            $inc = $this->pdo->query("SELECT e.name, i.severity, i.description FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status <> 'resolved' LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+            if ($inc) {
+                $iList = implode('; ', array_map(fn($i) => "[{$i['severity']}] {$i['name']}: {$i['description']}", $inc));
+                $parts[] = "Sự cố thiết bị đang mở: {$iList}.";
+            }
+        } catch (Throwable $e) {}
+
+        // 3. Quyền Quản lý: Tra cứu chấm công hôm nay & thông tin chi tiết của nhân viên được nhắc tên / mã NV
+        if ($role === 'manager') {
+            try {
+                $todayAtt = $this->pdo->prepare("SELECT u.id, u.staff_code, u.name, u.department, a.check_in, a.check_out, a.status
+                    FROM ems_attendances a JOIN ems_users u ON u.id = a.user_id
+                    WHERE a.date = ? ORDER BY a.check_in ASC");
+                $todayAtt->execute([$today]);
+                $checkedInList = $todayAtt->fetchAll(PDO::FETCH_ASSOC);
+                if ($checkedInList) {
+                    $ciStr = implode('; ', array_map(fn($r) => "{$r['name']} (Mã {$r['staff_code']}): vào " . substr((string)$r['check_in'], 0, 5) . (!empty($r['check_out']) ? ", ra " . substr((string)$r['check_out'], 0, 5) : '') . " [{$r['status']}]", $checkedInList));
+                    $parts[] = "Danh sách nhân viên ĐÃ check-in hôm nay ({$today}): {$ciStr}.";
+                } else {
+                    $parts[] = "Chấm công hôm nay ({$today}): hiện chưa có nhân viên nào check-in.";
+                }
+
+                // Nếu Quản lý nhắc tới tên hoặc mã/SĐT một nhân viên cụ thể trong câu hỏi -> lấy full profile nhân viên đó
+                $allStaff = $this->pdo->query("SELECT id, staff_code, phone, name, department, performance_score FROM ems_users WHERE role='staff' AND status='active'")->fetchAll(PDO::FETCH_ASSOC);
+                $msgLower = mb_strtolower($message);
+                $matchedStaff = null;
+                foreach ($allStaff as $st) {
+                    $sc = mb_strtolower(trim((string)$st['staff_code']));
+                    $ph = mb_strtolower(trim((string)$st['phone']));
+                    $nm = mb_strtolower(trim((string)$st['name']));
+                    $nameParts = preg_split('/\s+/u', $nm);
+                    $lastTwo = count($nameParts) >= 2 ? implode(' ', array_slice($nameParts, -2)) : $nm;
+                    if (
+                        ($sc !== '' && mb_strpos($msgLower, $sc) !== false) ||
+                        ($ph !== '' && mb_strpos($msgLower, $ph) !== false) ||
+                        ($nm !== '' && mb_strpos($msgLower, $nm) !== false) ||
+                        (mb_strlen($lastTwo) >= 5 && mb_strpos($msgLower, $lastTwo) !== false)
+                    ) {
+                        $matchedStaff = $st;
+                        break;
+                    }
+                }
+                if ($matchedStaff) {
+                    $tid = (int)$matchedStaff['id'];
+                    $tAtt = $this->pdo->prepare("SELECT check_in, check_out, status, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1");
+                    $tAtt->execute([$tid, $today]);
+                    $ta = $tAtt->fetch(PDO::FETCH_ASSOC);
+                    $tSch = $this->pdo->prepare("SELECT sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date=? LIMIT 1");
+                    $tSch->execute([$tid, $today]);
+                    $ts = $tSch->fetch(PDO::FETCH_ASSOC);
+                    $tMon = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?");
+                    $tMon->execute([$tid, $month]);
+                    $tm = $tMon->fetch(PDO::FETCH_ASSOC);
+                    $tHrs = round((float)($tm['hours'] ?? 0), 1);
+                    $tCong = round($tHrs / 8, 2);
+
+                    $ciInfo = ($ta && !empty($ta['check_in']))
+                        ? "ĐÃ check-in lúc " . substr((string)$ta['check_in'], 0, 5) . (!empty($ta['check_out']) ? ", check-out lúc " . substr((string)$ta['check_out'], 0, 5) : ", chưa check-out") . " (trạng thái: {$ta['status']})"
+                        : "CHƯA check-in hôm nay";
+                    $schInfo = $ts ? "Ca phân công hôm nay: {$ts['shift_name']} tại {$ts['location']}" : "Hôm nay không có ca phân công trong lịch";
+                    $empCode = $matchedStaff['phone'] ?: $matchedStaff['staff_code'];
+                    $parts[] = "TRA CỨU CHI TIẾT NHÂN VIÊN {$matchedStaff['name']} (Mã NV/SĐT: {$empCode}, Bộ phận: {$matchedStaff['department']}): {$ciInfo}. {$schInfo}. Tháng {$month}: {$tm['shifts']} ca, {$tHrs} giờ = {$tCong} công (8h/công), đi muộn {$tm['late_cnt']} lần, KPI {$matchedStaff['performance_score']}/100.";
+                }
+            } catch (Throwable $e) {}
+
+            try {
+                $top = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role='staff' AND status='active' ORDER BY performance_score DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+                $tList = implode('; ', array_map(fn($t) => "{$t['name']} ({$t['department']}): {$t['performance_score']}/100", $top));
+                $parts[] = "Top 5 KPI nhân viên: {$tList}.";
+            } catch (Throwable $e) {}
+
+            try {
+                $pr = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_wage),0) AS fund, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid FROM ems_monthly_payrolls WHERE month_key=?");
+                $pr->execute([$month]);
+                $pRow = $pr->fetch(PDO::FETCH_ASSOC);
+                if ($pRow && (int)$pRow['cnt'] > 0) {
+                    $parts[] = "Quỹ lương kỳ {$month} đã đồng bộ TMS: {$pRow['cnt']} người, tổng " . number_format((float)$pRow['fund'], 0, ',', '.') . "đ, đã chi trả {$pRow['paid']} người.";
+                }
+            } catch (Throwable $e) {}
+        }
+
+        return implode("\n", $parts);
+    }
+
+    protected function runWithGemini(string $message, array $user, string $apiKey, int $cid): ?string
+    {
+        $snapshot = $this->buildLiveCinemaSnapshot($user, $message);
+        $systemText = CinemaPrompt::system($user['role'], $this->ctx)
+            . "\n\nCHẾ ĐỘ TRỢ LÝ TOÀN NĂNG (GEMINI THU NHỎ):\n"
+            . "- Bạn có thể trả lời MỌI câu hỏi kiến thức tổng quát, đời sống, điện ảnh thế giới, viết văn, viết email, tư vấn kỹ năng, lập trình, toán học... một cách thông minh, tự nhiên, ngắn gọn, dễ hiểu bằng tiếng Việt.\n"
+            . "- LƯU Ý QUAN TRỌNG: Mã nhân viên tại Aurora Cinema chính là Số điện thoại (SĐT) của nhân viên (ví dụ: 0395852972, 0902100101...). KHÔNG yêu cầu mã dạng AR-STAFF.\n"
+            . "- Khi người dùng hỏi về dữ liệu nội bộ cụm rạp Aurora Cinema, hãy dùng chính xác DỮ LIỆU THỜI GIAN THỰC dưới đây (không bịa số liệu):\n"
+            . ($snapshot !== '' ? $snapshot : '(Chưa có số liệu bổ sung)');
+
+        $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 10) x ORDER BY id");
+        $h->execute([$cid]);
+        $contents = [];
+        foreach ($h->fetchAll(PDO::FETCH_ASSOC) as $m) {
+            $contents[] = [
+                'role' => $m['role'] === 'assistant' ? 'model' : 'user',
+                'parts' => [['text' => (string)$m['content']]],
+            ];
+        }
+        if (empty($contents)) {
+            $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+        }
+
+        $payload = [
+            'systemInstruction' => ['parts' => [['text' => $systemText]]],
+            'contents' => $contents,
+            'generationConfig' => [
+                'temperature' => 0.6,
+                'maxOutputTokens' => 1400,
+            ],
+        ];
+
+        $models = array_values(array_unique([
+            $this->geminiModel,
+            'gemini-3.5-flash-lite',
+            'gemini-flash-lite-latest',
+            'gemini-flash-latest',
+            'gemini-3.8-flash',
+        ]));
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . urlencode($apiKey);
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_TIMEOUT => 25,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            ]);
+            $res = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($code === 200 && $res) {
+                $data = json_decode($res, true);
+                $reply = $data['candidates'][0]['content']['parts'][0]['text'] ?? null;
+                if (is_string($reply) && trim($reply) !== '') {
+                    return trim($reply);
+                }
+            }
+        }
+        return null;
+    }
+
+    // =====================================================================
     // OPENAI TOOL-CALLING LOOP
     // =====================================================================
     protected function runWithOpenAI(string $message, array $user, string $apiKey, int $cid): ?string
@@ -358,7 +605,19 @@ class AIOrchestrator
             return $this->renderEquipment($this->runTool('get_equipment_status', $args, $user, $cid));
         }
 
-        // ---- 6. Nhân sự & Đào tạo ----
+        // ---- 6. Nhân sự, Lương, KPI, CTKM & Đào tạo ----
+        if (preg_match('/(lương|quỹ lương|bảng lương|phiếu lương|chi trả|thực lãnh)/u', $lower)) {
+            return $this->renderPayrollInsight($user);
+        }
+        if (preg_match('/(kpi|xếp hạng|hiệu suất|nhân viên xuất sắc|top nhân viên)/u', $lower)) {
+            return $this->renderKpiInsight($user);
+        }
+        if (preg_match('/(bao nhiêu nhân viên|danh sách nhân viên|tổng nhân sự|nhân sự rạp|các bộ phận|nhân viên bộ phận)/u', $lower)) {
+            return $this->renderStaffSummary();
+        }
+        if (preg_match('/(ctkm|khuyến mãi|voucher|ưu đãi|giảm giá|mã giảm)/u', $lower)) {
+            return $this->renderLivePromotions();
+        }
         if (preg_match('/(lịch làm|ca làm|ca trực|ai trực|phân ca|lịch trực|tôi làm ca)/u', $lower)) {
             $args = ['date' => $date];
             if (preg_match('/(nhân viên|bạn|anh|chị)\s+([A-ZÀ-Ỹ][\p{L}]+(?:\s+[A-ZÀ-Ỹ][\p{L}]+)*)/u', $msg, $nm)) $args['staff_name'] = $nm[2];
@@ -443,6 +702,85 @@ class AIOrchestrator
     {
         if ($this->movies === null) $this->movies = $this->pdo->query("SELECT id, title, original_title FROM ems_movies")->fetchAll(PDO::FETCH_ASSOC);
         return $this->movies;
+    }
+
+    protected function renderStaffSummary(): string
+    {
+        $rows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role = 'staff' AND status = 'active' GROUP BY department ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $total = 0;
+        $lines = [];
+        foreach ($rows as $r) {
+            $c = (int)$r['cnt'];
+            $total += $c;
+            $lines[] = "• **{$r['department']}**: {$c} nhân viên";
+        }
+        $mgrs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_users WHERE role = 'manager' AND status = 'active'")->fetchColumn();
+        return "👥 **TỔNG QUAN NHÂN SỰ AURORA CINEMA**\n\n• Tổng nhân viên đang hoạt động: **{$total} nhân viên** (+ {$mgrs} Quản lý).\n" . implode("\n", $lines) . "\n\n💡 Tất cả tài khoản nhân viên EMS đều đã đồng bộ sang hệ thống bán vé POS (`pos_users`).";
+    }
+
+    protected function renderPayrollInsight(array $user): string
+    {
+        $month = date('Y-m');
+        $role = $user['role'] ?? 'staff';
+        try {
+            if ($role === 'manager') {
+                $stmt = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_wage), 0) AS total_fund, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_cnt, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_cnt FROM ems_monthly_payrolls WHERE month_key = ?");
+                $stmt->execute([$month]);
+                $s = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$s || (int)$s['cnt'] === 0) {
+                    return "💰 **QUỸ LƯƠNG KỲ {$month}**\n\n• Hiện chưa có bảng lương kỳ {$month} được đồng bộ sang Kế toán TMS.\n• Quản lý hãy vào mục **Chấm Công & Giải Trình → Bảng Lương Tháng** để rà soát và bấm **Gửi Kế Toán TMS** nhé!";
+                }
+                return "💰 **TỔNG QUAN QUỸ LƯƠNG KỲ {$month}**\n\n• Số nhân sự đã chốt/đồng bộ: **{$s['cnt']} người**\n• Tổng quỹ thực lãnh: **" . $this->money((float)$s['total_fund']) . "**\n• Trạng thái: **{$s['paid_cnt']} đã chi trả** • **{$s['approved_cnt']} đã chốt chờ Kế toán TMS chi**.\n\n💡 Kế toán TMS có thể xác nhận giải ngân trực tiếp tại mục **Quỹ lương nhân sự**.";
+            }
+            $uid = 'usr-' . (int)($user['id'] ?? 0);
+            $stmt = $this->pdo->prepare("SELECT total_shifts, total_hours, net_wage, status, paid_at FROM ems_monthly_payrolls WHERE month_key = ? AND user_id = ? LIMIT 1");
+            $stmt->execute([$month, $uid]);
+            $row = $stmt->fetch(PDO::FETCH_ASSOC);
+            if (!$row) {
+                return "💰 **PHIẾU LƯƠNG CÁ NHÂN KỲ {$month}**\n\n• Lương tháng {$month} của bạn đang ở trạng thái **tạm tính theo giờ thực tế**.\n• Bạn có thể mở mục **Chấm Công & Giải Trình → Phiếu Lương Của Tôi** để xem chi tiết từng ca và in phiếu lương.";
+            }
+            $stMap = ['draft' => 'Bản nháp', 'approved' => 'Quản lý đã chốt (chờ Kế toán chi)', 'paid' => 'Đã chi trả'];
+            $stLabel = $stMap[$row['status']] ?? $row['status'];
+            return "💰 **PHIẾU LƯƠNG CÁ NHÂN KỲ {$month}**\n\n• Tổng công: **{$row['total_shifts']} ca ({$row['total_hours']} giờ)**\n• Thực lãnh: **" . $this->money((float)$row['net_wage']) . "**\n• Trạng thái: **{$stLabel}**" . (!empty($row['paid_at']) ? " (lúc {$row['paid_at']})" : '') . ".";
+        } catch (Throwable $e) {
+            return "💰 Lương nhân sự được tính theo **giờ làm thực tế** (cộng phụ trội cuối tuần/lễ, ca đêm, OT, cơm ca và trừ phạt đi muộn nếu chưa có đơn miễn trừ). Bạn có thể xem chi tiết tại mục **Bảng Lương / Phiếu Lương**.";
+        }
+    }
+
+    protected function renderKpiInsight(array $user): string
+    {
+        if (($user['role'] ?? 'staff') !== 'manager') {
+            $uid = (int)($user['id'] ?? 0);
+            $score = (int)$this->pdo->query("SELECT COALESCE(performance_score, 90) FROM ems_users WHERE id = {$uid}")->fetchColumn();
+            $certs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_certificates WHERE user_id = {$uid}")->fetchColumn();
+            return "🏆 **HIỆU SUẤT CÁ NHÂN CỦA BẠN**\n\n• Điểm hiệu suất hiện tại: **{$score}/100**\n• Số chứng chỉ đào tạo đã đạt: **{$certs} chứng chỉ**\n\n💡 Để giữ hạng S (≥ 90đ), bạn hãy đi làm đúng giờ, hoàn thành các khóa học SOP/CTKM và giữ doanh số POS ổn định nhé!";
+        }
+        $rows = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY performance_score DESC, name ASC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+        $lines = [];
+        foreach ($rows as $i => $r) {
+            $medal = $i === 0 ? '🥇' : ($i === 1 ? '🥈' : ($i === 2 ? '🥉' : '#' . ($i + 1)));
+            $lines[] = "{$medal} **{$r['name']}** ({$r['department']}) — **{$r['performance_score']}/100**";
+        }
+        return "🏆 **TOP 5 HIỆU SUẤT KPI NHÂN VIÊN**\n\n" . implode("\n", $lines) . "\n\n💡 Xem bảng chi tiết Chuyên cần + Đào tạo + Doanh số POS đầy đủ ngay tại **Dashboard Quản lý → Bảng Xếp Hạng KPI Nhân Viên**.";
+    }
+
+    protected function renderLivePromotions(): string
+    {
+        try {
+            $rows = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value, start_date, end_date FROM marketing_promotions WHERE status = 'active' OR publication_status = 'published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            if (!$rows) {
+                return "🎟️ **CHƯƠNG TRÌNH KHUYẾN MÃI (CTKM)**\n\n• Hiện chưa có CTKM nào đang mở trên hệ thống TMS / POS / Web Khách Hàng.";
+            }
+            $lines = [];
+            foreach ($rows as $p) {
+                $val = (float)$p['discount_value'];
+                $disc = $val > 0 ? ($p['discount_type'] === 'percent' ? "-{$val}%" : '-' . $this->money($val)) : 'Ưu đãi đặc biệt';
+                $lines[] = "• **`{$p['promotion_code']}`** — {$p['name']} (**{$disc}**)";
+            }
+            return "🎟️ **CTKM ĐANG CHẠY TRÊN TMS / POS / WEB KHÁCH HÀNG**\n\n" . implode("\n", $lines) . "\n\n💡 Nhân viên quầy vé & bắp nước nhớ tư vấn đúng mã ưu đãi này cho khách nhé!";
+        } catch (Throwable $e) {
+            return "🎟️ Hiện chưa tra cứu được danh sách CTKM từ TMS.";
+        }
     }
 
     protected function detectMovie(string $msg): ?array

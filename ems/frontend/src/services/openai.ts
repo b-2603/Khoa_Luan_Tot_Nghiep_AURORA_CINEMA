@@ -84,7 +84,7 @@ Hãy trả về JSON duy nhất là một mảng (Array) các object dạng:
     const res = await fetch('http://localhost:8000/api/v1/quizzes/generate-ai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic_prompt: topic, course_id: 1 })
+      body: JSON.stringify({ topic_prompt: topic, course_id: 1, question_count: questionCount })
     });
     if (res.ok) {
       const json = await res.json();

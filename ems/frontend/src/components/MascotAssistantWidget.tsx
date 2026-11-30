@@ -1,10 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { 
-  X, Maximize2, Send, Sparkles, User, ChevronRight
+import {
+  X, Maximize2, Send, Sparkles, User, RefreshCw,
+  ChevronRight, Volume2, VolumeX, Copy, Check
 } from 'lucide-react';
 import { useCinemaAiChat } from '../hooks/useCinemaAiChat';
 import { AiMessageRenderer } from './AiMessageRenderer';
 import { AiAssistantModal } from './AiAssistantModal';
+import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D';
 
 interface MascotAssistantWidgetProps {
   userRole: string;
@@ -15,6 +17,59 @@ interface MascotAssistantWidgetProps {
   onOpenKeyModal?: () => void;
 }
 
+type MascotPoseKey = 'idle' | 'walk' | 'wave' | 'heart' | 'cute' | 'dance' | 'think' | 'celebrate';
+
+const REAL_3D_POSES: Record<
+  MascotPoseKey,
+  { src: string; anim: string; label: string; badge?: string }
+> = {
+  idle: {
+    src: '/assets/aurora-assistant/rig/aurora-master-v3.png',
+    anim: 'animate-mascot-float',
+    label: 'Aurora AI',
+  },
+  walk: {
+    src: '/assets/aurora-assistant/aurora-intro.png',
+    anim: 'animate-mascot-dance',
+    label: 'Đang đi dạo',
+  },
+  wave: {
+    src: '/assets/aurora-assistant/aurora-wave.png',
+    anim: 'animate-mascot-float',
+    label: 'Chào bạn 👋',
+  },
+  heart: {
+    src: '/assets/aurora-assistant/aurora-thanks.png',
+    anim: 'animate-mascot-dance',
+    label: 'Bắn tim 💖',
+    badge: '💖',
+  },
+  cute: {
+    src: '/assets/aurora-assistant/aurora-notify.png',
+    anim: 'animate-mascot-think',
+    label: 'Làm duyên ✨',
+    badge: '💋',
+  },
+  dance: {
+    src: '/assets/aurora-assistant/aurora-intro.png',
+    anim: 'animate-mascot-dance',
+    label: 'Nhảy múa 🎵',
+    badge: '🎵',
+  },
+  think: {
+    src: '/assets/aurora-assistant/aurora-thinking.png',
+    anim: 'animate-mascot-think',
+    label: 'Đang suy nghĩ...',
+    badge: '💭',
+  },
+  celebrate: {
+    src: '/assets/aurora-assistant/aurora-advisor.png',
+    anim: 'animate-mascot-celebrate',
+    label: 'Xong rồi 🥳',
+    badge: '🎉',
+  },
+};
+
 export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
   userRole,
   userId,
@@ -23,17 +78,44 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
   onToggleFullModal,
   onOpenKeyModal,
 }) => {
-  // Shared AI Chat state
   const chat = useCinemaAiChat({ userRole, userId, userName });
-  const { 
-    query, 
-    setQuery, 
-    loading, 
-    messages, 
-    sendMessage
+  const {
+    query,
+    setQuery,
+    loading,
+    messages,
+    sendMessage,
+    copiedId,
+    handleCopy,
+    isSpeakingId,
+    handleSpeak,
+    handleResetChat,
   } = chat;
 
-  // Mascot Position & Dragging State
+  const isManager = userRole === 'manager';
+
+  const quickPrompts = isManager
+    ? [
+        'Rạp hiện có bao nhiêu nhân viên?',
+        'Xem top KPI nhân viên',
+        'Kiểm tra chấm công hôm nay',
+        'Quỹ lương tháng này',
+      ]
+    : [
+        'Tháng này tôi làm được bao nhiêu công?',
+        'Lịch làm việc tuần này của tôi',
+        'Những bài test nào tôi chưa làm?',
+        'CTKM đang chạy có gì?',
+      ];
+
+  // Preload cả 7 dáng 3D thật để chuyển dáng tức thì không giật
+  useEffect(() => {
+    Object.values(REAL_3D_POSES).forEach(p => {
+      const img = new Image();
+      img.src = p.src;
+    });
+  }, []);
+
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
     try {
       const saved = localStorage.getItem('aurora_mascot_pos');
@@ -43,18 +125,20 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
           return parsed;
         }
       }
-    } catch  {
-      // Fallback
-    }
-    // Default bottom-right corner
+    } catch {}
     return {
-      x: typeof window !== 'undefined' ? window.innerWidth - 110 : 800,
-      y: typeof window !== 'undefined' ? window.innerHeight - 135 : 600,
+      x: typeof window !== 'undefined' ? window.innerWidth - 128 : 800,
+      y: typeof window !== 'undefined' ? window.innerHeight - 148 : 600,
     };
   });
 
   const [isDragging, setIsDragging] = useState(false);
+  const [isHovered, setIsHovered] = useState(false);
   const [isMiniChatOpen, setIsMiniChatOpen] = useState(false);
+  const [isWalking, setIsWalking] = useState(false);
+  const [facingLeft, setFacingLeft] = useState(false);
+  const [justReplied, setJustReplied] = useState(false);
+  const [idlePose, setIdlePose] = useState<MascotPoseKey>('wave');
   const [showGreeting, setShowGreeting] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('aurora_greeting_closed') !== '1';
@@ -63,33 +147,122 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     }
   });
 
+  const prevMsgCountRef = useRef(messages.length);
+  const posRef = useRef(position);
+  posRef.current = position;
   const dragStartOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStartClient = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const hasDraggedRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Keep mascot on-screen when window resizes
+  // Tự động đi qua đi lại mượt mà ở cạnh dưới màn hình
+  useEffect(() => {
+    if (isDragging || isHovered || isMiniChatOpen || isFullModalOpen || loading) {
+      setIsWalking(false);
+      return;
+    }
+
+    let rafId = 0;
+    let pauseTimer = 0;
+    let cancelled = false;
+
+    const startNextWalk = () => {
+      if (cancelled) return;
+      const winW = window.innerWidth;
+      const minX = Math.max(24, winW * 0.48);
+      const maxX = Math.max(minX + 40, winW - 128);
+      const currentX = posRef.current.x;
+      let targetX = minX + Math.random() * (maxX - minX);
+      if (Math.abs(targetX - currentX) < 70) {
+        targetX = currentX > (minX + maxX) / 2 ? minX + 20 : maxX - 20;
+      }
+      setFacingLeft(targetX < currentX);
+      setIsWalking(true);
+
+      const step = () => {
+        if (cancelled) return;
+        const cur = posRef.current;
+        const dx = targetX - cur.x;
+        if (Math.abs(dx) <= 1.5) {
+          setIsWalking(false);
+          setFacingLeft(false);
+          pauseTimer = window.setTimeout(startNextWalk, 5500 + Math.random() * 4000);
+          return;
+        }
+        const nextX = cur.x + Math.sign(dx) * Math.min(1.1, Math.abs(dx));
+        setPosition(prev => ({ ...prev, x: nextX }));
+        rafId = requestAnimationFrame(step);
+      };
+      rafId = requestAnimationFrame(step);
+    };
+
+    pauseTimer = window.setTimeout(startNextWalk, 5000);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(pauseTimer);
+      setIsWalking(false);
+    };
+  }, [isDragging, isHovered, isMiniChatOpen, isFullModalOpen, loading]);
+
+  // Luân phiên dáng 3D thật (vẫy tay -> bắn tim -> làm duyên -> nhảy múa -> chính diện)
+  useEffect(() => {
+    const cycle: MascotPoseKey[] = ['wave', 'heart', 'cute', 'dance', 'idle'];
+    let idx = 0;
+    const timer = window.setInterval(() => {
+      idx = (idx + 1) % cycle.length;
+      setIdlePose(cycle[idx]);
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  // Ăn mừng khi AI vừa trả lời xong
+  useEffect(() => {
+    if (messages.length > prevMsgCountRef.current) {
+      const last = messages[messages.length - 1];
+      if (last && last.sender !== 'user') {
+        setJustReplied(true);
+        const t = setTimeout(() => setJustReplied(false), 2800);
+        prevMsgCountRef.current = messages.length;
+        return () => clearTimeout(t);
+      }
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages]);
+
+  const activePoseKey: MascotPoseKey = loading
+    ? 'think'
+    : justReplied
+    ? 'celebrate'
+    : isDragging
+    ? 'dance'
+    : isHovered
+    ? 'heart'
+    : isWalking
+    ? 'walk'
+    : idlePose;
+
+  const pose = REAL_3D_POSES[activePoseKey];
+
   useEffect(() => {
     const handleResize = () => {
       setPosition((prev) => ({
-        x: Math.max(12, Math.min(window.innerWidth - 100, prev.x)),
-        y: Math.max(12, Math.min(window.innerHeight - 120, prev.y)),
+        x: Math.max(12, Math.min(window.innerWidth - 120, prev.x)),
+        y: Math.max(12, Math.min(window.innerHeight - 140, prev.y)),
       }));
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Auto-scroll messages in mini chat
   useEffect(() => {
     if (isMiniChatOpen) {
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      }, 100);
+      }, 80);
     }
   }, [isMiniChatOpen, messages, loading]);
 
-  // Handle Dragging (Mouse & Touch)
   const handlePointerDown = (clientX: number, clientY: number) => {
     setIsDragging(true);
     hasDraggedRef.current = false;
@@ -100,62 +273,48 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     };
   };
 
-  const handlePointerMove = useCallback((clientX: number, clientY: number) => {
-    if (!isDragging) return;
-    const dx = clientX - dragStartClient.current.x;
-    const dy = clientY - dragStartClient.current.y;
-    if (Math.hypot(dx, dy) > 6) {
-      hasDraggedRef.current = true;
-    }
+  const handlePointerMove = useCallback(
+    (clientX: number, clientY: number) => {
+      if (!isDragging) return;
+      const dx = clientX - dragStartClient.current.x;
+      const dy = clientY - dragStartClient.current.y;
+      if (Math.hypot(dx, dy) > 6) hasDraggedRef.current = true;
 
-    const newX = clientX - dragStartOffset.current.x;
-    const newY = clientY - dragStartOffset.current.y;
-
-    const clampedX = Math.max(12, Math.min(window.innerWidth - 100, newX));
-    const clampedY = Math.max(12, Math.min(window.innerHeight - 120, newY));
-
-    setPosition({ x: clampedX, y: clampedY });
-  }, [isDragging]);
+      const clampedX = Math.max(12, Math.min(window.innerWidth - 120, clientX - dragStartOffset.current.x));
+      const clampedY = Math.max(12, Math.min(window.innerHeight - 140, clientY - dragStartOffset.current.y));
+      setPosition({ x: clampedX, y: clampedY });
+    },
+    [isDragging]
+  );
 
   const handlePointerUp = useCallback(() => {
     if (!isDragging) return;
     setIsDragging(false);
 
     if (!hasDraggedRef.current) {
-      // It was a click/tap: toggle mini chat bubble
       setIsMiniChatOpen((prev) => !prev);
       setShowGreeting(false);
     } else {
-      // Saved dragged position
       localStorage.setItem('aurora_mascot_pos', JSON.stringify(position));
     }
   }, [isDragging, position]);
 
-  // Window event listeners for dragging
   useEffect(() => {
     if (!isDragging) return;
-
     const onMouseMove = (e: MouseEvent) => {
       e.preventDefault();
       handlePointerMove(e.clientX, e.clientY);
     };
-    const onMouseUp = () => {
-      handlePointerUp();
-    };
+    const onMouseUp = () => handlePointerUp();
     const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) {
-        handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
-      }
+      if (e.touches.length > 0) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
     };
-    const onTouchEnd = () => {
-      handlePointerUp();
-    };
+    const onTouchEnd = () => handlePointerUp();
 
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
     window.addEventListener('touchmove', onTouchMove, { passive: false });
     window.addEventListener('touchend', onTouchEnd);
-
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -166,33 +325,28 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
 
   const handleMiniSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (query.trim()) {
+    if (query.trim() && !loading) {
       sendMessage(query.trim());
     }
   };
 
-  // Compute smart coordinates for the mini chat bubble
   const computeMiniChatPosition = () => {
-    const bubbleW = 370;
-    const bubbleH = 500;
+    const bubbleW = 400;
+    const bubbleH = 560;
     const isRightHalf = position.x > window.innerWidth / 2;
     const isBottomHalf = position.y > window.innerHeight / 2;
 
-    let left = isRightHalf ? position.x - bubbleW - 12 : position.x + 90;
-    let top = isBottomHalf ? position.y - bubbleH + 90 : position.y;
+    let left = isRightHalf ? position.x - bubbleW - 14 : position.x + 110;
+    let top = isBottomHalf ? position.y - bubbleH + 110 : position.y;
 
-    // Boundary clamp
     left = Math.max(12, Math.min(window.innerWidth - bubbleW - 12, left));
     top = Math.max(12, Math.min(window.innerHeight - bubbleH - 12, top));
-
     return { left: `${left}px`, top: `${top}px` };
   };
 
   return (
     <>
-      {/* ========================================================================= */}
-      {/* 1. FLOATING DRAGGABLE MASCOT (LINH VẬT RẠP AURORA) */}
-      {/* ========================================================================= */}
+      {/* 1. LINH VẬT 3D CHÍNH CHỦ AURORA (7 DÁNG 3D + ĐI LẠI + BẮN TIM + NHẢY MÚA) */}
       <div
         style={{
           left: `${position.x}px`,
@@ -202,43 +356,86 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
           touchAction: 'none',
         }}
         className="select-none group"
+        onMouseEnter={() => setIsHovered(true)}
+        onMouseLeave={() => setIsHovered(false)}
       >
-        {/* Floating Mascot Character Container */}
         <div
           onMouseDown={(e) => handlePointerDown(e.clientX, e.clientY)}
           onTouchStart={(e) => {
-            if (e.touches.length > 0) {
-              handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
-            }
+            if (e.touches.length > 0) handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
           }}
-          className={`relative cursor-grab active:cursor-grabbing transition-transform duration-100 ${
-            isDragging ? 'scale-105 cursor-grabbing' : 'hover:scale-105'
+          className={`relative cursor-grab active:cursor-grabbing transition-transform duration-200 ${
+            isDragging ? 'scale-110 cursor-grabbing' : 'hover:scale-105'
           }`}
-          title="Nhấn giữ chuột để kéo di chuyển linh vật • Nhấp để mở chat nghiệp vụ"
+          title="Nhấp để trò chuyện với Aurora AI • Giữ chuột để kéo di chuyển"
         >
-          {/* Subtle Star Glow Background */}
-          <div className="absolute inset-0 bg-amber-400/25 rounded-full blur-md -z-10 animate-pulse pointer-events-none"></div>
+          {/* Hào quang vàng Aurora */}
+          <div className="absolute -inset-2 bg-amber-400/30 rounded-full blur-lg -z-10 animate-pulse pointer-events-none" />
 
-          {/* 3D Mascot Image with floating animation */}
-          <img
-            src="/mascot/aurora_mascot_floating.png"
-            alt="Linh vật Aurora"
-            draggable={false}
-            className={`w-20 h-20 sm:w-22 sm:h-22 object-contain pointer-events-none drop-shadow-[0_8px_16px_rgba(245,158,11,0.35)] ${
-              isDragging ? '' : 'animate-mascot-float'
-            }`}
-          />
+          {/* Hiệu ứng tim / nụ hôn / nốt nhạc bay quanh linh vật 3D */}
+          {pose.badge && (
+            <>
+              <span className="absolute -top-2 right-0 text-base pointer-events-none animate-mascot-sparkle">
+                {pose.badge}
+              </span>
+              <span className="absolute -top-1 -left-1 text-xs pointer-events-none animate-mascot-sparkle [animation-delay:0.45s]">
+                ✨
+              </span>
+            </>
+          )}
 
-          {/* Floor Shadow beneath Mascot */}
-          <div className="w-14 h-2 bg-slate-950/20 rounded-full blur-xs mx-auto -mt-1 scale-90 pointer-events-none"></div>
-
-          {/* Online Status Pill Badge */}
-          <div className="absolute -bottom-1 -right-1 px-1.5 py-0.5 bg-slate-900 border border-emerald-400/50 rounded-full flex items-center gap-1 shadow-sm pointer-events-none">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            <span className="text-[9px] font-black text-[#0d1b2e]">AI</span>
+          {/* Linh vật 3D chính chủ AuroraMascot3D giống hệt bên Customer + đi lại + đổi dáng mượt */}
+          <div
+            className="w-[140px] h-[140px] flex items-center justify-center transition-transform duration-300"
+            style={{ transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)' }}
+          >
+            <AuroraMascot3D
+              size={140}
+              pose={
+                (activePoseKey === 'think'
+                  ? 'think'
+                  : activePoseKey === 'celebrate'
+                  ? 'point'
+                  : activePoseKey === 'heart'
+                  ? 'heart'
+                  : activePoseKey === 'cute'
+                  ? 'announce'
+                  : activePoseKey === 'dance' || activePoseKey === 'walk'
+                  ? 'clap'
+                  : activePoseKey === 'wave'
+                  ? 'wave'
+                  : 'idle') as Mascot3DPose
+              }
+              expression={
+                (activePoseKey === 'think'
+                  ? 'thinking'
+                  : activePoseKey === 'celebrate'
+                  ? 'excited'
+                  : activePoseKey === 'heart'
+                  ? 'love'
+                  : activePoseKey === 'cute'
+                  ? 'wink'
+                  : activePoseKey === 'dance'
+                  ? 'excited'
+                  : 'happy') as Mascot3DExpression
+              }
+              talking={loading || justReplied}
+              interactive={!isDragging}
+            />
           </div>
 
-          {/* Speech Bubble Greeting / Hint */}
+          {/* Bóng chân */}
+          <div className="w-14 h-2 bg-slate-950/25 rounded-full blur-xs mx-auto -mt-1.5 pointer-events-none" />
+
+          {/* Nhãn trạng thái sáng đẹp như bên Customer */}
+          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full flex items-center gap-1.5 shadow-[0_6px_20px_rgba(15,23,42,0.12)] pointer-events-none">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[10.5px] font-bold text-slate-800 tracking-tight">
+              {isDragging ? 'Bay nào! 🚀' : pose.label}
+            </span>
+          </div>
+
+          {/* Bong bóng lời chào sáng sạch */}
           {showGreeting && !isMiniChatOpen && !isFullModalOpen && (
             <div
               onMouseDown={(e) => e.stopPropagation()}
@@ -249,21 +446,19 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
                 bottom: '100%',
                 right: position.x > window.innerWidth / 2 ? '0' : 'auto',
                 left: position.x > window.innerWidth / 2 ? 'auto' : '0',
-                marginBottom: '12px',
+                marginBottom: '10px',
               }}
-              className="w-64 bg-[#0d1b2e]/98 backdrop-blur-md text-slate-100 text-[11px] p-3 rounded-3xl shadow-[0_12px_35px_rgba(13,27,46,0.7)] border border-[#f4c04a]/70 animate-in fade-in zoom-in-95 duration-200 pointer-events-auto cursor-default"
+              className="w-68 bg-white/98 backdrop-blur-xl text-slate-700 text-xs p-4 rounded-3xl shadow-[0_18px_45px_rgba(15,23,42,0.16)] border border-slate-200/90 pointer-events-auto cursor-default"
             >
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-[#f4c04a] animate-ping"></span>
-                  <span className="text-[10px] font-black uppercase tracking-wider text-[#f4c04a]">
-                    Linh vật Aurora ⭐
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600">
+                    Aurora AI • Sẵn sàng hỗ trợ
                   </span>
                 </div>
                 <button
                   type="button"
-                  onMouseDown={(e) => e.stopPropagation()}
-                  onTouchStart={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowGreeting(false);
@@ -271,19 +466,17 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
                       sessionStorage.setItem('aurora_greeting_closed', '1');
                     } catch {}
                   }}
-                  className="text-slate-400 hover:text-white p-1 -mr-1 -mt-1 cursor-pointer rounded-lg hover:bg-slate-800 transition"
-                  title="Đóng lời chào"
+                  className="text-slate-400 hover:text-slate-700 p-0.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <p className="mt-1.5 font-medium leading-relaxed text-slate-200">
-                ✨ <strong className="text-[#f4c04a]">Chào bạn yêu điện ảnh!</strong> Tôi là <strong className="text-white">Aurora</strong> ⭐ — Luôn đồng hành thắp sáng mọi ca trực của bạn. Cần bí kíp bắp nước hay nghiệp vụ rạp, cứ chạm vào tôi nhé! 🍿🎬
+              <p className="mt-1.5 leading-relaxed text-slate-600">
+                Chào <strong className="text-slate-900">{userName || 'bạn'}</strong>! Hỏi mình chấm công, số công tháng, lịch trực hay bài test nhé ✨
               </p>
 
-              <div className="mt-2.5 flex items-center justify-between pt-2 border-t border-slate-700/80">
-                <span className="text-[10px] text-slate-400 italic">Kéo thả tự do 🖱️</span>
+              <div className="mt-3 flex items-center justify-end">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -291,10 +484,10 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
                     setIsMiniChatOpen(true);
                     setShowGreeting(false);
                   }}
-                  className="px-2.5 py-1 bg-[#f4c04a] hover:bg-[#ffd166] text-[#0d1b2e] font-black rounded-xl text-[10px] transition cursor-pointer shadow-sm shadow-[#f4c04a]/30 flex items-center gap-1"
+                  className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl text-[11px] transition cursor-pointer shadow-sm flex items-center gap-1"
                 >
-                  <span>Trò Chuyện Ngay</span>
-                  <ChevronRight className="w-3 h-3 text-[#0d1b2e]" />
+                  <span>Trò chuyện ngay</span>
+                  <ChevronRight className="w-3 h-3" />
                 </button>
               </div>
             </div>
@@ -302,124 +495,137 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
         </div>
       </div>
 
-      {/* ========================================================================= */}
-      {/* 2. MINI CHAT BUBBLE (MỤC CHAT NHỎ NHƯ BONG BÓNG CHAT) */}
-      {/* ========================================================================= */}
+      {/* 2. Ô CHAT MINI SÁNG SẠCH HIỆN ĐẠI ĐỒNG BỘ EMS */}
       {isMiniChatOpen && !isFullModalOpen && (
         <div
           style={computeMiniChatPosition()}
-          className="fixed z-46 w-[92vw] max-w-[380px] h-[520px] bg-[#0d1b2e]/98 backdrop-blur-xl border border-[#f4c04a]/40 rounded-3xl shadow-[0_20px_60px_-15px_rgba(13,27,46,0.8),0_0_25px_rgba(244,192,74,0.15)] flex flex-col overflow-hidden text-slate-100 animate-in fade-in zoom-in-95 duration-150"
+          className="fixed z-46 w-[94vw] max-w-[400px] h-[565px] bg-white border border-slate-200/90 rounded-[26px] shadow-[0_24px_65px_-12px_rgba(15,23,42,0.22),0_0_0_1px_rgba(245,158,11,0.12)] flex flex-col overflow-hidden text-slate-800"
         >
-          {/* Mini Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-[#0d1b2e] via-[#162740] to-[#0d1b2e] border-b border-[#f4c04a]/40 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-2.5">
-              <div className="relative">
-                <img
-                  src="/mascot/aurora_mascot_floating.png"
-                  alt="Aurora"
-                  className="w-8 h-8 object-contain drop-shadow-[0_2px_8px_rgba(244,192,74,0.5)]"
+          {/* Header trắng kem - vàng gold thanh lịch */}
+          <div className="px-4 py-3.5 bg-gradient-to-r from-amber-50/90 via-white to-amber-50/60 border-b border-slate-200/80 flex items-center justify-between shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="relative w-12 h-12 rounded-2xl bg-white border border-amber-200/90 flex items-center justify-center shadow-xs overflow-hidden">
+                <AuroraMascot3D
+                  size={48}
+                  pose={(loading ? 'think' : justReplied ? 'clap' : 'wave') as Mascot3DPose}
+                  expression={(loading ? 'thinking' : justReplied ? 'excited' : 'happy') as Mascot3DExpression}
+                  talking={loading || justReplied}
+                  interactive={false}
                 />
-                <span className="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#0d1b2e]"></span>
+                <span className="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
               </div>
               <div>
-                <h4 className="font-extrabold text-xs text-white flex items-center gap-1.5">
-                  <span>Aurora Copilot</span>
-                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded-full bg-[#f4c04a] text-[#0d1b2e] uppercase">
-                    Mascot AI
+                <div className="flex items-center gap-1.5">
+                  <h4 className="font-extrabold text-sm text-slate-900 tracking-tight">Aurora AI</h4>
+                  <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                    Gemini
                   </span>
-                </h4>
-                <p className="text-[10px] text-[#f4c04a]/90 font-medium">Trợ Lý Nghiệp Vụ Cụm Rạp</p>
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  {loading ? 'Đang tra cứu dữ liệu...' : 'Trợ lý nghiệp vụ Aurora Cinema'}
+                </p>
               </div>
             </div>
 
             <div className="flex items-center gap-1">
               <button
                 type="button"
+                onClick={handleResetChat}
+                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition cursor-pointer"
+                title="Cuộc trò chuyện mới"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => {
                   setIsMiniChatOpen(false);
                   onToggleFullModal(true);
                 }}
-                className="p-1.5 text-slate-400 hover:text-[#f4c04a] hover:bg-[#162740] rounded-xl transition cursor-pointer"
-                title="Phóng to thành màn hình chat đầy đủ"
+                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-xl transition cursor-pointer"
+                title="Phóng to"
               >
-                <Maximize2 className="w-4 h-4" />
+                <Maximize2 className="w-3.5 h-3.5" />
               </button>
               <button
                 type="button"
                 onClick={() => setIsMiniChatOpen(false)}
-                className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-[#162740] rounded-xl transition cursor-pointer"
-                title="Thu gọn về linh vật"
+                className="p-2 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-xl transition cursor-pointer"
+                title="Thu gọn"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          {/* Mini Messages List */}
-          <div className="flex-1 p-3 overflow-y-auto space-y-3 bg-gradient-to-b from-[#0a1524] via-[#0d1b2e] to-[#0a1524] text-xs">
+          {/* Khu vực tin nhắn nền xám sáng tinh tế */}
+          <div className="flex-1 px-4 py-4 overflow-y-auto space-y-3.5 bg-slate-50/80 text-xs">
             {messages.map((m) => {
               const isUser = m.sender === 'user';
               return (
                 <div
                   key={m.id}
-                  className={`flex gap-2 ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
+                  className={`flex gap-2.5 group/msg ${isUser ? 'flex-row-reverse' : 'flex-row'}`}
                 >
                   <div
-                    className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 shadow-sm ${
+                    className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 shadow-2xs mt-0.5 ${
                       isUser
-                        ? 'bg-[#f4c04a] text-[#0d1b2e] font-bold text-[10px]'
-                        : 'bg-[#132238] border border-[#f4c04a]/50 overflow-hidden'
+                        ? 'bg-slate-900 text-amber-400'
+                        : 'bg-white border border-amber-200 overflow-hidden'
                     }`}
                   >
                     {isUser ? (
                       <User className="w-3.5 h-3.5" />
                     ) : (
-                      <img
-                        src="/mascot/aurora_mascot_floating.png"
-                        alt="Aurora"
-                        className="w-5 h-5 object-contain"
-                      />
+                      <img src="/assets/aurora-assistant/rig/aurora-master-v3.png" alt="Aurora" className="w-6 h-6 object-contain" />
                     )}
                   </div>
 
-                  <div
-                    className={`max-w-[85%] rounded-2xl p-2.5 text-xs leading-relaxed ${
-                      isUser
-                        ? 'bg-gradient-to-r from-[#f4c04a] to-[#e5b238] text-[#0d1b2e] font-semibold rounded-tr-none shadow-md shadow-[#f4c04a]/20'
-                        : 'bg-[#132238]/95 border border-[#f4c04a]/30 text-slate-100 rounded-tl-none shadow-md'
-                    }`}
-                  >
-                    <AiMessageRenderer content={m.text} isUser={isUser} />
+                  <div className="max-w-[84%] space-y-1">
+                    <div
+                      className={`rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed ${
+                        isUser
+                          ? 'bg-gradient-to-br from-amber-500 to-amber-600 text-white font-semibold rounded-tr-sm shadow-sm shadow-amber-500/20'
+                          : 'bg-white border border-slate-200/90 text-slate-700 rounded-tl-sm shadow-[0_2px_10px_rgba(15,23,42,0.04)]'
+                      }`}
+                    >
+                      <AiMessageRenderer content={m.text} isUser={isUser} theme="light" />
 
-                    {/* Tools Used Badge */}
-                    {!isUser && m.toolsUsed && m.toolsUsed.length > 0 && (
-                      <div className="mt-2 pt-1.5 border-t border-slate-700/80 flex flex-wrap gap-1">
-                        {m.toolsUsed.map((tool, idx) => (
-                          <span
-                            key={idx}
-                            className="px-1.5 py-0.5 rounded bg-[#0a1524] border border-[#f4c04a]/30 text-[9px] font-mono text-[#f4c04a]"
-                          >
-                            ⚡ {tool}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    {/* Follow-up question chips */}
-                    {!isUser && m.followUps && m.followUps.length > 0 && (
-                      <div className="mt-2 pt-1.5 border-t border-[#f4c04a]/20 space-y-1">
-                        <div className="flex flex-wrap gap-1">
+                      {!isUser && m.followUps && m.followUps.length > 0 && (
+                        <div className="mt-2.5 pt-2 border-t border-slate-100 flex flex-wrap gap-1.5">
                           {m.followUps.map((f, fIdx) => (
                             <button
                               key={fIdx}
+                              type="button"
                               onClick={() => sendMessage(f)}
-                              className="px-2.5 py-1 bg-[#0d1b2e] hover:bg-[#f4c04a]/20 text-[#f4c04a] border border-[#f4c04a]/40 hover:border-[#f4c04a] rounded-full text-[10px] font-semibold transition text-left cursor-pointer flex items-center gap-1 shadow-xs"
+                              className="px-2.5 py-1 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200/90 rounded-full text-[10.5px] font-semibold transition text-left cursor-pointer flex items-center gap-1"
                             >
-                              <Sparkles className="w-2.5 h-2.5 text-[#f4c04a] shrink-0" />
+                              <Sparkles className="w-2.5 h-2.5 text-amber-500 shrink-0" />
                               <span>{f}</span>
                             </button>
                           ))}
                         </div>
+                      )}
+                    </div>
+
+                    {!isUser && (
+                      <div className="flex items-center gap-1 px-1 opacity-0 group-hover/msg:opacity-100 transition-opacity">
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(m.id, m.text)}
+                          className="p-1 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-slate-200/60 cursor-pointer"
+                          title="Sao chép"
+                        >
+                          {copiedId === m.id ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSpeak(m.id, m.text)}
+                          className="p-1 text-slate-400 hover:text-amber-600 rounded-lg hover:bg-slate-200/60 cursor-pointer"
+                          title="Đọc to"
+                        >
+                          {isSpeakingId === m.id ? <VolumeX className="w-3 h-3 text-amber-600" /> : <Volume2 className="w-3 h-3" />}
+                        </button>
                       </div>
                     )}
                   </div>
@@ -427,53 +633,61 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
               );
             })}
 
-            {/* Typing Indicator */}
             {loading && (
-              <div className="flex gap-2 items-center text-xs text-slate-400">
-                <div className="w-6 h-6 rounded-lg bg-[#0d1b2e] border border-[#f4c04a]/40 flex items-center justify-center shrink-0">
-                  <img
-                    src="/mascot/aurora_mascot_floating.png"
-                    alt="Aurora"
-                    className="w-4 h-4 object-contain animate-bounce"
-                  />
+              <div className="flex gap-2.5 items-center">
+                <div className="w-7 h-7 rounded-full bg-white border border-amber-200 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
+                  <img src="/assets/aurora-assistant/aurora-thinking.png" alt="Thinking" className="w-6 h-6 object-contain animate-mascot-think" />
                 </div>
-                <div className="bg-[#132238] border border-[#f4c04a]/30 rounded-2xl px-3 py-2 rounded-tl-none flex items-center gap-1.5 text-[11px] text-[#f4c04a]">
-                  <span>Aurora đang tra cứu dữ liệu...</span>
+                <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 flex items-center gap-2 text-xs text-slate-600 shadow-2xs">
+                  <span>Aurora đang trả lời</span>
                   <span className="flex gap-1">
-                    <span className="w-1 h-1 bg-[#f4c04a] rounded-full animate-bounce"></span>
-                    <span className="w-1 h-1 bg-[#f4c04a]/70 rounded-full animate-bounce [animation-delay:0.2s]"></span>
-                    <span className="w-1 h-1 bg-[#f4c04a]/40 rounded-full animate-bounce [animation-delay:0.4s]"></span>
+                    <span className="w-1.5 h-1.5 bg-amber-500 rounded-full animate-bounce" />
+                    <span className="w-1.5 h-1.5 bg-amber-400 rounded-full animate-bounce [animation-delay:0.18s]" />
+                    <span className="w-1.5 h-1.5 bg-amber-300 rounded-full animate-bounce [animation-delay:0.36s]" />
                   </span>
                 </div>
               </div>
             )}
-
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Mini Input Bar */}
-          <form onSubmit={handleMiniSubmit} className="p-2.5 bg-[#08121e] border-t border-[#f4c04a]/30 flex gap-1.5 shrink-0">
+          {/* Gợi ý hỏi nhanh gọn gàng (không thanh cuộn xấu) */}
+          <div className="px-3.5 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5 shrink-0">
+            {quickPrompts.slice(0, 3).map((p, i) => (
+              <button
+                key={i}
+                type="button"
+                disabled={loading}
+                onClick={() => sendMessage(p)}
+                className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-[10.5px] font-semibold text-slate-700 hover:text-amber-800 transition cursor-pointer disabled:opacity-40"
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+
+          {/* Thanh nhập tin nhắn sáng sạch hiện đại */}
+          <form onSubmit={handleMiniSubmit} className="p-3 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Hỏi Aurora về nghiệp vụ rạp..."
-              className="flex-1 bg-[#101e33] border border-[#f4c04a]/40 rounded-xl px-3 py-2 text-xs text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#f4c04a]"
+              placeholder="Hỏi Aurora bất cứ điều gì..."
+              className="flex-1 bg-slate-100/90 border border-slate-200 focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 rounded-full px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition"
             />
             <button
               type="submit"
               disabled={!query.trim() || loading}
-              className="px-3 py-2 bg-[#f4c04a] hover:bg-[#ffd166] disabled:opacity-40 text-[#0d1b2e] font-bold rounded-xl transition cursor-pointer flex items-center justify-center shadow-md shadow-[#f4c04a]/20"
+              className="w-9.5 h-9.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold rounded-full transition cursor-pointer flex items-center justify-center shadow-sm shrink-0"
+              title="Gửi câu hỏi"
             >
-              <Send className="w-3.5 h-3.5 text-[#0d1b2e] font-bold" />
+              <Send className="w-4 h-4" />
             </button>
           </form>
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 3. FULL SCREEN CHAT MODAL (MÀN HÌNH CHAT ĐẦY ĐỦ KHI PHÓNG TO) */}
-      {/* ========================================================================= */}
+      {/* 3. MÀN HÌNH CHAT ĐẦY ĐỦ */}
       <AiAssistantModal
         isOpen={isFullModalOpen}
         onClose={() => onToggleFullModal(false)}

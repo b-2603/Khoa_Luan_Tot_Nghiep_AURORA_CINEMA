@@ -1428,6 +1428,175 @@ if ($action === 'report-export' && $requestMethod === 'POST') {
     $reportController->logExport();
 }
 
+if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
+    $user = requireAdmin();
+    $allowedRoles = array('accounting', 'super_admin', 'cinema_admin');
+    if (!in_array($user['role'], $allowedRoles, true)) {
+        jsonResponse(array('success' => false, 'message' => 'Chỉ Kế toán, Admin Rạp hoặc Admin Tổng mới có quyền xem quỹ lương EMS.'), 403);
+    }
+    $db->query("CREATE TABLE IF NOT EXISTS ems_monthly_payrolls (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        month_key VARCHAR(7) NOT NULL,
+        employee_id VARCHAR(64) NOT NULL,
+        employee_name VARCHAR(150) NOT NULL,
+        department VARCHAR(80) NOT NULL DEFAULT '',
+        hourly_rate INT NOT NULL DEFAULT 28000,
+        total_shifts INT NOT NULL DEFAULT 0,
+        total_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+        night_hours DECIMAL(8,2) NOT NULL DEFAULT 0,
+        gross_wage BIGINT NOT NULL DEFAULT 0,
+        night_allowance BIGINT NOT NULL DEFAULT 0,
+        perfect_bonus BIGINT NOT NULL DEFAULT 0,
+        manual_bonus BIGINT NOT NULL DEFAULT 0,
+        late_penalty BIGINT NOT NULL DEFAULT 0,
+        manual_deduction BIGINT NOT NULL DEFAULT 0,
+        net_pay BIGINT NOT NULL DEFAULT 0,
+        status ENUM('draft','approved','paid') NOT NULL DEFAULT 'draft',
+        submitted_by VARCHAR(150) NULL,
+        submitted_at DATETIME NULL,
+        paid_by VARCHAR(150) NULL,
+        paid_at DATETIME NULL,
+        payment_note VARCHAR(255) NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uniq_month_emp (month_key, employee_id),
+        KEY idx_month_status (month_key, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+
+    $monthKey = isset($_GET['month']) ? trim($_GET['month']) : date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
+        $monthKey = date('Y-m');
+    }
+    $monthEsc = $db->real_escape_string($monthKey);
+    $res = $db->query("SELECT * FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}' ORDER BY department ASC, employee_name ASC");
+    $items = array();
+    $totalFund = 0;
+    $totalHours = 0.0;
+    $approvedPendingPay = 0;
+    $paidTotal = 0;
+    $approvedCount = 0;
+    $paidCount = 0;
+    $draftCount = 0;
+
+    if ($res) {
+        while ($row = $res->fetch_assoc()) {
+            $net = (int)$row['net_pay'];
+            $hrs = (float)$row['total_hours'];
+            $st = $row['status'];
+            $totalFund += $net;
+            $totalHours += $hrs;
+            if ($st === 'paid') {
+                $paidTotal += $net;
+                $paidCount++;
+            } elseif ($st === 'approved') {
+                $approvedPendingPay += $net;
+                $approvedCount++;
+            } else {
+                $draftCount++;
+            }
+            $items[] = array(
+                'id' => (int)$row['id'],
+                'monthKey' => $row['month_key'],
+                'employeeId' => $row['employee_id'],
+                'employeeName' => $row['employee_name'],
+                'department' => $row['department'],
+                'hourlyRate' => (int)$row['hourly_rate'],
+                'totalShifts' => (int)$row['total_shifts'],
+                'totalHours' => round($hrs, 2),
+                'nightHours' => round((float)$row['night_hours'], 2),
+                'grossWage' => (int)$row['gross_wage'],
+                'nightAllowance' => (int)$row['night_allowance'],
+                'perfectBonus' => (int)$row['perfect_bonus'],
+                'manualBonus' => (int)$row['manual_bonus'],
+                'latePenalty' => (int)$row['late_penalty'],
+                'manualDeduction' => (int)$row['manual_deduction'],
+                'netPay' => $net,
+                'status' => $st,
+                'submittedBy' => $row['submitted_by'],
+                'submittedAt' => $row['submitted_at'],
+                'paidBy' => $row['paid_by'],
+                'paidAt' => $row['paid_at'],
+                'paymentNote' => $row['payment_note'],
+            );
+        }
+    }
+
+    jsonResponse(array(
+        'success' => true,
+        'month' => $monthKey,
+        'summary' => array(
+            'totalEmployees' => count($items),
+            'totalFund' => $totalFund,
+            'totalHours' => round($totalHours, 2),
+            'approvedPendingPay' => $approvedPendingPay,
+            'paidTotal' => $paidTotal,
+            'draftCount' => $draftCount,
+            'approvedCount' => $approvedCount,
+            'paidCount' => $paidCount,
+        ),
+        'items' => $items,
+    ));
+}
+
+if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
+    $user = requireAdmin();
+    $allowedRoles = array('accounting', 'super_admin', 'cinema_admin');
+    if (!in_array($user['role'], $allowedRoles, true)) {
+        jsonResponse(array('success' => false, 'message' => 'Chỉ Kế toán hoặc quản trị cấp cao mới có quyền xác nhận chi trả lương.'), 403);
+    }
+    $body = requestJson();
+    $monthKey = isset($body['month']) ? trim((string)$body['month']) : '';
+    $employeeId = isset($body['employeeId']) ? trim((string)$body['employeeId']) : '';
+    $payAllApproved = !empty($body['payAllApproved']);
+    $paymentNote = isset($body['paymentNote']) ? trim((string)$body['paymentNote']) : '';
+
+    if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
+        jsonResponse(array('success' => false, 'message' => 'Kỳ lương (YYYY-MM) không hợp lệ.'), 400);
+    }
+
+    $paidBy = !empty($user['full_name']) ? $user['full_name'] : $user['username'];
+    $monthEsc = $db->real_escape_string($monthKey);
+    $paidByEsc = $db->real_escape_string($paidBy);
+    $noteEsc = $db->real_escape_string($paymentNote);
+
+    if ($payAllApproved) {
+        $sql = "UPDATE ems_monthly_payrolls
+                SET status = 'paid',
+                    paid_by = '{$paidByEsc}',
+                    paid_at = NOW(),
+                    payment_note = IF('{$noteEsc}' <> '', '{$noteEsc}', payment_note)
+                WHERE month_key = '{$monthEsc}' AND status = 'approved'";
+        if (!$db->query($sql)) {
+            jsonResponse(array('success' => false, 'message' => 'Lỗi cập nhật chi trả hàng loạt: ' . $db->error), 500);
+        }
+        jsonResponse(array(
+            'success' => true,
+            'updated' => (int)$db->affected_rows,
+            'paidBy' => $paidBy,
+            'message' => 'Đã xác nhận chi trả cho ' . (int)$db->affected_rows . ' nhân sự đã chốt lương.',
+        ));
+    }
+
+    if ($employeeId === '') {
+        jsonResponse(array('success' => false, 'message' => 'Thiếu mã nhân viên cần chi trả.'), 400);
+    }
+    $empEsc = $db->real_escape_string($employeeId);
+    $sql = "UPDATE ems_monthly_payrolls
+            SET status = 'paid',
+                paid_by = '{$paidByEsc}',
+                paid_at = NOW(),
+                payment_note = IF('{$noteEsc}' <> '', '{$noteEsc}', payment_note)
+            WHERE month_key = '{$monthEsc}' AND employee_id = '{$empEsc}'";
+    if (!$db->query($sql)) {
+        jsonResponse(array('success' => false, 'message' => 'Lỗi xác nhận chi trả: ' . $db->error), 500);
+    }
+    jsonResponse(array(
+        'success' => true,
+        'updated' => (int)$db->affected_rows,
+        'paidBy' => $paidBy,
+        'message' => 'Đã xác nhận chi trả lương và đồng bộ về phiếu lương EMS.',
+    ));
+}
+
 if ($action === 'pos-devices') {
     requireAdmin();
     $controller->requireRbacPermission('pos_devices', $requestMethod === 'GET' ? 'view' : (!empty($_GET['id']) ? 'update' : 'create'));

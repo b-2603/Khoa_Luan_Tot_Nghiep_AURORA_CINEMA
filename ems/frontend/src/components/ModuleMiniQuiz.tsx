@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Course, CourseModule, Quiz, QuizQuestion } from '../types';
 import { INITIAL_QUIZZES } from '../services/mockData';
+import { fetchQuizzes } from '../services/apiClient';
+import { generateAiQuizFromTopic } from '../services/openai';
 import { 
   CheckCircle2, 
   XCircle, 
@@ -94,7 +96,39 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
   onRequestNextModule,
   hasNextModule = false,
 }) => {
-  const questions = getModuleQuizQuestions(course, moduleIndex);
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => getModuleQuizQuestions(course, moduleIndex));
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchQuizzes().then(list => {
+      if (!active || !list || list.length === 0) return;
+      const matched = list.find(q => q.courseId === course.id || q.id === course.quizId);
+      if (matched && matched.questions && matched.questions.length > 0) {
+        const startIdx = moduleIndex * 10;
+        const slice = matched.questions.slice(startIdx, startIdx + 10);
+        if (slice.length > 0) setQuestions(slice);
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [course.id, course.quizId, moduleIndex]);
+
+  const handleGenerateFreshAiQuestions = async () => {
+    if (isGeneratingAi) return;
+    setIsGeneratingAi(true);
+    try {
+      const fresh = await generateAiQuizFromTopic(`${course.title} - ${module.title}`, 5);
+      if (fresh && fresh.length > 0) {
+        setQuestions(fresh);
+        setSelectedAnswers({});
+        setCurrentIdx(0);
+        setIsSubmitted(false);
+        setScore(null);
+      }
+    } finally {
+      setIsGeneratingAi(false);
+    }
+  };
 
   const [isTestStarted, setIsTestStarted] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -229,15 +263,24 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
             </div>
           </div>
 
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
             <button
               type="button"
               onClick={handleStart}
-              className="px-6 py-3 bg-gradient-to-r from-purple-600 to-amber-500 hover:from-purple-500 hover:to-amber-400 text-white font-black text-xs rounded-xl shadow-lg shadow-purple-600/30 flex items-center gap-2 mx-auto transition cursor-pointer"
+              className="px-6 py-3 bg-gradient-to-r from-purple-600 to-amber-500 hover:from-purple-500 hover:to-amber-400 text-white font-black text-xs rounded-xl shadow-lg shadow-purple-600/30 flex items-center gap-2 transition cursor-pointer"
             >
               <Sparkles className="w-4 h-4 text-amber-200" />
-              <span>Bắt Đầu Làm Bài Test 10 Câu Ngay</span>
+              <span>Bắt Đầu Làm Bài Test ({questions.length} Câu)</span>
               <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              disabled={isGeneratingAi}
+              onClick={() => void handleGenerateFreshAiQuestions()}
+              className="px-4 py-3 bg-white hover:bg-purple-50 text-purple-800 border border-purple-200 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+              <span>{isGeneratingAi ? 'Gemini đang tạo đề...' : 'Đổi bộ câu hỏi mới bằng AI'}</span>
             </button>
           </div>
         </div>

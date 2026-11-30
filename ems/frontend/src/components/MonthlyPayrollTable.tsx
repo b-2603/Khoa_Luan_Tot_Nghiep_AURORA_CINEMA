@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, Attendance, AttendanceException, Shift } from '../types';
+import { fetchMonthlyPayrollsApi, syncMonthlyPayrollsApi, aiAuditPayrollApi } from '../services/apiClient';
 import {
   generateMonthlyPayroll,
   formatCurrencyVND,
@@ -40,6 +41,7 @@ import {
   ShieldCheck,
   Plus,
   Minus,
+  Send,
 } from 'lucide-react';
 import { formatDateDMY } from '../utils/dateUtils';
 
@@ -119,11 +121,77 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     setSelectedEmployeeId(null);
   };
 
+  const [syncingTms, setSyncingTms] = useState(false);
+  const [aiAuditText, setAiAuditText] = useState('');
+  const [loadingAiAudit, setLoadingAiAudit] = useState(false);
+
+  const handleAiAuditPayroll = async () => {
+    setLoadingAiAudit(true);
+    try {
+      const highlights = payrollSummary.employees.slice(0, 6).map(
+        e => `${e.userName} (${e.department}): ${e.totalHours}h, thực lãnh ${formatCurrencyVND(e.totalNetWage)}, đi muộn ${e.totalLateCount} lần, trạng thái ${e.status}`
+      );
+      const res = await aiAuditPayrollApi({
+        monthName: payrollSummary.monthName,
+        totalEmployees: payrollSummary.totalEmployees,
+        totalFund: payrollSummary.totalNetWageAll,
+        totalHours: payrollSummary.totalHoursAll,
+        totalPenalties: payrollSummary.totalPenaltiesAll,
+        totalOt: payrollSummary.totalOvertimeHoursAll,
+        highlights,
+      });
+      if (res) setAiAuditText(res);
+    } finally {
+      setLoadingAiAudit(false);
+    }
+  };
+
   // Compute full automated payroll
   const payrollSummary = useMemo(() => {
     void dataVersion;
     return generateMonthlyPayroll(selectedMonth, users, attendances, shifts, exceptions, config);
   }, [selectedMonth, users, attendances, shifts, exceptions, config, dataVersion]);
+
+  // Pull latest status from aurora_db (e.g. when TMS Accounting marked employees as paid)
+  useEffect(() => {
+    let active = true;
+    fetchMonthlyPayrollsApi(selectedMonth).then((records) => {
+      if (!active || !records.length) return;
+      let changed = false;
+      records.forEach((rec) => {
+        if (rec.status === 'paid' || rec.status === 'approved') {
+          saveEmployeePayrollStatus(selectedMonth, rec.user_id, rec.status);
+          changed = true;
+        }
+      });
+      if (changed) setDataVersion((v) => v + 1);
+    });
+    return () => { active = false; };
+  }, [selectedMonth]);
+
+  const pushPayrollToAccounting = async (overrideStatus?: PayrollStatus, targetUserId?: string) => {
+    setSyncingTms(true);
+    const items = payrollSummary.employees.map((e) => ({
+      userId: e.userId,
+      staffCode: e.staffCode,
+      userName: e.userName,
+      department: e.department,
+      totalShifts: e.totalShifts,
+      totalHours: e.totalHours,
+      hourlyRate: e.hourlyRate,
+      baseWageTotal: e.baseWageTotal,
+      premiumAndOt: e.dayTypePremiumTotal + e.overtimeWageTotal + e.nightAllowanceTotal,
+      totalAllowancesAndBonuses: e.totalAllowancesAndBonuses,
+      totalPenalties: e.totalPenalties,
+      manualBonus: e.manualBonus,
+      manualDeduction: e.manualDeduction,
+      totalNetWage: e.totalNetWage,
+      status: targetUserId ? (e.userId === targetUserId && overrideStatus ? overrideStatus : e.status) : (overrideStatus || e.status),
+    }));
+    const ok = await syncMonthlyPayrollsApi(selectedMonth, items);
+    setSyncingTms(false);
+    return ok;
+  };
 
   const selectedEmployee: EmployeeMonthlyPayroll | null = useMemo(() => {
     if (!selectedEmployeeId) return null;
@@ -157,6 +225,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     const nextStatus = STATUS_META[emp.status].next;
     saveEmployeePayrollStatus(selectedMonth, emp.userId, nextStatus);
     setDataVersion(v => v + 1);
+    void pushPayrollToAccounting(nextStatus, emp.userId);
     notify(`${emp.userName}: chuyển sang "${STATUS_META[nextStatus].label}".`);
   };
 
@@ -165,7 +234,14 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     if (ids.length === 0) return;
     saveAllEmployeePayrollStatuses(selectedMonth, ids, status);
     setDataVersion(v => v + 1);
-    notify(`Đã cập nhật ${ids.length} nhân sự sang trạng thái "${STATUS_META[status].label}".`);
+    void pushPayrollToAccounting(status);
+    notify(`Đã cập nhật ${ids.length} nhân sự sang trạng thái "${STATUS_META[status].label}" và đồng bộ Kế toán.`);
+  };
+
+  const handleSendToAccounting = async () => {
+    if (payrollSummary.employees.length === 0) return;
+    const ok = await pushPayrollToAccounting();
+    notify(ok ? `Đã gửi bảng lương ${payrollSummary.monthName} sang Kế toán TMS.` : 'Không thể kết nối máy chủ EMS để gửi bảng lương.');
   };
 
   const handleOpenConfig = () => {
@@ -320,6 +396,28 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
               </button>
             )}
 
+            {/* AI Audit Payroll */}
+            <button
+              type="button"
+              onClick={() => void handleAiAuditPayroll()}
+              disabled={loadingAiAudit}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-50 text-white font-semibold text-xs rounded-xl transition cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <span>{loadingAiAudit ? 'AI đang rà soát...' : 'AI Kiểm Tra Quỹ Lương'}</span>
+            </button>
+
+            {/* Sync to TMS Accounting */}
+            <button
+              type="button"
+              onClick={() => void handleSendToAccounting()}
+              disabled={syncingTms}
+              className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-semibold text-xs rounded-xl transition cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>{syncingTms ? 'Đang gửi...' : 'Gửi Kế Toán TMS'}</span>
+            </button>
+
             {/* Export CSV */}
             <button
               type="button"
@@ -331,6 +429,25 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
             </button>
           </div>
         </div>
+
+        {aiAuditText && (
+          <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-slate-800 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="font-bold text-purple-900 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                Kiểm toán nhanh bằng Gemini AI ({payrollSummary.monthName})
+              </span>
+              <button
+                type="button"
+                onClick={() => setAiAuditText('')}
+                className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+            <div className="whitespace-pre-line leading-relaxed">{aiAuditText}</div>
+          </div>
+        )}
 
         {/* Active Policy Strip (Ultra clear, scannable) */}
         <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">

@@ -40,7 +40,11 @@ import {
   fetchWorkSchedules,
   fetchAttendances,
   fetchEmployees,
-  fetchAttendanceExceptions
+  fetchAttendanceExceptions,
+  fetchKpiRankingApi,
+  syncKpiScoresApi,
+  generateKpiAiReviewApi,
+  KpiRankingRow
 } from '../services/apiClient';
 import { getTodayDateString, formatDateDMY } from '../utils/dateUtils';
 import { NavTab } from '../components/Sidebar';
@@ -62,6 +66,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
 
   const isManager = currentUser.role === 'manager';
   const [myReminders, setMyReminders] = useState(() => isManager ? [] : getShiftReminders(currentUser.id));
+  const [kpiMonth, setKpiMonth] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [kpiRows, setKpiRows] = useState<KpiRankingRow[]>([]);
+  const [syncingKpi, setSyncingKpi] = useState(false);
+  const [kpiSavedMsg, setKpiSavedMsg] = useState('');
+  const [kpiAiReview, setKpiAiReview] = useState('');
+  const [loadingAiReview, setLoadingAiReview] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -78,6 +91,36 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
       if (empData && empData.length > 0) setUsers(empData);
     }).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (!isManager) return;
+    fetchKpiRankingApi(kpiMonth).then(rows => setKpiRows(rows)).catch(() => {});
+  }, [isManager, kpiMonth]);
+
+  const handleGenerateKpiAiReview = async () => {
+    setLoadingAiReview(true);
+    try {
+      const review = await generateKpiAiReviewApi(kpiMonth);
+      if (review) setKpiAiReview(review);
+    } finally {
+      setLoadingAiReview(false);
+    }
+  };
+
+  const handleSyncKpiScores = async () => {
+    setSyncingKpi(true);
+    setKpiSavedMsg('');
+    try {
+      const updated = await syncKpiScoresApi(kpiMonth);
+      if (updated) {
+        setKpiRows(updated);
+        setKpiSavedMsg(`Đã cập nhật điểm hiệu suất cho ${updated.length} nhân viên vào hồ sơ.`);
+        setTimeout(() => setKpiSavedMsg(''), 3500);
+      }
+    } finally {
+      setSyncingKpi(false);
+    }
+  };
 
   const isMatchUser = (recordUserId?: string, recordUserName?: string) => {
     const clean1 = String(recordUserId || '').replace('usr-', '').trim();
@@ -644,6 +687,156 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Bảng Xếp Hạng KPI Nhân Viên Tháng (Quản lý) */}
+      {isManager && kpiRows.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-3xl p-6 shadow-sm space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-slate-900 text-amber-400 flex items-center justify-center shrink-0">
+                <Award className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-extrabold text-sm text-slate-900">
+                  Bảng Xếp Hạng KPI Nhân Viên • Kỳ {kpiMonth}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Tổng hợp tự động: Chuyên cần (40đ) + Đào tạo/Chứng chỉ (30đ) + Doanh số POS &amp; Ca trực (30đ)
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input
+                type="month"
+                value={kpiMonth}
+                onChange={e => setKpiMonth(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-700"
+              />
+              <button
+                type="button"
+                disabled={loadingAiReview}
+                onClick={handleGenerateKpiAiReview}
+                className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold rounded-xl cursor-pointer transition flex items-center gap-1.5 disabled:opacity-50"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>{loadingAiReview ? 'Gemini đang phân tích...' : 'AI Nhận xét KPI'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={syncingKpi}
+                onClick={handleSyncKpiScores}
+                className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer transition disabled:opacity-50"
+              >
+                {syncingKpi ? 'Đang lưu...' : 'Đồng bộ điểm vào hồ sơ'}
+              </button>
+            </div>
+          </div>
+
+          {kpiAiReview && (
+            <div className="p-4 rounded-2xl bg-amber-50/70 border border-amber-200 text-xs text-slate-800 space-y-1.5">
+              <div className="flex items-center justify-between">
+                <span className="font-extrabold text-amber-900 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                  Nhận xét &amp; Đề xuất từ Gemini AI (Kỳ {kpiMonth})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setKpiAiReview('')}
+                  className="text-[11px] text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  Đóng
+                </button>
+              </div>
+              <div className="whitespace-pre-line leading-relaxed">{kpiAiReview}</div>
+            </div>
+          )}
+
+          {kpiSavedMsg && (
+            <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+              {kpiSavedMsg}
+            </div>
+          )}
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-[11px] uppercase text-slate-500 font-bold">
+                  <th className="py-2.5 px-3">Hạng</th>
+                  <th className="py-2.5 px-3">Nhân viên</th>
+                  <th className="py-2.5 px-3 text-center">Chuyên cần</th>
+                  <th className="py-2.5 px-3 text-center">Đào tạo</th>
+                  <th className="py-2.5 px-3 text-right">Doanh số POS</th>
+                  <th className="py-2.5 px-3 text-center">Tổng KPI</th>
+                  <th className="py-2.5 px-3 text-center">Xếp loại</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {kpiRows.slice(0, 10).map((row, idx) => (
+                  <tr key={row.userId} className="hover:bg-slate-50/70">
+                    <td className="py-2.5 px-3 font-mono font-black text-slate-700">
+                      {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={row.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=80&auto=format&fit=crop&q=80'}
+                          alt={row.name}
+                          className="w-7 h-7 rounded-full object-cover border border-slate-200"
+                        />
+                        <div>
+                          <div className="font-bold text-slate-900">{row.name}</div>
+                          <div className="text-[10px] text-slate-500">{row.department}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono">
+                      <span className="font-bold text-slate-800">{row.attendanceScore}/40</span>
+                      {row.lateCount > 0 && (
+                        <div className="text-[10px] text-rose-600">{row.lateCount} lần trễ</div>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono">
+                      <span className="font-bold text-slate-800">{row.trainingScore}/30</span>
+                      <div className="text-[10px] text-slate-400">{row.certCount} chứng chỉ</div>
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono">
+                      {row.posRevenue > 0 ? (
+                        <>
+                          <div className="font-bold text-emerald-700">
+                            {row.posRevenue.toLocaleString('vi-VN')}đ
+                          </div>
+                          <div className="text-[10px] text-slate-400">{row.posOrders} đơn POS</div>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">{row.opsScore}/30 ({row.totalShifts} ca)</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span className="font-mono font-black text-sm text-slate-900">{row.totalScore}</span>
+                      <span className="text-[10px] text-slate-400">/100</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-center">
+                      <span
+                        className={`inline-block px-2.5 py-0.5 rounded-full text-[11px] font-black border ${
+                          row.grade === 'S'
+                            ? 'bg-amber-50 text-amber-800 border-amber-300'
+                            : row.grade === 'A'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : row.grade === 'B'
+                            ? 'bg-sky-50 text-sky-700 border-sky-200'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
+                        Hạng {row.grade}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
