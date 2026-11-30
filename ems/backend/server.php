@@ -43,6 +43,9 @@ $dbName = $env['DB_DATABASE'] ?? 'aurora_db';
 $dbUser = $env['DB_USERNAME'] ?? 'root';
 $dbPass = $env['DB_PASSWORD'] ?? '';
 $openAiKey = $env['OPENAI_API_KEY'] ?? '';
+$geminiApiKey = $env['GEMINI_API_KEY'] ?? '';
+$geminiModel = $env['GEMINI_MODEL'] ?? 'gemini-flash-latest';
+$defaultAiKey = $geminiApiKey !== '' ? $geminiApiKey : $openAiKey;
 
 // 3. Connect MySQL via PDO
 try {
@@ -163,7 +166,7 @@ require_once __DIR__ . '/app/AI/Tools/OpsTools.php';
 require_once __DIR__ . '/app/AI/Tools/ExtraTools.php';
 require_once __DIR__ . '/app/AI/AIOrchestrator.php';
 
-$aiOrchestrator = new \App\AI\AIOrchestrator($pdo, $openAiKey);
+$aiOrchestrator = new \App\AI\AIOrchestrator($pdo, $defaultAiKey, $geminiModel);
 $aiOrchestrator
     // Bộ não 1 & 2: Phim & Suất & Ghế & Booking
     ->registerTool(new \App\AI\Tools\MovieTool())
@@ -342,6 +345,16 @@ if ($route === '/auth/change-password' && $method === 'POST') {
     $hashed = password_hash($newPassword, PASSWORD_BCRYPT);
     $upd = $pdo->prepare("UPDATE ems_users SET password = ? WHERE id = ?");
     $upd->execute([$hashed, $userId]);
+    emsSyncEmployeeToPosUsers($pdo, [
+        'staff_code' => $user['staff_code'] ?? '',
+        'phone' => $user['phone'] ?? '',
+        'name' => $user['name'] ?? '',
+        'email' => $user['email'] ?? '',
+        'role' => $user['role'] ?? 'staff',
+        'department' => $user['department'] ?? 'Box ticket',
+        'status' => $user['status'] ?? 'active',
+        'password_hash' => $hashed,
+    ]);
 
     jsonResponse([
         'status' => 'success',
@@ -390,8 +403,54 @@ if ($route === '/auth/register' && $method === 'POST') {
 }
 
 // ------------------------------------------------------------------------------
-// UC02, UC03, UC04: EMPLOYEES MANAGEMENT
+// UC02, UC03, UC04: EMPLOYEES MANAGEMENT (+ ĐỒNG BỘ SANG POS/TMS pos_users)
 // ------------------------------------------------------------------------------
+function emsMapDeptToPosCounterRole($dept) {
+    $d = strtolower(trim((string)$dept));
+    if (strpos($d, 'concession') !== false || strpos($d, 'bắp') !== false || strpos($d, 'nước') !== false) {
+        return 'concession';
+    }
+    if (strpos($d, 'merch') !== false || strpos($d, 'quà') !== false) {
+        return 'merchandise';
+    }
+    return 'box_ticket';
+}
+
+function emsSyncEmployeeToPosUsers($pdo, $emp, $oldUsername = null) {
+    try {
+        $username = trim((string)($emp['staff_code'] ?: $emp['phone'] ?: ''));
+        if ($username === '') return;
+        $posRole = (($emp['role'] ?? 'staff') === 'manager') ? 'supervisor' : 'cashier';
+        $posStatus = (($emp['status'] ?? 'active') === 'active') ? 'active' : 'inactive';
+        $counterRole = emsMapDeptToPosCounterRole($emp['department'] ?? 'Box ticket');
+        $fullName = trim((string)($emp['name'] ?? $username));
+        $phone = trim((string)($emp['phone'] ?? $username));
+        $email = trim((string)($emp['email'] ?? ''));
+        $now = date('Y-m-d H:i:s');
+
+        $lookup = $oldUsername ?: $username;
+        $chk = $pdo->prepare("SELECT id FROM pos_users WHERE username = ? LIMIT 1");
+        $chk->execute([$lookup]);
+        $existingId = $chk->fetchColumn();
+
+        if ($existingId) {
+            if (!empty($emp['password_hash'])) {
+                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, password_hash=?, updated_at=? WHERE id=?");
+                $upd->execute([$username, $fullName, $phone, $email, $posRole, $posStatus, $counterRole, $emp['password_hash'], $now, $existingId]);
+            } else {
+                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, updated_at=? WHERE id=?");
+                $upd->execute([$username, $fullName, $phone, $email, $posRole, $posStatus, $counterRole, $now, $existingId]);
+            }
+        } else {
+            $hash = !empty($emp['password_hash']) ? $emp['password_hash'] : password_hash('8888', PASSWORD_BCRYPT);
+            $ins = $pdo->prepare("INSERT INTO pos_users (username, password_hash, full_name, phone, email, employee_code, role, status, theater_id, counter_code, counter_role_code, issued_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'AURORA BOX 02', ?, 'EMS Sync', ?, ?)");
+            $ins->execute([$username, $hash, $fullName, $phone, $email, $username, $posRole, $posStatus, $counterRole, $now, $now]);
+        }
+    } catch (\Throwable $e) {
+        // Không làm gián đoạn EMS nếu bảng pos_users chưa có trên môi trường khác
+    }
+}
+
 if ($route === '/employees' && $method === 'GET') {
     $search = $_GET['search'] ?? '';
     $dept = $_GET['dept'] ?? 'all';
@@ -441,6 +500,7 @@ if ($route === '/employees' && $method === 'POST') {
 
     $id = $pdo->lastInsertId();
     $newUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score FROM ems_users WHERE id = {$id}")->fetch();
+    emsSyncEmployeeToPosUsers($pdo, array_merge($newUser, ['password_hash' => $hashed]));
 
     jsonResponse([
         'status' => 'success',
@@ -486,6 +546,7 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
     $upd->execute([$staffCode, $name, $email, $role, $dept, $phone, $status, $score, $avatar, $empId]);
 
     $updatedUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score FROM ems_users WHERE id = {$empId}")->fetch();
+    emsSyncEmployeeToPosUsers($pdo, $updatedUser, $user['staff_code'] ?? null);
 
     jsonResponse([
         'status' => 'success',
@@ -505,8 +566,16 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
         jsonResponse(['status' => 'error', 'message' => 'Không thể xóa tài khoản Quản trị viên hệ thống cấp cao (ID #1).'], 400);
     }
 
+    $oldStmt = $pdo->prepare("SELECT staff_code, phone, name, email, role, department FROM ems_users WHERE id = ? LIMIT 1");
+    $oldStmt->execute([$empId]);
+    $oldUser = $oldStmt->fetch();
+
     $del = $pdo->prepare("DELETE FROM ems_users WHERE id = ?");
     $del->execute([$empId]);
+
+    if ($oldUser) {
+        emsSyncEmployeeToPosUsers($pdo, array_merge($oldUser, ['status' => 'inactive']));
+    }
 
     jsonResponse([
         'status' => 'success',
@@ -530,7 +599,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-101',
                     'title' => 'Chương 1: Công thức vàng nổ bắp Popper: Tỷ lệ Hạt ngô Mỹ, Bơ dừa & Đường Caramel',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/k5y_R1E1V5s',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
                     'duration' => '12 phút',
                     'contentSummary' => 'Nắm vững công thức định lượng tiêu chuẩn rạp Aurora: 240g hạt ngô hạt bướm nhập khẩu, 75ml dầu dừa tạo màu vàng óng, 150g đường Caramel cao cấp.',
                     'keyTakeaways' => [
@@ -549,7 +618,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-102',
                     'title' => 'Chương 2: Vận hành & Cân chỉnh tỷ lệ khí CO2 máy nước ngọt tươi Post-Mix',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/ZfJ3kL-71oM',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Hướng dẫn kiểm tra bình khí CO2 áp suất 65-75 PSI, tỷ lệ hòa trộn Siro/Nước có ga 1:5 đạt độ ngọt tiêu chuẩn Brix và phương pháp xả vòi tiệt trùng hàng ngày.',
                     'keyTakeaways' => [
@@ -562,7 +631,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-103',
                     'title' => 'Chương 3: Nghệ thuật Up-Selling: Kỹ năng tư vấn tăng kích cỡ & bán Combo bình nước giới hạn',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/D-mF96Z7D2A',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
                     'duration' => '18 phút',
                     'contentSummary' => 'Kỹ thuật giao tiếp nâng tầm doanh thu quầy bắp nước: Phương pháp "Chỉ thêm 10K", kỹ thuật giới thiệu Combo nhân vật bom tấn độc quyền và quy tắc hoàn tất đơn hàng dưới 45 giây.',
                     'keyTakeaways' => [
@@ -583,7 +652,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-201',
                     'title' => 'Chương 1: Thao tác phần mềm POS Cinema: Bán vé siêu tốc dưới 30 giây & Xuất vé điện tử',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/3q-vP9t1K8E',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
                     'duration' => '10 phút',
                     'contentSummary' => 'Hướng dẫn toàn bộ phím tắt POS, chọn sơ đồ ghế đôi Sweetbox/Ghế VIP/Ghế tiêu chuẩn, áp dụng chiết khấu mã giảm giá và in vé tích hợp mã vạch QR Code.',
                     'keyTakeaways' => [
@@ -596,7 +665,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-202',
                     'title' => 'Chương 2: Quy chuẩn kiểm tra độ tuổi phim điện ảnh (P, K, T13, T16, T18, C)',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/8q-wD8H1T_Q',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Quy định pháp lý của Bộ Văn hóa Thể thao & Du lịch về nhãn dán phân loại phim. Cách ứng xử lịch sự khi yêu cầu kiểm tra giấy tờ tùy thân CCCD/VNeID/Thẻ học sinh.',
                     'keyTakeaways' => [
@@ -609,7 +678,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-203',
                     'title' => 'Chương 3: Quy trình xử lý hoàn/đổi vé khẩn cấp & Tích lũy điểm Aurora Star Club',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/vV9W7Y2Z0s0',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Quy chế giải quyết khiếu nại khách mua nhầm suất chiếu/nhầm rạp, thao tác chuyển ghế trên hệ thống khi suất chiếu đã bắt đầu và phân hạng thành viên Bạc/Vàng/Bạch Kim.',
                     'keyTakeaways' => [
@@ -630,7 +699,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-301',
                     'title' => 'Chương 1: Tiếp nhận DCP (Digital Cinema Package) & Quy trình nạp khóa KDM qua Barco/Christie',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/HS-7FlZbf4w',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4',
                     'duration' => '20 phút',
                     'contentSummary' => 'Quy trình giải nén dữ liệu phim 250GB-500GB từ ổ cứng chuyên dụng CRU Dataport, nạp KDM Key có hiệu lực thời gian chuẩn xác theo giờ Việt Nam UTC+7.',
                     'keyTakeaways' => [
@@ -643,7 +712,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-302',
                     'title' => 'Chương 2: Hiệu chuẩn thấu kính quang học tỷ lệ Flat (1.85:1) và Scope (2.39:1)',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/GyjwStTNSck',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/VolkswagenGTIReview.mp4',
                     'duration' => '20 phút',
                     'contentSummary' => 'Cơ chế điều khiển động cơ Lens Shift/Zoom, căn nét chữ phụ đề tại tâm và 4 góc màn chiếu, đo cường độ sáng màn chiếu đạt chuẩn 14 Foot-Lambert.',
                     'keyTakeaways' => [
@@ -656,7 +725,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-303',
                     'title' => 'Chương 3: Quy trình khẩn cấp khi mất hình/mất tiếng giữa suất chiếu',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/k5y_R1E1V5s',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
                     'duration' => '20 phút',
                     'contentSummary' => 'Các bước xử lý trong vòng 60 giây khi máy chiếu ngắt: Bật đèn chiếu sáng sảnh 30%, thông báo microphone tới khán giả, khởi động lại bộ giải mã âm thanh CP950.',
                     'keyTakeaways' => [
@@ -677,7 +746,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-401',
                     'title' => 'Chương 1: Sơ đồ thoát hiểm toàn rạp & Vận hành thanh đẩy cửa thoát hiểm Panic Exit',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/HS-7FlZbf4w',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Hiểu rõ vị trí 8 cửa thoát hiểm độc lập hướng ra cầu thang thoát hiểm tòa nhà. Quy định kiểm tra then cài không bị khóa trái trước giờ mở rạp mỗi sáng.',
                     'keyTakeaways' => [
@@ -690,7 +759,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-402',
                     'title' => 'Chương 2: Phân biệt & Kỹ thuật dập lửa bình bột ABC và bình khí lạnh CO2',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/D-mF96Z7D2A',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Nguyên tắc vàng: Bình khí CO2 dùng dập lửa thiết bị điện tử phòng máy chiếu để không làm hỏng vi mạch; Bình bột ABC dùng cho sảnh chờ, quầy bắp nước và thảm trải sàn.',
                     'keyTakeaways' => [
@@ -703,7 +772,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-403',
                     'title' => 'Chương 3: Quy trình điều phối sơ tán khán giả & Kỹ năng sơ cứu hô hấp nhân tạo CPR',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/ZfJ3kL-71oM',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
                     'duration' => '20 phút',
                     'contentSummary' => 'Tác phong nhân viên điều phối (Usher): Bật đèn pin dạ quang dẫn đường, giữ giọng nói to rõ bình tĩnh "Xin mời quý khách di chuyển trật tự theo lối thoát hiểm phía trước".',
                     'keyTakeaways' => [
@@ -724,7 +793,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-501',
                     'title' => 'Chương 1: Tiêu chuẩn diện mạo Aurora Look & Quy tắc chào đón 3 giây',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/ZfJ3kL-71oM',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Đồng phục phẳng phiu, bảng tên đeo ngay ngắn ngực trái, tóc tai gọn gàng. Quy tắc ánh mắt thân thiện và câu chào chuẩn: "Aurora Cinema xin chào, em có thể hỗ trợ gì cho anh/chị ạ?".',
                     'keyTakeaways' => [
@@ -737,7 +806,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-502',
                     'title' => 'Chương 2: Mô hình xử lý khiếu nại LAST (Listen - Apologize - Solve - Thank)',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/k5y_R1E1V5s',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Ứng dụng mô hình LAST để giải quyết êm đẹp mọi tình huống: Khách khiếu nại ghế bẩn, khách mua nhầm vé, âm lượng rạp quá to hoặc suất chiếu bị trễ 5 phút.',
                     'keyTakeaways' => [
@@ -751,7 +820,7 @@ if ($route === '/courses' && $method === 'GET') {
                     'id' => 'm-503',
                     'title' => 'Chương 3: Xử lý tình huống nhạy cảm trong phòng chiếu: Ồn ào, quay lén & Trẻ em khóc',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/D-mF96Z7D2A',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4',
                     'duration' => '15 phút',
                     'contentSummary' => 'Quy trình nhân viên soát vé bước vào nhắc nhở nhẹ nhàng bằng giọng thì thầm, bảo đảm không làm ảnh hưởng đến trải nghiệm của các khán giả khác xung quanh.',
                     'keyTakeaways' => [
@@ -763,18 +832,65 @@ if ($route === '/courses' && $method === 'GET') {
             ]
         ],
         6 => [
+            'instructor' => ['name' => 'Lê Hoàng Nam', 'title' => 'Trưởng Phòng Kỹ Thuật Chiếu Phim', 'avatar' => 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80'],
+            'level' => 'Chuyên Sâu Kỹ Thuật',
+            'rating' => 4.95,
+            'review_count' => 38,
+            'modules' => [
+                [
+                    'id' => 'm-601',
+                    'title' => 'Chương 1: Vận hành máy chiếu Laser 4K & Kiểm tra chứng chỉ giải mã KDM',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Quy trình khởi động máy chiếu Laser Barco/Christie, nạp gói DCP từ TMS và kiểm tra hiệu lực khóa KDM trước giờ chiếu ít nhất 60 phút.',
+                    'keyTakeaways' => [
+                        'Kiểm tra KDM còn hạn trước suất chiếu đầu tiên tối thiểu 60 phút',
+                        'Đảm bảo nhiệt độ phòng máy chiếu luôn duy trì 18°C - 22°C',
+                        'Kiểm tra độ sáng màn ảnh (14 fL cho 2D) và khung hình Scope/Flat chuẩn'
+                    ]
+                ],
+                [
+                    'id' => 'm-602',
+                    'title' => 'Chương 2: Cân chỉnh hệ thống âm thanh vòm Dolby Atmos & Xử lý mất tiếng',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Giám sát bộ xử lý CP850/CP950, kiểm tra dải loa trần Atmos, mức âm lượng chuẩn 7.0 và thao tác chuyển kênh dự phòng khi sự cố xảy ra.',
+                    'keyTakeaways' => [
+                        'Mức fader chuẩn cho phim bom tấn: 6.5 - 7.0 (không vượt 7.5 gây chói tai)',
+                        'Chạy đoạn test âm thanh 5 giây đầu mỗi ca trước khi mở cửa đón khách',
+                        'Khi mất tiếng giữa suất: tạm dừng, reset bộ giải mã và bù phút chiếu'
+                    ]
+                ],
+                [
+                    'id' => 'm-603',
+                    'title' => 'Chương 3: Bảo dưỡng định kỳ phòng chiếu & Xử lý sự cố đen màn hình khẩn cấp',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Quy trình xử lý trong 90 giây khi máy chiếu báo lỗi đèn/quá nhiệt, phối hợp với Usher bật đèn định hướng và thông báo trấn an khán giả.',
+                    'keyTakeaways' => [
+                        'Vệ sinh lưới lọc bụi máy chiếu định kỳ mỗi tuần 1 lần',
+                        'Nếu khắc phục quá 15 phút: phối hợp Quản lý ca đổi phòng hoặc hoàn vé',
+                        'Ghi nhận đầy đủ nhật ký sự cố vào hệ thống Thiết bị TMS/EMS'
+                    ]
+                ]
+            ]
+        ],
+        7 => [
             'instructor' => ['name' => 'Bộ Phận Marketing & Đào Tạo', 'title' => 'Phụ Trách Chiến Dịch Hè 2026', 'avatar' => 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80'],
             'level' => 'Khuyến Mãi Nóng',
             'rating' => 4.85,
             'review_count' => 50,
             'modules' => [
                 [
-                    'id' => 'm-601',
-                    'title' => 'Chương 1: Thể lệ chi tiết chương trình ưu đãi Vé 1K Student & Combo Popcorn X2',
+                    'id' => 'm-701',
+                    'title' => 'Chương 1: Thể lệ chi tiết chương trình ưu đãi Vé Student & Combo Popcorn X2',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/3q-vP9t1K8E',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4',
                     'duration' => '10 phút',
-                    'contentSummary' => 'Thời gian áp dụng: Thứ Hai đến Thứ Năm hàng tuần cho suất chiếu trước 17:00. Yêu cầu xuất trình thẻ học sinh/sinh viên chính chủ có hạn sử dụng hoặc ứng dụng VNeID cấp độ 2.',
+                    'contentSummary' => 'Thời gian áp dụng: Thứ Hai đến Thứ Năm hàng tuần cho suất chiếu trước 17:00. Yêu cầu xuất trình thẻ học sinh/sinh viên chính chủ hoặc ứng dụng VNeID cấp độ 2.',
                     'keyTakeaways' => [
                         'Mỗi thẻ HSSV được mua tối đa 1 vé ưu đãi/ngày',
                         'Combo Popcorn X2: Tặng kèm 2 ly nước ngọt lớn và được refill miễn phí trong ngày',
@@ -782,29 +898,76 @@ if ($route === '/courses' && $method === 'GET') {
                     ]
                 ],
                 [
-                    'id' => 'm-602',
+                    'id' => 'm-702',
                     'title' => 'Chương 2: Thao tác quét mã QR Voucher & Áp dụng chiết khấu trên màn hình POS',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/vV9W7Y2Z0s0',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4',
                     'duration' => '10 phút',
-                    'contentSummary' => 'Hướng dẫn sử dụng máy quét mã vạch Honeywell để đọc e-code từ ví điện tử MoMo, ZaloPay, ShopeePay và kiểm tra trạng thái vé đã thanh toán thành công.',
+                    'contentSummary' => 'Hướng dẫn sử dụng máy quét mã vạch để đọc e-code voucher từ hệ thống TMS/Customer và kiểm tra trạng thái áp dụng chiết khấu chính xác.',
                     'keyTakeaways' => [
-                        'Phím tắt F9: Mở cổng quét voucher khuyến mãi',
+                        'Quét mã voucher trước khi bấm thanh toán tiền mặt hoặc VietQR',
                         'Kiểm tra màn hình phụ hiển thị đúng số tiền giảm trừ cho khách hàng kiểm tra',
-                        'Bảo quản cuống hóa đơn voucher đối soát tài chính cuối ca'
+                        'Lưu cuống hóa đơn voucher phục vụ đối soát Kế toán cuối ca'
                     ]
                 ],
                 [
-                    'id' => 'm-603',
-                    'title' => 'Chương 3: Quy chế cấp phát quà tặng bình nước nhân vật & Xử lý khi hết quà',
+                    'id' => 'm-703',
+                    'title' => 'Chương 3: Quy chế cấp phát quà tặng nhân vật & Xử lý khi hết quà',
                     'contentType' => 'video',
-                    'contentUrl' => 'https://www.youtube.com/embed/k5y_R1E1V5s',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4',
                     'duration' => '10 phút',
                     'contentSummary' => 'Quy định bàn giao quà tặng nguyên seal, không móp méo trầy xước. Cách thức thông báo khi số lượng quà tặng trong ngày đã phát hết và giải pháp thay thế voucher F&B.',
                     'keyTakeaways' => [
-                        'Khách kiểm tra tình trạng bình nước tại quầy trước khi rời đi',
+                        'Khách kiểm tra tình trạng bình nước/quà tặng tại quầy trước khi rời đi',
                         'Khi hết quà trong ngày: Tặng Voucher giảm 30% bắp nước cho lần xem phim tiếp theo',
                         'Ghi nhận thông tin khách hàng vào sổ nhật ký quà tặng'
+                    ]
+                ]
+            ]
+        ],
+        8 => [
+            'instructor' => ['name' => 'Phạm Thu Hương', 'title' => 'Quản Lý Đào Tạo & Vận Hành Cụm Rạp', 'avatar' => 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'],
+            'level' => 'Quản Lý Ca Trực',
+            'rating' => 4.95,
+            'review_count' => 34,
+            'modules' => [
+                [
+                    'id' => 'm-801',
+                    'title' => 'Chương 1: Quy trình mở ca, giao ca & Đối soát quỹ tiền mặt POS cuối ngày',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Checklist 15 điểm cho Cinema Supervisor khi mở phiên bán hàng POS, cấp quỹ lẻ đầu ca và đối chiếu doanh thu thực thu với báo cáo TMS cuối ca.',
+                    'keyTakeaways' => [
+                        'Kiểm đếm quỹ tiền lẻ đầu ca có chữ ký xác nhận 2 bên',
+                        'Đối soát khớp 100% giữa doanh thu tiền mặt, VietQR/SePay và báo cáo TMS',
+                        'Lập biên bản ngay khi phát hiện chênh lệch quỹ trên 20.000đ'
+                    ]
+                ],
+                [
+                    'id' => 'm-802',
+                    'title' => 'Chương 2: Kiểm soát tồn kho F&B, định mức hao hụt & Phòng chống thất thoát',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/VolkswagenGTIReview.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Cách kiểm kê ly, hộp bắp, hạt ngô và túi siro cuối ca theo nguyên tắc FIFO; nhận diện các dấu hiệu thất thoát thường gặp tại quầy vé và bắp nước.',
+                    'keyTakeaways' => [
+                        'Kiểm đếm số lượng ly/hộp thực tế đối chiếu với số combo xuất bán trên POS',
+                        'Tỷ lệ hao hụt bắp nổ hỏng cho phép không vượt quá 3% tổng mẻ rang',
+                        'Mọi đơn hủy/hoàn vé trên POS bắt buộc có mã xác nhận của Supervisor'
+                    ]
+                ],
+                [
+                    'id' => 'm-803',
+                    'title' => 'Chương 3: Tiêu chuẩn An toàn vệ sinh thực phẩm HACCP tại khu vực quầy & kho',
+                    'contentType' => 'video',
+                    'contentUrl' => 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
+                    'duration' => '20 phút',
+                    'contentSummary' => 'Giám sát nhiệt độ tủ bảo quản thực phẩm, quy trình vệ sinh sâu nồi Popper, máy đá viên và lưu mẫu thực phẩm theo tiêu chuẩn HACCP.',
+                    'keyTakeaways' => [
+                        'Kiểm tra và ghi sổ nhiệt độ tủ mát (2°C - 4°C) và tủ đông (-18°C) 2 lần/ca',
+                        'Không để nguyên liệu tiếp xúc trực tiếp sàn nhà — bắt buộc đặt trên kệ cách sàn 15cm',
+                        'Tổng vệ sinh khử khuẩn vòi Post-Mix và máy làm đá vào cuối mỗi ngày'
                     ]
                 ]
             ]
@@ -1078,8 +1241,54 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
     ]);
 }
 
-// Helper to call integrated OpenAI model (Always free, no user API key needed)
-function callOpenAiIntegratedModel($messages, $timeout = 15) {
+// Helper to call Gemini API (ưu tiên key thật trong .env) + fallback Pollinations
+function callOpenAiIntegratedModel($messages, $timeout = 20) {
+    global $geminiApiKey, $geminiModel;
+    if (!empty($geminiApiKey)) {
+        $sysText = '';
+        $contents = [];
+        foreach ($messages as $m) {
+            $role = $m['role'] ?? 'user';
+            $txt = (string)($m['content'] ?? '');
+            if ($role === 'system') {
+                $sysText .= ($sysText !== '' ? "\n" : '') . $txt;
+            } else {
+                $contents[] = [
+                    'role' => $role === 'assistant' ? 'model' : 'user',
+                    'parts' => [['text' => $txt]],
+                ];
+            }
+        }
+        $payload = [
+            'contents' => $contents ?: [['role' => 'user', 'parts' => [['text' => 'Xin chào']]]],
+            'generationConfig' => ['temperature' => 0.5, 'maxOutputTokens' => 1600],
+        ];
+        if ($sysText !== '') {
+            $payload['systemInstruction'] = ['parts' => [['text' => $sysText]]];
+        }
+        $models = array_values(array_unique([$geminiModel ?: 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest']));
+        foreach ($models as $model) {
+            $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . urlencode($geminiApiKey);
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_POST => true,
+                CURLOPT_TIMEOUT => $timeout,
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
+            ]);
+            $resp = curl_exec($ch);
+            $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($code === 200 && $resp) {
+                $d = json_decode($resp, true);
+                $text = $d['candidates'][0]['content']['parts'][0]['text'] ?? null;
+                if (is_string($text) && trim($text) !== '') return trim($text);
+            }
+        }
+    }
+
     $payload = [
         'messages' => $messages,
         'model' => 'openai'
@@ -1105,7 +1314,7 @@ function callOpenAiIntegratedModel($messages, $timeout = 15) {
 if ($route === '/quizzes/generate-ai' && $method === 'POST') {
     $topicPrompt = trim($body['topic_prompt'] ?? 'Quy trình phục vụ bắp nước rạp phim chuẩn');
     $courseId = (int)($body['course_id'] ?? 1);
-    $questionCount = 3;
+    $questionCount = max(1, min(15, (int)($body['question_count'] ?? 3)));
 
     $systemPrompt = "Bạn là Trợ lý AI Quản lý Đào tạo Nhân sự Cụm Rạp Chiếu Phim AURORA CINEMAS.
 Nhiệm vụ: Tạo {$questionCount} câu hỏi trắc nghiệm chuyên sâu, thực tế bằng tiếng Việt về chủ đề: \"{$topicPrompt}\".
@@ -1820,14 +2029,22 @@ if ($route === '/schedules/delete' && $method === 'POST') {
 if ($route === '/schedules/publish' && $method === 'POST') {
     $schedules = $body['schedules'] ?? [];
     $targetDate = $body['date'] ?? null;
+    $replaceDates = isset($body['replace_dates']) && is_array($body['replace_dates']) ? $body['replace_dates'] : [];
     $managerName = $body['manager_name'] ?? 'Phạm Thu Hương (Quản lý Đào tạo & Nhân sự)';
 
-    if (!empty($schedules) && is_array($schedules)) {
-        if ($targetDate) {
-            $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
-            $del->execute([$targetDate]);
+    if (!empty($replaceDates)) {
+        $delDate = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
+        foreach ($replaceDates as $rd) {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$rd)) {
+                $delDate->execute([(string)$rd]);
+            }
         }
+    } elseif ($targetDate) {
+        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
+        $del->execute([$targetDate]);
+    }
 
+    if (!empty($schedules) && is_array($schedules)) {
         $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
         $updApproved = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?");
 
@@ -1836,9 +2053,9 @@ if ($route === '/schedules/publish' && $method === 'POST') {
             $shiftId = (int)($s['shift_id'] ?? str_replace('shift-', '', $s['shiftId'] ?? '1'));
             $sDate = $s['date'] ?? $targetDate ?? date('Y-m-d');
             $loc = $s['location'] ?? 'Cụm Rạp 1 - Quầy Vé';
-            
-            // Xóa lịch cũ trùng ngày của user nếu chưa xóa theo targetDate
-            if (!$targetDate) {
+
+            // Xóa lịch cũ trùng ngày của user nếu chưa xóa theo targetDate/replace_dates
+            if (!$targetDate && empty($replaceDates)) {
                 $delUser = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
                 $delUser->execute([$uid, $sDate]);
             }
@@ -1978,6 +2195,588 @@ if (preg_match('#^/attendance-exceptions/([0-9]+)/action$#', $route, $matches) &
         'status' => 'success',
         'message' => ($action === 'approved' ? 'Đã phê duyệt' : 'Đã từ chối') . ' đơn xử lý chấm công thành công!'
     ]);
+}
+
+// ------------------------------------------------------------------------------
+// PAYROLL SYNC (EMS MANAGER <-> AURORA_DB <-> TMS ACCOUNTING)
+// ------------------------------------------------------------------------------
+function emsEnsureMonthlyPayrollsTable($pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ems_monthly_payrolls (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        month_key VARCHAR(7) NOT NULL,
+        user_id VARCHAR(64) NOT NULL,
+        staff_code VARCHAR(40) NOT NULL DEFAULT '',
+        user_name VARCHAR(160) NOT NULL DEFAULT '',
+        department VARCHAR(120) NOT NULL DEFAULT '',
+        total_shifts INT NOT NULL DEFAULT 0,
+        total_hours DECIMAL(8,1) NOT NULL DEFAULT 0,
+        hourly_rate DECIMAL(12,2) NOT NULL DEFAULT 0,
+        base_wage DECIMAL(14,2) NOT NULL DEFAULT 0,
+        premium_and_ot DECIMAL(14,2) NOT NULL DEFAULT 0,
+        allowances_and_bonuses DECIMAL(14,2) NOT NULL DEFAULT 0,
+        total_penalties DECIMAL(14,2) NOT NULL DEFAULT 0,
+        manual_bonus DECIMAL(14,2) NOT NULL DEFAULT 0,
+        manual_deduction DECIMAL(14,2) NOT NULL DEFAULT 0,
+        net_wage DECIMAL(14,2) NOT NULL DEFAULT 0,
+        status VARCHAR(24) NOT NULL DEFAULT 'draft',
+        submitted_by VARCHAR(140) NULL,
+        submitted_at DATETIME NULL,
+        paid_by VARCHAR(140) NULL,
+        paid_at DATETIME NULL,
+        payment_note VARCHAR(255) NULL,
+        updated_at DATETIME NOT NULL,
+        UNIQUE KEY uq_ems_payroll_month_user (month_key, user_id),
+        KEY idx_ems_payroll_month_status (month_key, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+if ($route === '/payrolls' && $method === 'GET') {
+    emsEnsureMonthlyPayrollsTable($pdo);
+    $month = isset($_GET['month']) ? trim((string)$_GET['month']) : date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+    $stmt = $pdo->prepare("SELECT * FROM ems_monthly_payrolls WHERE month_key = ? ORDER BY user_name ASC");
+    $stmt->execute([$month]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $rows]);
+}
+
+if ($route === '/payrolls/sync' && $method === 'POST') {
+    emsEnsureMonthlyPayrollsTable($pdo);
+    $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
+    $items = isset($body['items']) && is_array($body['items']) ? $body['items'] : [];
+    $submittedBy = isset($body['submitted_by']) ? trim((string)$body['submitted_by']) : 'Quản lý EMS';
+    if (!preg_match('/^\d{4}-\d{2}$/', $month) || count($items) === 0) {
+        jsonResponse(['status' => 'error', 'message' => 'Dữ liệu bảng lương không hợp lệ.'], 422);
+    }
+    $now = date('Y-m-d H:i:s');
+    $sql = "INSERT INTO ems_monthly_payrolls (
+                month_key, user_id, staff_code, user_name, department,
+                total_shifts, total_hours, hourly_rate, base_wage, premium_and_ot,
+                allowances_and_bonuses, total_penalties, manual_bonus, manual_deduction,
+                net_wage, status, submitted_by, submitted_at, updated_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE
+                staff_code = VALUES(staff_code),
+                user_name = VALUES(user_name),
+                department = VALUES(department),
+                total_shifts = VALUES(total_shifts),
+                total_hours = VALUES(total_hours),
+                hourly_rate = VALUES(hourly_rate),
+                base_wage = VALUES(base_wage),
+                premium_and_ot = VALUES(premium_and_ot),
+                allowances_and_bonuses = VALUES(allowances_and_bonuses),
+                total_penalties = VALUES(total_penalties),
+                manual_bonus = VALUES(manual_bonus),
+                manual_deduction = VALUES(manual_deduction),
+                net_wage = VALUES(net_wage),
+                status = CASE WHEN status = 'paid' THEN 'paid' ELSE VALUES(status) END,
+                submitted_by = VALUES(submitted_by),
+                submitted_at = COALESCE(submitted_at, VALUES(submitted_at)),
+                updated_at = VALUES(updated_at)";
+    $stmt = $pdo->prepare($sql);
+    $count = 0;
+    foreach ($items as $it) {
+        $uid = trim((string)($it['userId'] ?? $it['user_id'] ?? ''));
+        if ($uid === '') continue;
+        $status = in_array(($it['status'] ?? 'draft'), ['draft', 'approved', 'paid'], true) ? $it['status'] : 'draft';
+        $stmt->execute([
+            $month,
+            $uid,
+            (string)($it['staffCode'] ?? ''),
+            (string)($it['userName'] ?? ''),
+            (string)($it['department'] ?? ''),
+            (int)($it['totalShifts'] ?? 0),
+            (float)($it['totalHours'] ?? 0),
+            (float)($it['hourlyRate'] ?? 0),
+            (float)($it['baseWageTotal'] ?? 0),
+            (float)($it['premiumAndOt'] ?? 0),
+            (float)($it['totalAllowancesAndBonuses'] ?? 0),
+            (float)($it['totalPenalties'] ?? 0),
+            (float)($it['manualBonus'] ?? 0),
+            (float)($it['manualDeduction'] ?? 0),
+            (float)($it['totalNetWage'] ?? 0),
+            $status,
+            $submittedBy,
+            $now,
+            $now
+        ]);
+        $count++;
+    }
+    jsonResponse(['status' => 'success', 'synced' => $count, 'month' => $month]);
+}
+
+// ------------------------------------------------------------------------------
+// MONTHLY SHIFT PLANNER: GATE, AVAILABILITIES & SWAPS (Đồng bộ MySQL aurora_db)
+// ------------------------------------------------------------------------------
+function emsEnsurePlannerTables($pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ems_planner_settings (
+        setting_key VARCHAR(64) PRIMARY KEY,
+        setting_value VARCHAR(255) NOT NULL,
+        updated_at DATETIME NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ems_shift_availabilities (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        user_id VARCHAR(64) NOT NULL,
+        user_name VARCHAR(160) NOT NULL DEFAULT '',
+        month_key VARCHAR(7) NOT NULL,
+        weekly_json TEXT NOT NULL,
+        blocked_dates_json TEXT NOT NULL,
+        updated_at DATETIME NOT NULL,
+        UNIQUE KEY uq_ems_av_user_month (user_id, month_key),
+        KEY idx_ems_av_month (month_key)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ems_shift_swaps (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        swap_key VARCHAR(80) NOT NULL UNIQUE,
+        schedule_id VARCHAR(120) NOT NULL DEFAULT '',
+        date DATE NOT NULL,
+        shift_id VARCHAR(32) NOT NULL,
+        shift_name VARCHAR(120) NOT NULL DEFAULT '',
+        from_user_id VARCHAR(64) NOT NULL,
+        from_user_name VARCHAR(160) NOT NULL DEFAULT '',
+        reason TEXT NOT NULL,
+        candidate_ids_json TEXT NOT NULL,
+        declined_ids_json TEXT NOT NULL,
+        status VARCHAR(24) NOT NULL DEFAULT 'waiting',
+        accepted_by_id VARCHAR(64) NULL,
+        accepted_by_name VARCHAR(160) NULL,
+        escalate_reason VARCHAR(255) NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
+        KEY idx_ems_swap_date_status (date, status)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+if ($route === '/planner/gate' && $method === 'GET') {
+    emsEnsurePlannerTables($pdo);
+    $stmt = $pdo->prepare("SELECT setting_value FROM ems_planner_settings WHERE setting_key = 'registration_gate_status' LIMIT 1");
+    $stmt->execute();
+    $val = $stmt->fetchColumn();
+    $status = $val === 'locked' ? 'locked' : 'open';
+    jsonResponse(['status' => 'success', 'gate' => $status]);
+}
+
+if ($route === '/planner/gate' && $method === 'POST') {
+    emsEnsurePlannerTables($pdo);
+    $gate = (($body['gate'] ?? 'open') === 'locked') ? 'locked' : 'open';
+    $now = date('Y-m-d H:i:s');
+    $stmt = $pdo->prepare("INSERT INTO ems_planner_settings (setting_key, setting_value, updated_at) VALUES ('registration_gate_status', ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)");
+    $stmt->execute([$gate, $now]);
+    jsonResponse(['status' => 'success', 'gate' => $gate]);
+}
+
+if ($route === '/planner/availabilities' && $method === 'GET') {
+    emsEnsurePlannerTables($pdo);
+    $rows = $pdo->query("SELECT user_id, user_name, month_key, weekly_json, blocked_dates_json, updated_at FROM ems_shift_availabilities ORDER BY month_key DESC, user_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $data = array_map(function($r) {
+        return [
+            'userId' => $r['user_id'],
+            'userName' => $r['user_name'],
+            'month' => $r['month_key'],
+            'weekly' => json_decode($r['weekly_json'], true) ?: new \stdClass(),
+            'blockedDates' => json_decode($r['blocked_dates_json'], true) ?: [],
+            'updatedAt' => $r['updated_at'],
+        ];
+    }, $rows);
+    jsonResponse(['status' => 'success', 'data' => $data]);
+}
+
+if ($route === '/planner/availabilities' && $method === 'POST') {
+    emsEnsurePlannerTables($pdo);
+    $userId = trim((string)($body['userId'] ?? ''));
+    $userName = trim((string)($body['userName'] ?? ''));
+    $month = trim((string)($body['month'] ?? ''));
+    $weekly = $body['weekly'] ?? [];
+    $blocked = isset($body['blockedDates']) && is_array($body['blockedDates']) ? $body['blockedDates'] : [];
+
+    if ($userId === '' || !preg_match('/^\d{4}-\d{2}$/', $month)) {
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu mã nhân viên hoặc tháng không hợp lệ.'], 422);
+    }
+
+    $now = date('Y-m-d H:i:s');
+    $stmt = $pdo->prepare("INSERT INTO ems_shift_availabilities (user_id, user_name, month_key, weekly_json, blocked_dates_json, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+            user_name = VALUES(user_name),
+            weekly_json = VALUES(weekly_json),
+            blocked_dates_json = VALUES(blocked_dates_json),
+            updated_at = VALUES(updated_at)");
+    $stmt->execute([
+        $userId,
+        $userName,
+        $month,
+        json_encode($weekly, JSON_UNESCAPED_UNICODE),
+        json_encode(array_values($blocked), JSON_UNESCAPED_UNICODE),
+        $now,
+    ]);
+    jsonResponse(['status' => 'success', 'updatedAt' => $now]);
+}
+
+if ($route === '/planner/swaps' && $method === 'GET') {
+    emsEnsurePlannerTables($pdo);
+    $rows = $pdo->query("SELECT * FROM ems_shift_swaps ORDER BY created_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    $data = array_map(function($r) {
+        return [
+            'id' => $r['swap_key'],
+            'scheduleId' => $r['schedule_id'],
+            'date' => $r['date'],
+            'shiftId' => $r['shift_id'],
+            'shiftName' => $r['shift_name'],
+            'fromUserId' => $r['from_user_id'],
+            'fromUserName' => $r['from_user_name'],
+            'reason' => $r['reason'],
+            'candidateIds' => json_decode($r['candidate_ids_json'], true) ?: [],
+            'declinedIds' => json_decode($r['declined_ids_json'], true) ?: [],
+            'status' => $r['status'],
+            'acceptedById' => $r['accepted_by_id'] ?: null,
+            'acceptedByName' => $r['accepted_by_name'] ?: null,
+            'escalateReason' => $r['escalate_reason'] ?: null,
+            'createdAt' => $r['created_at'],
+        ];
+    }, $rows);
+    jsonResponse(['status' => 'success', 'data' => $data]);
+}
+
+if ($route === '/planner/swaps' && $method === 'POST') {
+    emsEnsurePlannerTables($pdo);
+    $swapKey = trim((string)($body['id'] ?? ''));
+    $date = trim((string)($body['date'] ?? ''));
+    $shiftId = trim((string)($body['shiftId'] ?? ''));
+    $fromUserId = trim((string)($body['fromUserId'] ?? ''));
+    if ($swapKey === '' || $date === '' || $shiftId === '' || $fromUserId === '') {
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu thông tin yêu cầu đổi ca.'], 422);
+    }
+    $now = date('Y-m-d H:i:s');
+    $createdAt = !empty($body['createdAt']) ? date('Y-m-d H:i:s', strtotime((string)$body['createdAt'])) : $now;
+    $status = in_array(($body['status'] ?? 'waiting'), ['waiting', 'accepted', 'escalated', 'cancelled'], true) ? $body['status'] : 'waiting';
+
+    $stmt = $pdo->prepare("INSERT INTO ems_shift_swaps (
+            swap_key, schedule_id, date, shift_id, shift_name,
+            from_user_id, from_user_name, reason, candidate_ids_json, declined_ids_json,
+            status, accepted_by_id, accepted_by_name, escalate_reason, created_at, updated_at
+        ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+        ON DUPLICATE KEY UPDATE
+            candidate_ids_json = VALUES(candidate_ids_json),
+            declined_ids_json = VALUES(declined_ids_json),
+            status = VALUES(status),
+            accepted_by_id = VALUES(accepted_by_id),
+            accepted_by_name = VALUES(accepted_by_name),
+            escalate_reason = VALUES(escalate_reason),
+            updated_at = VALUES(updated_at)");
+    $stmt->execute([
+        $swapKey,
+        (string)($body['scheduleId'] ?? ''),
+        $date,
+        $shiftId,
+        (string)($body['shiftName'] ?? ''),
+        $fromUserId,
+        (string)($body['fromUserName'] ?? ''),
+        (string)($body['reason'] ?? ''),
+        json_encode(is_array($body['candidateIds'] ?? null) ? array_values($body['candidateIds']) : [], JSON_UNESCAPED_UNICODE),
+        json_encode(is_array($body['declinedIds'] ?? null) ? array_values($body['declinedIds']) : [], JSON_UNESCAPED_UNICODE),
+        $status,
+        !empty($body['acceptedById']) ? (string)$body['acceptedById'] : null,
+        !empty($body['acceptedByName']) ? (string)$body['acceptedByName'] : null,
+        !empty($body['escalateReason']) ? (string)$body['escalateReason'] : null,
+        $createdAt,
+        $now,
+    ]);
+    jsonResponse(['status' => 'success', 'id' => $swapKey]);
+}
+
+// ------------------------------------------------------------------------------
+// INTERNAL CHAT MESSAGES (Đồng bộ MySQL aurora_db)
+// ------------------------------------------------------------------------------
+function emsEnsureChatTable($pdo) {
+    $pdo->exec("CREATE TABLE IF NOT EXISTS ems_chat_messages (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        msg_key VARCHAR(80) NOT NULL UNIQUE,
+        thread_staff_id VARCHAR(64) NOT NULL,
+        sender_id VARCHAR(64) NOT NULL,
+        sender_name VARCHAR(160) NOT NULL DEFAULT '',
+        sender_role VARCHAR(24) NOT NULL DEFAULT 'staff',
+        payload_json LONGTEXT NOT NULL,
+        created_at DATETIME NOT NULL,
+        updated_at DATETIME NOT NULL,
+        KEY idx_ems_chat_thread (thread_staff_id, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+}
+
+if ($route === '/chat/messages' && $method === 'GET') {
+    emsEnsureChatTable($pdo);
+    $rows = $pdo->query("SELECT payload_json FROM ems_chat_messages ORDER BY created_at ASC, id ASC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+    $data = [];
+    foreach ($rows as $raw) {
+        $decoded = json_decode($raw, true);
+        if (is_array($decoded)) $data[] = $decoded;
+    }
+    jsonResponse(['status' => 'success', 'data' => $data]);
+}
+
+if ($route === '/chat/messages' && $method === 'POST') {
+    emsEnsureChatTable($pdo);
+    $msgKey = trim((string)($body['id'] ?? ''));
+    $threadId = trim((string)($body['threadStaffId'] ?? ''));
+    $senderId = trim((string)($body['senderId'] ?? ''));
+    if ($msgKey === '' || $threadId === '' || $senderId === '') {
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu dữ liệu tin nhắn.'], 422);
+    }
+    $now = date('Y-m-d H:i:s');
+    $createdAt = !empty($body['createdAt']) ? date('Y-m-d H:i:s', strtotime((string)$body['createdAt'])) : $now;
+    $stmt = $pdo->prepare("INSERT INTO ems_chat_messages (msg_key, thread_staff_id, sender_id, sender_name, sender_role, payload_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE
+            payload_json = VALUES(payload_json),
+            updated_at = VALUES(updated_at)");
+    $stmt->execute([
+        $msgKey,
+        $threadId,
+        $senderId,
+        (string)($body['senderName'] ?? ''),
+        (string)($body['senderRole'] ?? 'staff'),
+        json_encode($body, JSON_UNESCAPED_UNICODE),
+        $createdAt,
+        $now,
+    ]);
+    jsonResponse(['status' => 'success', 'id' => $msgKey]);
+}
+
+// ------------------------------------------------------------------------------
+// CROSS-SYSTEM INTEGRATION: LIVE PROMOTIONS FROM TMS / CUSTOMER / POS
+// ------------------------------------------------------------------------------
+if ($route === '/integrations/live-promotions' && $method === 'GET') {
+    try {
+        $rows = $pdo->query("SELECT id, promotion_code, name, discount_type, discount_value, start_date, end_date, description, badge_text, category, status, publication_status
+            FROM marketing_promotions
+            WHERE status = 'active' OR publication_status = 'published'
+            ORDER BY id DESC
+            LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
+        jsonResponse(['status' => 'success', 'data' => $rows]);
+    } catch (\Throwable $e) {
+        jsonResponse(['status' => 'success', 'data' => []]);
+    }
+}
+
+// ------------------------------------------------------------------------------
+// KPI RANKING: TỔNG HỢP CHUYÊN CẦN (EMS) + ĐÀO TẠO (EMS) + DOANH SỐ (POS)
+// ------------------------------------------------------------------------------
+function emsComputeKpiRanking($pdo, $month) {
+    $staffRows = $pdo->query("SELECT id, staff_code, name, department, avatar, phone, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+    // 1. Chấm công trong tháng (fallback sang toàn bộ nếu tháng chọn chưa có bản ghi)
+    $attStmt = $pdo->prepare("SELECT user_id, COUNT(*) AS total_shifts, SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) AS late_count, SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent_count, COALESCE(SUM(hours_worked), 0) AS total_hours FROM ems_attendances WHERE DATE_FORMAT(date, '%Y-%m') = ? GROUP BY user_id");
+    $attStmt->execute([$month]);
+    $attMap = [];
+    foreach ($attStmt->fetchAll(PDO::FETCH_ASSOC) as $a) {
+        $attMap[(int)$a['user_id']] = $a;
+    }
+
+    // 2. Chứng chỉ đạt được
+    $certMap = [];
+    try {
+        foreach ($pdo->query("SELECT user_id, COUNT(*) AS cert_count FROM ems_certificates GROUP BY user_id") as $c) {
+            $certMap[(int)$c['user_id']] = (int)$c['cert_count'];
+        }
+    } catch (\Throwable $e) {}
+
+    // 3. Doanh số POS thực tế (nối pos_users.username <-> ems_users.staff_code / phone)
+    $posSalesByUser = [];
+    try {
+        $posStmt = $pdo->prepare("SELECT pu.username, pu.phone, COUNT(o.id) AS order_count, COALESCE(SUM(o.total_amount), 0) AS revenue
+            FROM orders o
+            JOIN pos_users pu ON pu.id = o.cashier_id
+            WHERE UPPER(o.channel) = 'POS' AND UPPER(o.status) = 'PAID' AND DATE_FORMAT(o.created_at, '%Y-%m') = ?
+            GROUP BY pu.id, pu.username, pu.phone");
+        $posStmt->execute([$month]);
+        foreach ($posStmt->fetchAll(PDO::FETCH_ASSOC) as $p) {
+            $info = ['orders' => (int)$p['order_count'], 'revenue' => (float)$p['revenue']];
+            if (!empty($p['username'])) $posSalesByUser[strtolower(trim($p['username']))] = $info;
+            if (!empty($p['phone'])) $posSalesByUser[strtolower(trim($p['phone']))] = $info;
+        }
+    } catch (\Throwable $e) {}
+
+    $ranking = [];
+    foreach ($staffRows as $s) {
+        $uid = (int)$s['id'];
+        $att = $attMap[$uid] ?? ['total_shifts' => 0, 'late_count' => 0, 'absent_count' => 0, 'total_hours' => 0];
+        $shifts = (int)$att['total_shifts'];
+        $late = (int)$att['late_count'];
+        $absent = (int)$att['absent_count'];
+        $certs = $certMap[$uid] ?? 0;
+
+        $codeKey = strtolower(trim((string)$s['staff_code']));
+        $phoneKey = strtolower(trim((string)$s['phone']));
+        $posInfo = $posSalesByUser[$codeKey] ?? $posSalesByUser[$phoneKey] ?? ['orders' => 0, 'revenue' => 0.0];
+
+        // Điểm Chuyên cần (tối đa 40)
+        $attendanceScore = max(0, 40 - ($late * 4) - ($absent * 8));
+
+        // Điểm Đào tạo & Chứng chỉ (tối đa 30)
+        $trainingScore = min(30, 12 + ($certs * 9));
+
+        // Điểm Doanh số POS / Vận hành ca (tối đa 30)
+        $posRevenue = (float)$posInfo['revenue'];
+        if ($posRevenue > 0) {
+            $opsScore = min(30, (int)round(15 + min(15, ($posRevenue / 3000000) * 15)));
+        } else {
+            $opsScore = min(30, 15 + min(15, (int)round($shifts * 2.5)));
+        }
+
+        $totalScore = min(100, $attendanceScore + $trainingScore + $opsScore);
+        $grade = $totalScore >= 90 ? 'S' : ($totalScore >= 80 ? 'A' : ($totalScore >= 65 ? 'B' : 'C'));
+
+        $ranking[] = [
+            'userId' => 'usr-' . $uid,
+            'numericId' => $uid,
+            'staffCode' => $s['staff_code'],
+            'name' => $s['name'],
+            'department' => $s['department'],
+            'avatar' => $s['avatar'],
+            'totalShifts' => $shifts,
+            'lateCount' => $late,
+            'absentCount' => $absent,
+            'certCount' => $certs,
+            'posOrders' => (int)$posInfo['orders'],
+            'posRevenue' => (int)round($posRevenue),
+            'attendanceScore' => $attendanceScore,
+            'trainingScore' => $trainingScore,
+            'opsScore' => $opsScore,
+            'totalScore' => $totalScore,
+            'grade' => $grade,
+        ];
+    }
+
+    usort($ranking, function($a, $b) {
+        if ($b['totalScore'] !== $a['totalScore']) return $b['totalScore'] - $a['totalScore'];
+        if ($b['posRevenue'] !== $a['posRevenue']) return $b['posRevenue'] - $a['posRevenue'];
+        return strcmp($a['name'], $b['name']);
+    });
+
+    return $ranking;
+}
+
+if ($route === '/kpi/ranking' && $method === 'GET') {
+    $month = isset($_GET['month']) ? trim((string)$_GET['month']) : date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+    $ranking = emsComputeKpiRanking($pdo, $month);
+    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $ranking]);
+}
+
+if ($route === '/kpi/sync-scores' && $method === 'POST') {
+    $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+    $ranking = emsComputeKpiRanking($pdo, $month);
+    $upd = $pdo->prepare("UPDATE ems_users SET performance_score = ? WHERE id = ?");
+    foreach ($ranking as $r) {
+        $upd->execute([$r['totalScore'], $r['numericId']]);
+    }
+    jsonResponse(['status' => 'success', 'month' => $month, 'updated' => count($ranking), 'data' => $ranking]);
+}
+
+if ($route === '/kpi/ai-review' && $method === 'POST') {
+    $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
+    if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
+    $ranking = emsComputeKpiRanking($pdo, $month);
+    $top5 = array_slice($ranking, 0, 5);
+    $bottom3 = array_slice($ranking, -3);
+    $summaryLines = [];
+    foreach ($top5 as $r) {
+        $summaryLines[] = "Top: {$r['name']} ({$r['department']}) - KPI {$r['totalScore']}/100 (Chuyên cần {$r['attendanceScore']}/40, Chứng chỉ {$r['certCount']}, Doanh số POS " . number_format($r['posRevenue'], 0, ',', '.') . "đ)";
+    }
+    foreach ($bottom3 as $r) {
+        $summaryLines[] = "Cần lưu ý: {$r['name']} ({$r['department']}) - KPI {$r['totalScore']}/100 (Trễ {$r['lateCount']} lần, Chứng chỉ {$r['certCount']})";
+    }
+    $prompt = "Dữ liệu KPI kỳ {$month} của cụm rạp Aurora Cinema (" . count($ranking) . " nhân viên):\n" . implode("\n", $summaryLines) . "\n\nHãy viết bản nhận xét quản trị ngắn gọn (tối đa 4 gạch đầu dòng bằng tiếng Việt, không dùng bảng markdown): 1) Khen thưởng nhân sự nổi bật, 2) Điểm cần cải thiện về chuyên cần/đào tạo, 3) Đề xuất hành động cụ thể cho Quản lý rạp tháng tới.";
+    $aiText = callOpenAiIntegratedModel([
+        ['role' => 'system', 'content' => 'Bạn là Chuyên gia Quản trị Nhân sự Cụm Rạp Chiếu Phim Aurora Cinema. Trả lời súc tích, thực tế, đi thẳng vào trọng tâm.'],
+        ['role' => 'user', 'content' => $prompt],
+    ], 20);
+    if (!$aiText) {
+        $topName = $top5[0]['name'] ?? 'nhân sự dẫn đầu';
+        $aiText = "• Ghi nhận thành tích nổi bật của {$topName} cùng nhóm dẫn đầu KPI kỳ {$month}.\n• Cần theo sát nhóm nhân sự có ít chứng chỉ đào tạo và nhắc nhở hoàn thành bài thi SOP.\n• Khuyến khích nhóm bán vé/bắp nước đẩy mạnh combo để tăng điểm doanh số POS.";
+    }
+    jsonResponse(['status' => 'success', 'month' => $month, 'review' => $aiText]);
+}
+
+if ($route === '/ai/payroll-audit' && $method === 'POST') {
+    $monthName = trim((string)($body['monthName'] ?? date('m/Y')));
+    $totalEmployees = (int)($body['totalEmployees'] ?? 0);
+    $totalFund = (float)($body['totalFund'] ?? 0);
+    $totalHours = (float)($body['totalHours'] ?? 0);
+    $totalPenalties = (float)($body['totalPenalties'] ?? 0);
+    $totalOt = (float)($body['totalOt'] ?? 0);
+    $topLines = is_array($body['highlights'] ?? null) ? implode("\n", $body['highlights']) : '';
+
+    $prompt = "Bạn là Trợ lý Kiểm toán Quỹ lương Aurora Cinema.\nKỳ lương: {$monthName}\n- Tổng nhân sự: {$totalEmployees}\n- Tổng quỹ thực lãnh: " . number_format($totalFund, 0, ',', '.') . "đ\n- Tổng giờ công: {$totalHours}h (OT: {$totalOt}h)\n- Tổng phạt đi muộn: " . number_format($totalPenalties, 0, ',', '.') . "đ\nChi tiết nổi bật:\n{$topLines}\n\nHãy rà soát nhanh trước khi Quản lý gửi sang Kế toán TMS (tối đa 4 gạch đầu dòng ngắn gọn bằng tiếng Việt): 1) Nhận xét tổng quỹ & giờ công, 2) Cảnh báo bất thường nếu có (OT cao, phạt nhiều, chưa chốt), 3) Kết luận đã sẵn sàng gửi Kế toán TMS hay chưa.";
+    $review = callOpenAiIntegratedModel([
+        ['role' => 'system', 'content' => 'Trả lời cực kỳ súc tích, chuyên nghiệp như kiểm toán nội bộ rạp chiếu phim. Không dùng bảng markdown.'],
+        ['role' => 'user', 'content' => $prompt],
+    ], 20);
+    if (!$review) {
+        $review = "• Tổng quỹ lương {$monthName}: " . number_format($totalFund, 0, ',', '.') . "đ cho {$totalEmployees} nhân sự ({$totalHours}h).\n• Tổng phạt đi muộn: " . number_format($totalPenalties, 0, ',', '.') . "đ.\n• Số liệu hợp lệ, Quản lý có thể chốt và gửi sang Kế toán TMS.";
+    }
+    jsonResponse(['status' => 'success', 'audit' => $review]);
+}
+
+if ($route === '/ai/exception-advice' && $method === 'POST') {
+    $userId = (int)str_replace('usr-', '', (string)($body['userId'] ?? '0'));
+    $userName = trim((string)($body['userName'] ?? 'Nhân viên'));
+    $typeTitle = trim((string)($body['typeTitle'] ?? 'Đơn giải trình'));
+    $targetDate = trim((string)($body['targetDate'] ?? ''));
+    $reason = trim((string)($body['reason'] ?? ''));
+    $hasProof = !empty($body['hasProof']);
+
+    $lateCount30 = 0;
+    $excCount30 = 0;
+    if ($userId > 0) {
+        try {
+            $s1 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendances WHERE user_id=? AND status='late' AND date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)");
+            $s1->execute([$userId]);
+            $lateCount30 = (int)$s1->fetchColumn();
+            $s2 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendance_exceptions WHERE user_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
+            $s2->execute([$userId]);
+            $excCount30 = (int)$s2->fetchColumn();
+        } catch (\Throwable $e) {}
+    }
+
+    $proofTxt = $hasProof ? 'CÓ ảnh chụp minh chứng đính kèm' : 'KHÔNG có ảnh minh chứng';
+    $prompt = "Đánh giá đơn giải trình chấm công cho Quản lý rạp Aurora Cinema:\n- Nhân viên: {$userName}\n- Loại đơn: {$typeTitle} (ngày {$targetDate})\n- Lý do: \"{$reason}\"\n- Minh chứng: {$proofTxt}\n- Lịch sử 30 ngày gần nhất: đi muộn {$lateCount30} lần, gửi {$excCount30} đơn.\n\nHãy đưa ra gợi ý cực ngắn (3 dòng): 1) Khuyến nghị: NÊN DUYỆT hay CẦN XÁC MINH THÊM, 2) Lý do ngắn gọn dựa trên minh chứng & lịch sử, 3) Một câu phản hồi lịch sự mẫu cho Quản lý.";
+    $advice = callOpenAiIntegratedModel([
+        ['role' => 'system', 'content' => 'Bạn là Trợ lý Nhân sự Aurora Cinema. Đưa ra gợi ý công tâm, ngắn gọn 3 gạch đầu dòng bằng tiếng Việt.'],
+        ['role' => 'user', 'content' => $prompt],
+    ], 18);
+    if (!$advice) {
+        $rec = $hasProof ? 'NÊN DUYỆT' : 'CẦN XÁC MINH THÊM';
+        $advice = "• Khuyến nghị: **{$rec}** ({$proofTxt}, 30 ngày qua đi muộn {$lateCount30} lần).\n• Lý do: \"{$reason}\".\n• Phản hồi mẫu: Đã tiếp nhận giải trình ngày {$targetDate}, Quản lý sẽ cập nhật trạng thái miễn trừ cho bạn.";
+    }
+    jsonResponse(['status' => 'success', 'advice' => $advice]);
+}
+
+if ($route === '/ai/chat-draft' && $method === 'POST') {
+    $senderRole = trim((string)($body['senderRole'] ?? 'staff'));
+    $senderName = trim((string)($body['senderName'] ?? ''));
+    $topic = trim((string)($body['topic'] ?? ''));
+    $recentText = trim((string)($body['recentContext'] ?? ''));
+    $isGroup = !empty($body['isGroup']);
+
+    $roleLabel = $senderRole === 'manager' ? 'Quản lý cụm rạp' : 'Nhân viên rạp';
+    $targetLabel = $isGroup ? 'Nhóm chung toàn rạp' : ($senderRole === 'manager' ? 'nhân viên' : 'Quản lý');
+    $prompt = "Hãy soạn giúp 1 tin nhắn ngắn gọn, lịch sự, tự nhiên (2-3 câu tiếng Việt, không kèm tiêu đề hay giải thích thừa) từ {$roleLabel} ({$senderName}) gửi cho {$targetLabel}."
+        . ($topic !== '' ? "\nChủ đề: {$topic}" : '')
+        . ($recentText !== '' ? "\nTin nhắn gần nhất trong cuộc trò chuyện: \"{$recentText}\"" : "\nMục đích: trao đổi công việc/lịch trực ngắn gọn.");
+
+    $draft = callOpenAiIntegratedModel([
+        ['role' => 'system', 'content' => 'Chỉ trả về đúng nội dung tin nhắn để người dùng gửi đi ngay, không thêm dấu ngoặc kép hay lời mở đầu.'],
+        ['role' => 'user', 'content' => $prompt],
+    ], 15);
+    if (!$draft) {
+        $draft = $senderRole === 'manager'
+            ? 'Chào cả nhà, mọi người kiểm tra lịch trực tuần này và nhớ check-in đúng giờ nhé!'
+            : 'Dạ em chào chị quản lý, em xin phép trao đổi nhanh về lịch ca trực của em ạ.';
+    }
+    jsonResponse(['status' => 'success', 'draft' => trim($draft, "\" \n\r")]);
 }
 
 // Route not found

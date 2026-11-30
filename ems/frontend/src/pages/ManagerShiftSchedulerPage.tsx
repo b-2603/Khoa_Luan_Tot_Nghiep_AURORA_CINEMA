@@ -9,7 +9,8 @@ import {
 import {
   fetchWorkSchedules, fetchShiftRegistrations, fetchShifts, fetchEmployees,
   approveShiftRegistration, rejectShiftRegistration, approveAllShiftRegistrations,
-  assignWorkSchedule, deleteWorkScheduleApi, publishWorkSchedules
+  assignWorkSchedule, deleteWorkScheduleApi, publishWorkSchedules,
+  fetchPlannerGateApi, setPlannerGateApi
 } from '../services/apiClient';
 import {
   Sparkles, RefreshCw, CheckCircle2, MapPin,
@@ -33,22 +34,22 @@ const FIXED_SHIFTS = [
     shiftId: 'shift-1',
     shiftName: 'Ca Sáng (08:00–16:00)',
     shortName: 'Ca Sáng',
-    neededWeekday: 1,
-    neededWeekend: 2,
+    neededWeekday: 5,
+    neededWeekend: 7,
   },
   {
     shiftId: 'shift-2',
     shiftName: 'Ca Chiều (15:30–23:00)',
     shortName: 'Ca Chiều',
-    neededWeekday: 2,
-    neededWeekend: 2,
+    neededWeekday: 7,
+    neededWeekend: 9,
   },
   {
     shiftId: 'shift-3',
     shiftName: 'Ca Đêm (22:00–02:00)',
     shortName: 'Ca Đêm',
-    neededWeekday: 1,
-    neededWeekend: 1,
+    neededWeekday: 3,
+    neededWeekend: 4,
   },
 ];
 
@@ -112,12 +113,17 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [staffList, shiftList, regList, schedList] = await Promise.all([
+        const [staffList, shiftList, regList, schedList, gate] = await Promise.all([
           fetchEmployees(),
           fetchShifts(),
           fetchShiftRegistrations(),
           fetchWorkSchedules(),
+          fetchPlannerGateApi(),
         ]);
+        if (gate) {
+          setRegistrationGateStatus(gate);
+          localStorage.setItem('aurora_ems_gate_status', gate);
+        }
         const staffOnly = staffList.filter(u => u.role === 'staff');
         if (staffOnly.length > 0) setUsers(staffOnly);
         if (shiftList?.length) setShifts(shiftList);
@@ -140,13 +146,14 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     setTimeout(() => setToast(null), 5000);
   };
 
-  const handleToggleGate = () => {
+  const handleToggleGate = async () => {
     const nextStatus: 'open' | 'locked' = registrationGateStatus === 'open' ? 'locked' : 'open';
     setRegistrationGateStatus(nextStatus);
     localStorage.setItem('aurora_ems_gate_status', nextStatus);
+    await setPlannerGateApi(nextStatus);
     showToast(
       nextStatus === 'open' ? 'success' : 'info',
-      nextStatus === 'open' ? 'Đã mở cổng đăng ký ca tuần!' : 'Đã khóa cổng đăng ký ca!'
+      nextStatus === 'open' ? 'Đã mở cổng đăng ký ca!' : 'Đã khóa cổng đăng ký ca!'
     );
   };
 

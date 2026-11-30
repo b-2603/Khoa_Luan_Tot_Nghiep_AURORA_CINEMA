@@ -97,7 +97,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-101",
         "title": "Chương 1: Công thức vàng rang bắp nấm Gourmet 32oz & Xử lý sự cố nhiệt",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/iPAfLiNepws",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
         "duration": "15 phút",
         "contentSummary": "Định lượng chuẩn 32oz hạt ngô nấm Gourmet, 110ml dầu bơ vàng, 15g Flavacol. Quy tắc ngắt nhiệt khi tiếng nổ thưa 2-3s và phương pháp xử lý khi bắp cháy (tuyệt đối không đổ nước lạnh).",
         "keyTakeaways": [
@@ -110,7 +110,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-102",
         "title": "Chương 2: Vận hành máy nước Post-Mix, Khí CO2 & Vệ sinh khử khuẩn Sanitizer",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/ZfJ3kL-71oM",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
         "duration": "15 phút",
         "contentSummary": "Duy trì áp suất khí CO2 từ 95 đến 110 PSI, kiểm tra túi siro BIB, ngâm vòi rót dung dịch Sanitizer 15 phút và bảo quản muỗng múc đá đúng quy cách.",
         "keyTakeaways": [
@@ -123,7 +123,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-103",
         "title": "Chương 3: Tiêu chuẩn bảo quản FIFO, Tủ giữ ấm & Kiểm soát hao hụt",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/D-mF96Z7D2A",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
         "duration": "15 phút",
         "contentSummary": "Quy tắc nhập trước xuất trước FIFO, duy trì nhiệt độ tủ giữ ấm 60-65°C, hạn dùng bắp đã nổ 24h, vệ sinh cá nhân và kiểm kê cuối ca.",
         "keyTakeaways": [
@@ -188,7 +188,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-201",
         "title": "Chương 1: Phân loại độ tuổi phim theo Luật Điện Ảnh & Kiểm tra giấy tờ tùy thân",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/8q-wD8H1T_Q",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
         "duration": "15 phút",
         "contentSummary": "Quy chuẩn nhãn P, K, T13, T16, T18. Bắt buộc đối chiếu CCCD gắn chip hoặc tài khoản VNeID mức 2 đối với phim C18. Xử lý khi phụ huynh muốn dắt trẻ em xem phim 18+.",
         "keyTakeaways": [
@@ -201,7 +201,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-202",
         "title": "Chương 2: Thao tác sơ đồ ghế Sweet Spot, Ghế đôi Sweetbox & Khóa ghế kỹ thuật",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/3q-vP9t1K8E",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
         "duration": "15 phút",
         "contentSummary": "Tư vấn ghế trung tâm hàng E, F, G, H chuẩn góc nhìn THX. Quy định bán cặp ghế đôi Sweetbox và thao tác khóa ghế (Block Seats) khi có hỏng hóc.",
         "keyTakeaways": [
@@ -214,7 +214,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-203",
         "title": "Chương 3: Quy chế đổi trả vé, Két thả Drop Safe & Bồi thường khi rạp gặp sự cố",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/vV9W7Y2Z0s0",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
         "duration": "10 phút",
         "contentSummary": "Quy định đổi vé trước giờ chiếu 30-60 phút, thả tiền thừa vào két ngầm Drop Safe, đối soát tiền lẻ Float Money đầu ca và đền bù vé mời khi suất chiếu trễ trên 15 phút.",
         "keyTakeaways": [
@@ -279,7 +279,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-301",
         "title": "Chương 1: Quy trình mở cửa đón khách & Kỹ năng soát vé QR Code chuẩn",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/ZfJ3kL-71oM",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4",
         "duration": "15 phút",
         "contentSummary": "Mở cửa trước giờ chiếu 15-20 phút. Kiểm tra 4 thông số: Tên phim, Ngày chiếu, Số phòng, Số ghế. Phát kính 3D kèm khăn lau nano chuyên dụng.",
         "keyTakeaways": [
@@ -292,7 +292,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-302",
         "title": "Chương 2: Kiểm soát trật tự, Chống quay lén (Camcording) & Cấm hút thuốc lá điện tử",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/k5y_R1E1V5s",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/VolkswagenGTIReview.mp4",
         "duration": "15 phút",
         "contentSummary": "Tuần tra phòng chiếu mỗi 15-20 phút. Ngăn chặn hành vi quay lén phim, cấm hút Vape/Pod kích hoạt đầu báo khói PCCC, nhắc nhở khách gây ồn nhẹ nhàng.",
         "keyTakeaways": [
@@ -305,7 +305,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-303",
         "title": "Chương 3: Quy trình vệ sinh nhanh Turnaround 10-15 phút & Quản lý đồ thất lạc Lost & Found",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/D-mF96Z7D2A",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
         "duration": "15 phút",
         "contentSummary": "Dọn dẹp nhanh giữa 2 suất chiếu, kiểm tra tài sản khách bỏ quên bàn giao cho Quản lý trong 10 phút, kiểm tra nhà vệ sinh định kỳ mỗi 30 phút.",
         "keyTakeaways": [
@@ -370,7 +370,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-401",
         "title": "Chương 1: Phản ứng vàng khi chuông báo cháy reo & Quy tắc thoát hiểm rạp",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/HS-7FlZbf4w",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
         "duration": "15 phút",
         "contentSummary": "Bật sáng toàn bộ đèn House Lights Full, mở toang cửa thoát hiểm Panic Bar, cấm dùng thang máy, hướng dẫn khán giả di chuyển trật tự theo biển EXIT.",
         "keyTakeaways": [
@@ -383,7 +383,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-402",
         "title": "Chương 2: Phân loại bình chữa cháy & Quy tắc sử dụng P.A.S.S dập lửa",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/D-mF96Z7D2A",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
         "duration": "15 phút",
         "contentSummary": "Bình khí CO2 dùng cho phòng máy chiếu điện tử (nguy cơ bỏng lạnh -79°C không xịt vào người); bình bột ABC cho sảnh. Quy tắc P.A.S.S đứng cách 1.5 - 2.5m đầu gió.",
         "keyTakeaways": [
@@ -396,7 +396,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-403",
         "title": "Chương 3: Di chuyển trong khói độc & Kỹ thuật hồi sinh tim phổi CPR cơ bản",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/ZfJ3kL-71oM",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
         "duration": "20 phút",
         "contentSummary": "Hạ thấp người men theo chân tường, bịt khăn ướt vào mũi miệng. Kỹ thuật CPR: 30 lần ép tim sâu 5cm tần số 100-120 lần/phút + 2 lần thổi ngạt. Số khẩn cấp 114 và 115.",
         "keyTakeaways": [
@@ -461,7 +461,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-501",
         "title": "Chương 1: Tiêu chuẩn diện mạo Aurora Look & Quy tắc chào đón trong 3 giây",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/ZfJ3kL-71oM",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4",
         "duration": "15 phút",
         "contentSummary": "Quy tắc nụ cười 3 giây đầu tiên, khoảng cách giao tiếp lịch thiệp 0.8 - 1.2m, trao nhận bằng 2 tay và ngôn ngữ cơ thể tôn trọng không gian riêng của khách hàng.",
         "keyTakeaways": [
@@ -474,7 +474,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-502",
         "title": "Chương 2: Mô hình giải quyết khiếu nại L.A.S.T (Listen, Apologize, Solve, Thank)",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/k5y_R1E1V5s",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerEscapes.mp4",
         "duration": "15 phút",
         "contentSummary": "Ứng dụng mô hình L.A.S.T: Lắng nghe không ngắt lời, xin lỗi vì sự bất tiện của khách, đưa giải pháp tức thì trong thẩm quyền và cảm ơn đóng góp quý báu.",
         "keyTakeaways": [
@@ -487,7 +487,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-503",
         "title": "Chương 3: Thẩm quyền phục hồi dịch vụ (Service Recovery) & Chăm sóc khách VIP",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/D-mF96Z7D2A",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerFun.mp4",
         "duration": "15 phút",
         "contentSummary": "Thẩm quyền đổi bắp nước miễn phí khi khách làm rơi đổ, ưu tiên phụ nữ mang thai và người cao tuổi, bảo mật thông tin cá nhân khách hàng theo chuẩn quốc tế.",
         "keyTakeaways": [
@@ -552,7 +552,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-601",
         "title": "Chương 1: Tiếp nhận DCP & Quy trình nạp chứng thư khóa KDM qua Barco/Christie",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/HS-7FlZbf4w",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerJoyrides.mp4",
         "duration": "20 phút",
         "contentSummary": "Định dạng gói phim số DCP, cơ chế bảo mật DCI, nạp KDM Key mã hóa theo IMB Serial có hiệu lực thời gian chuẩn xác theo giờ Việt Nam.",
         "keyTakeaways": [
@@ -565,7 +565,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-602",
         "title": "Chương 2: Tỷ lệ khung hình Flat/Scope, Màn bạc 3D & Đo độ sáng Foot-Lamberts",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/GyjwStTNSck",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerMeltdowns.mp4",
         "duration": "20 phút",
         "contentSummary": "Khác biệt giữa Flat (1.85:1) và Scope (2.39:1). Tiêu chuẩn độ sáng 2D là 14 Foot-Lamberts (fL). Công nghệ màn bạc giữ góc phân cực RealD 3D tránh hiện tượng bóng ma Crosstalk.",
         "keyTakeaways": [
@@ -578,7 +578,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-603",
         "title": "Chương 3: Cân chỉnh âm thanh Dolby Atmos 128 đối tượng & Quản lý UPS lưu điện",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/k5y_R1E1V5s",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/WeAreGoingOnBullrun.mp4",
         "duration": "20 phút",
         "contentSummary": "Âm thanh dựa trên đối tượng (Object-based) lên đến 128 luồng âm thanh 3D. Đo mức áp suất âm thanh chuẩn 85 dBC SPL (Fader 7.0) bằng Pink Noise. Lưu điện UPS duy trì làm mát laser khi mất điện.",
         "keyTakeaways": [
@@ -643,7 +643,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-701",
         "title": "Chương 1: Thể lệ chi tiết chương trình ưu đãi Vé 1K Student & Combo Popcorn X2",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/3q-vP9t1K8E",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/SubaruOutbackOnStreetAndDirt.mp4",
         "duration": "10 phút",
         "contentSummary": "Thời gian áp dụng: Thứ Hai đến Thứ Năm hàng tuần trước 17:00 cho phim 2D Standard. Yêu cầu xuất trình thẻ HSSV chính chủ hoặc VNeID. Mỗi bạn mua tối đa 1 vé ưu đãi/ngày.",
         "keyTakeaways": [
@@ -656,7 +656,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-702",
         "title": "Chương 2: Thao tác quét mã QR Voucher POS & Chính sách thành viên Aurora Member",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/vV9W7Y2Z0s0",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/VolkswagenGTIReview.mp4",
         "duration": "10 phút",
         "contentSummary": "Phím F4 mở danh mục khuyến mãi, phím F9 quét barcode voucher ví điện tử MoMo/ZaloPay. 4 hạng thẻ thành viên: Member (5%), Silver (7%), Gold (8%), Diamond (10%).",
         "keyTakeaways": [
@@ -669,7 +669,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-703",
         "title": "Chương 3: Quy chế quà tặng độc quyền bình nước phim & Ngày hội Member Day",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/k5y_R1E1V5s",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
         "duration": "10 phút",
         "contentSummary": "Bàn giao quà tặng nguyên seal không trầy xước. Khi hết quà tặng trong ngày, tặng bù voucher F&B giảm 30%. Ngày hội Aurora Member Day diễn ra vào Thứ Ba hàng tuần đồng giá vé 55.000đ.",
         "keyTakeaways": [
@@ -734,7 +734,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-801",
         "title": "Chương 1: Quy trình mở ca (Opening Checklist) & Tiêu chuẩn vệ sinh HACCP rạp",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/HS-7FlZbf4w",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ElephantsDream.mp4",
         "duration": "20 phút",
         "contentSummary": "Hoàn thành Opening Checklist trước giờ mở cửa 45-60 phút. Nhiệt độ kho mát bảo quản 0-4°C, kho đông -18°C. Bắt buộc lưu mẫu thực phẩm tối thiểu 100g trong 24-48 giờ.",
         "keyTakeaways": [
@@ -747,7 +747,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-802",
         "title": "Chương 2: Kiểm soát thất thoát doanh thu POS, Đối soát két tiền & Kiểm kê kho",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/vV9W7Y2Z0s0",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4",
         "duration": "20 phút",
         "contentSummary": "Nguyên tắc 4 mắt kiểm quỹ giữa ca, phát hiện gian lận bán vé chui không qua POS, kiểm kê xoay vòng đột xuất (Cycle Count) và kiểm soát hao hụt dưới định mức 0.5%.",
         "keyTakeaways": [
@@ -760,7 +760,7 @@ export const INITIAL_COURSES: Course[] = [
         "id": "m-803",
         "title": "Chương 3: Xử lý sự cố bất thường, Đóng ca an toàn (Closing) & Huấn luyện nhân viên",
         "contentType": "video",
-        "contentUrl": "https://www.youtube.com/embed/k5y_R1E1V5s",
+        "contentUrl": "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4",
         "duration": "20 phút",
         "contentSummary": "Thời gian hoãn suất chiếu tối đa 15 phút trước khi quyết định hủy. Biên bản sự cố (Incident Report) gửi Ban Giám Đốc trong vòng 2 giờ. Closing Checklist khóa van gas CO2 và kiểm tra phòng chiếu.",
         "keyTakeaways": [

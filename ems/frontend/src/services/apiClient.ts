@@ -77,11 +77,11 @@ export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]>
   return storage.getUsers();
 }
 
-export async function createEmployee(user: Omit<User, 'id'>): Promise<User> {
+export async function createEmployee(user: Omit<User, 'id'>, password = '8888'): Promise<User> {
   // Always update storage
   const createdLocal = storage.addUser(user);
 
-  // Try sync to MySQL
+  // Try sync to MySQL (+ tự đồng bộ sang pos_users cho POS & TMS)
   try {
     await fetch(`${API_BASE_URL}/employees`, {
       method: 'POST',
@@ -92,7 +92,7 @@ export async function createEmployee(user: Omit<User, 'id'>): Promise<User> {
         role: user.role,
         department: user.department,
         phone: user.phone,
-        password: 'password'
+        password: password || '8888'
       }),
       signal: AbortSignal.timeout(3000)
     });
@@ -258,6 +258,61 @@ export async function saveCourseApi(course: Course, isEdit = false): Promise<{ c
 
   storage.saveCourse(course);
   return { course, syncedToDb: false };
+}
+
+export interface SyncedPayrollRecord {
+  month_key: string;
+  user_id: string;
+  status: 'draft' | 'approved' | 'paid';
+  paid_by?: string | null;
+  paid_at?: string | null;
+}
+
+export async function fetchMonthlyPayrollsApi(monthKey: string): Promise<SyncedPayrollRecord[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/payrolls?month=${encodeURIComponent(monthKey)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncMonthlyPayrollsApi(
+  monthKey: string,
+  items: Array<{
+    userId: string;
+    staffCode: string;
+    userName: string;
+    department: string;
+    totalShifts: number;
+    totalHours: number;
+    hourlyRate: number;
+    baseWageTotal: number;
+    premiumAndOt: number;
+    totalAllowancesAndBonuses: number;
+    totalPenalties: number;
+    manualBonus: number;
+    manualDeduction: number;
+    totalNetWage: number;
+    status: 'draft' | 'approved' | 'paid';
+  }>,
+  submittedBy = 'Quản lý EMS'
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/payrolls/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ month: monthKey, items, submitted_by: submittedBy }),
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function deleteCourseApi(id: string): Promise<boolean> {
@@ -739,6 +794,298 @@ export async function publishWorkSchedules(schedules: WorkSchedule[], date: stri
     return res.ok;
   } catch (e) {
     return false;
+  }
+}
+
+export async function publishMonthlySchedulesApi(
+  schedules: WorkSchedule[],
+  replaceDates: string[],
+  managerName = 'Quản lý EMS'
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/schedules/publish`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        schedules,
+        replace_dates: replaceDates,
+        manager_name: managerName,
+      }),
+      signal: AbortSignal.timeout(8000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchPlannerGateApi(): Promise<'open' | 'locked' | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/gate`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return json.gate === 'locked' ? 'locked' : 'open';
+  } catch {
+    return null;
+  }
+}
+
+export async function setPlannerGateApi(gate: 'open' | 'locked'): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/gate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gate }),
+      signal: AbortSignal.timeout(3000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchAvailabilitiesApi(): Promise<Array<{
+  userId: string;
+  userName: string;
+  month: string;
+  weekly: Record<number, string[]>;
+  blockedDates: string[];
+  updatedAt: string;
+}> | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/availabilities`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAvailabilityApi(av: {
+  userId: string;
+  userName: string;
+  month: string;
+  weekly: Record<number, string[]>;
+  blockedDates: string[];
+}): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/availabilities`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(av),
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchSwapRequestsApi(): Promise<any[] | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/swaps`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function upsertSwapRequestApi(swap: Record<string, any>): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/planner/swaps`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(swap),
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function fetchChatMessagesApi(): Promise<any[] | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/chat/messages`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function syncChatMessageApi(msg: Record<string, any>): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(msg),
+      signal: AbortSignal.timeout(4000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export interface LivePromotionItem {
+  id: number;
+  promotion_code: string;
+  name: string;
+  discount_type: string;
+  discount_value: string | number;
+  start_date?: string | null;
+  end_date?: string | null;
+  description?: string | null;
+  badge_text?: string | null;
+  category?: string | null;
+}
+
+export async function fetchLivePromotionsApi(): Promise<LivePromotionItem[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/integrations/live-promotions`, { signal: AbortSignal.timeout(3500) });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export interface KpiRankingRow {
+  userId: string;
+  staffCode: string;
+  name: string;
+  department: string;
+  avatar: string;
+  totalShifts: number;
+  lateCount: number;
+  absentCount: number;
+  certCount: number;
+  posOrders: number;
+  posRevenue: number;
+  attendanceScore: number;
+  trainingScore: number;
+  opsScore: number;
+  totalScore: number;
+  grade: 'S' | 'A' | 'B' | 'C';
+}
+
+export async function fetchKpiRankingApi(month: string): Promise<KpiRankingRow[]> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kpi/ranking?month=${encodeURIComponent(month)}`, {
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncKpiScoresApi(month: string): Promise<KpiRankingRow[] | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kpi/sync-scores`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ month }),
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return Array.isArray(json.data) ? json.data : [];
+  } catch {
+    return null;
+  }
+}
+
+export async function generateKpiAiReviewApi(month: string): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/kpi/ai-review`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ month }),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return typeof json.review === 'string' ? json.review : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function aiAuditPayrollApi(payload: {
+  monthName: string;
+  totalEmployees: number;
+  totalFund: number;
+  totalHours: number;
+  totalPenalties: number;
+  totalOt: number;
+  highlights: string[];
+}): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/ai/payroll-audit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return typeof json.audit === 'string' ? json.audit : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function aiAdviceExceptionApi(payload: {
+  userId: string;
+  userName: string;
+  typeTitle: string;
+  targetDate: string;
+  reason: string;
+  hasProof: boolean;
+}): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/ai/exception-advice`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(25000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return typeof json.advice === 'string' ? json.advice : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function aiDraftChatMessageApi(payload: {
+  senderRole: string;
+  senderName: string;
+  topic?: string;
+  recentContext?: string;
+  isGroup?: boolean;
+}): Promise<string | null> {
+  try {
+    const res = await fetch(`${API_BASE_URL}/ai/chat-draft`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!res.ok) return null;
+    const json = await res.json();
+    return typeof json.draft === 'string' ? json.draft : null;
+  } catch {
+    return null;
   }
 }
 

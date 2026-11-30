@@ -7,12 +7,13 @@ import {
 interface AiMessageRendererProps {
   content: string;
   isUser?: boolean;
+  theme?: 'dark' | 'light';
 }
 
 /**
  * Format inline text: removes raw asterisks (**bold**, *italic*), pipes, backticks
  */
-function renderInlineText(text: string): React.ReactNode[] {
+function renderInlineText(text: string, isLight = false): React.ReactNode[] {
   // Pattern matching:
   // 1. `code`
   // 2. **bold**
@@ -39,7 +40,9 @@ function renderInlineText(text: string): React.ReactNode[] {
       parts.push(
         <code 
           key={`c-${match.index}`} 
-          className="px-1.5 py-0.5 mx-0.5 rounded bg-slate-950/80 text-cyan-300 border border-slate-700/80 font-mono text-[11px] inline-block shadow-2xs"
+          className={isLight
+            ? 'px-1.5 py-0.5 mx-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-mono text-[11px] inline-block'
+            : 'px-1.5 py-0.5 mx-0.5 rounded bg-slate-950/80 text-cyan-300 border border-slate-700/80 font-mono text-[11px] inline-block shadow-2xs'}
         >
           {code}
         </code>
@@ -47,14 +50,14 @@ function renderInlineText(text: string): React.ReactNode[] {
     } else if (token.startsWith('**') && token.endsWith('**')) {
       const boldText = token.slice(2, -2);
       parts.push(
-        <strong key={`b-${match.index}`} className="font-bold text-amber-200">
+        <strong key={`b-${match.index}`} className={isLight ? 'font-bold text-slate-900' : 'font-bold text-amber-200'}>
           {boldText}
         </strong>
       );
     } else if (token.startsWith('*') && token.endsWith('*')) {
       const italicText = token.slice(1, -1);
       parts.push(
-        <span key={`i-${match.index}`} className="text-slate-300 italic font-medium">
+        <span key={`i-${match.index}`} className={isLight ? 'text-slate-600 italic font-medium' : 'text-slate-300 italic font-medium'}>
           {italicText}
         </span>
       );
@@ -115,7 +118,8 @@ function renderMarkdownTable(lines: string[], keyPrefix: string): React.ReactNod
   );
 }
 
-export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, isUser = false }) => {
+export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, isUser = false, theme = 'dark' }) => {
+  const isLight = theme === 'light';
   if (isUser) {
     return <div className="text-slate-950 font-medium whitespace-pre-wrap">{content}</div>;
   }
@@ -168,9 +172,14 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, i
       const icon = (sectionBannerMatch[1] || '📌').trim();
       const title = sectionBannerMatch[2];
       elements.push(
-        <div key={`banner-${i}`} className="mt-3.5 mb-2 p-2.5 rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950/50 to-slate-900 border border-slate-700/80 flex items-center gap-2.5 shadow-sm">
-          <span className="text-base shrink-0">{icon}</span>
-          <span className="font-black text-xs uppercase tracking-wider text-amber-300">{title}</span>
+        <div
+          key={`banner-${i}`}
+          className={isLight
+            ? 'mt-2.5 mb-1.5 px-2.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center gap-2'
+            : 'mt-3.5 mb-2 p-2.5 rounded-xl bg-gradient-to-r from-slate-900 via-indigo-950/50 to-slate-900 border border-slate-700/80 flex items-center gap-2.5 shadow-sm'}
+        >
+          <span className="text-sm shrink-0">{icon}</span>
+          <span className={isLight ? 'font-extrabold text-[11px] uppercase tracking-wide text-amber-900' : 'font-black text-xs uppercase tracking-wider text-amber-300'}>{title}</span>
         </div>
       );
       continue;
@@ -178,31 +187,32 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, i
 
     // 4. Alert Callouts: lines starting with 💡, ⚠️, ❌, ✅, 🔒, ⛔
     if (line.startsWith('💡') || line.startsWith('⚠️') || line.startsWith('❌') || line.startsWith('✅') || line.startsWith('🔒') || line.startsWith('⛔')) {
-      const iconChar = line.slice(0, 2);
       const textWithoutIcon = line.slice(2).trim();
 
-      let borderStyle = 'border-indigo-500/30 bg-indigo-950/30 text-indigo-200';
-      let iconElem = <Lightbulb className="w-4 h-4 text-indigo-400 shrink-0" />;
+      let borderStyle = isLight
+        ? 'border-amber-200 bg-amber-50/70 text-slate-800'
+        : 'border-indigo-500/30 bg-indigo-950/30 text-indigo-200';
+      let iconElem = <Lightbulb className={isLight ? 'w-4 h-4 text-amber-600 shrink-0' : 'w-4 h-4 text-indigo-400 shrink-0'} />;
 
       if (line.startsWith('⚠️')) {
-        borderStyle = 'border-amber-500/40 bg-amber-950/30 text-amber-200';
-        iconElem = <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />;
+        borderStyle = isLight ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-amber-500/40 bg-amber-950/30 text-amber-200';
+        iconElem = <AlertTriangle className={isLight ? 'w-4 h-4 text-amber-600 shrink-0' : 'w-4 h-4 text-amber-400 shrink-0'} />;
       } else if (line.startsWith('❌') || line.startsWith('⛔')) {
-        borderStyle = 'border-rose-500/40 bg-rose-950/30 text-rose-200';
-        iconElem = <XCircle className="w-4 h-4 text-rose-400 shrink-0" />;
+        borderStyle = isLight ? 'border-rose-200 bg-rose-50 text-rose-900' : 'border-rose-500/40 bg-rose-950/30 text-rose-200';
+        iconElem = <XCircle className={isLight ? 'w-4 h-4 text-rose-600 shrink-0' : 'w-4 h-4 text-rose-400 shrink-0'} />;
       } else if (line.startsWith('✅')) {
-        borderStyle = 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200';
-        iconElem = <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />;
+        borderStyle = isLight ? 'border-emerald-200 bg-emerald-50 text-emerald-900' : 'border-emerald-500/40 bg-emerald-950/30 text-emerald-200';
+        iconElem = <CheckCircle2 className={isLight ? 'w-4 h-4 text-emerald-600 shrink-0' : 'w-4 h-4 text-emerald-400 shrink-0'} />;
       } else if (line.startsWith('🔒')) {
-        borderStyle = 'border-cyan-500/40 bg-cyan-950/30 text-cyan-200';
-        iconElem = <Lock className="w-4 h-4 text-cyan-400 shrink-0" />;
+        borderStyle = isLight ? 'border-sky-200 bg-sky-50 text-sky-900' : 'border-cyan-500/40 bg-cyan-950/30 text-cyan-200';
+        iconElem = <Lock className={isLight ? 'w-4 h-4 text-sky-600 shrink-0' : 'w-4 h-4 text-cyan-400 shrink-0'} />;
       }
 
       elements.push(
-        <div key={`callout-${i}`} className={`my-2 p-3 rounded-xl border flex items-start gap-2.5 text-xs ${borderStyle} shadow-inner`}>
+        <div key={`callout-${i}`} className={`my-2 p-2.5 rounded-xl border flex items-start gap-2 text-xs ${borderStyle}`}>
           <div className="mt-0.5">{iconElem}</div>
           <div className="flex-1 leading-relaxed">
-            {renderInlineText(textWithoutIcon)}
+            {renderInlineText(textWithoutIcon, isLight)}
           </div>
         </div>
       );
@@ -221,15 +231,19 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, i
       elements.push(
         <div 
           key={`li-${i}`} 
-          className={`flex items-start gap-2 py-0.5 text-xs leading-relaxed ${isSub ? 'pl-4 text-slate-300' : 'pl-1 text-slate-200'}`}
+          className={`flex items-start gap-2 py-0.5 text-xs leading-relaxed ${
+            isSub
+              ? isLight ? 'pl-4 text-slate-600' : 'pl-4 text-slate-300'
+              : isLight ? 'pl-1 text-slate-700' : 'pl-1 text-slate-200'
+          }`}
         >
           {isSub ? (
-            <ArrowRight className="w-3 h-3 text-amber-400 shrink-0 mt-1" />
+            <ArrowRight className="w-3 h-3 text-amber-500 shrink-0 mt-1" />
           ) : (
-            <div className="w-1.5 h-1.5 rounded-full bg-gradient-to-r from-amber-400 to-amber-500 shrink-0 mt-1.5" />
+            <div className="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0 mt-1.5" />
           )}
           <div className="flex-1">
-            {renderInlineText(itemContent)}
+            {renderInlineText(itemContent, isLight)}
           </div>
         </div>
       );
@@ -238,8 +252,8 @@ export const AiMessageRenderer: React.FC<AiMessageRendererProps> = ({ content, i
 
     // 6. Regular paragraph
     elements.push(
-      <p key={`p-${i}`} className="text-xs leading-relaxed text-slate-200 py-0.5">
-        {renderInlineText(line)}
+      <p key={`p-${i}`} className={`text-xs leading-relaxed py-0.5 ${isLight ? 'text-slate-700' : 'text-slate-200'}`}>
+        {renderInlineText(line, isLight)}
       </p>
     );
   }

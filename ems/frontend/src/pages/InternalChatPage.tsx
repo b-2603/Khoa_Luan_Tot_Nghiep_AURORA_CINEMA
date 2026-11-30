@@ -20,7 +20,7 @@ import {
   formatAudioDuration,
   encodePcmToWavBlob,
 } from '../services/chatMediaStore';
-import { fetchEmployees } from '../services/apiClient';
+import { fetchEmployees, fetchChatMessagesApi, syncChatMessageApi, aiDraftChatMessageApi } from '../services/apiClient';
 import {
   MessageSquare,
   Send,
@@ -49,6 +49,7 @@ import {
   Sticker,
   ChevronDown,
   ChevronUp,
+  Sparkles,
 } from 'lucide-react';
 
 interface InternalChatPageProps {
@@ -418,6 +419,33 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
   const [pendingAttachments, setPendingAttachments] = useState<PendingAttachment[]>([]);
   const [isSending, setIsSending] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [isAiDrafting, setIsAiDrafting] = useState(false);
+
+  const handleAiDraftMessage = async () => {
+    if (isAiDrafting) return;
+    setIsAiDrafting(true);
+    try {
+      const threadMsgs = messages.filter(m =>
+        selectedThread === 'group-all'
+          ? m.threadStaffId === 'group-all'
+          : cleanId(m.threadStaffId) === cleanId(isManager ? selectedThread : currentUser.id)
+      );
+      const lastMsg = threadMsgs[threadMsgs.length - 1];
+      const draft = await aiDraftChatMessageApi({
+        senderRole: currentUser.role,
+        senderName: currentUser.name,
+        topic: selectedTopic || inputText.trim() || undefined,
+        recentContext: lastMsg?.content || undefined,
+        isGroup: selectedThread === 'group-all',
+      });
+      if (draft) {
+        setInputText(draft);
+        inputRef.current?.focus();
+      }
+    } finally {
+      setIsAiDrafting(false);
+    }
+  };
   const [errorToast, setErrorToast] = useState<string | null>(null);
 
   // Image Lightbox, Reply, Reaction, Pin & Sticker/Emoji Picker state
@@ -486,7 +514,18 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
   }, [selectedThread, currentUser.role]);
 
   useEffect(() => {
-    const syncMessages = () => {
+    const mergeServerMessages = async () => {
+      const remote = await fetchChatMessagesApi();
+      if (remote && remote.length > 0) {
+        const local = getChatMessages();
+        const map = new Map<string, InternalChatMessage>();
+        local.forEach(m => map.set(m.id, m));
+        remote.forEach((m: InternalChatMessage) => map.set(m.id, m));
+        const merged = Array.from(map.values()).sort((a, b) =>
+          (a.createdAt || '').localeCompare(b.createdAt || '')
+        );
+        localStorage.setItem('aurora_ems_internal_chat', JSON.stringify(merged));
+      }
       const latest = markChatThreadRead(selectedThread, currentUser.role);
       setMessages(prev => {
         if (
@@ -506,11 +545,12 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
         return latest;
       });
     };
-    const interval = setInterval(syncMessages, 1500);
-    window.addEventListener('storage', syncMessages);
+    mergeServerMessages();
+    const interval = setInterval(mergeServerMessages, 3500);
+    window.addEventListener('storage', mergeServerMessages);
     return () => {
       clearInterval(interval);
-      window.removeEventListener('storage', syncMessages);
+      window.removeEventListener('storage', mergeServerMessages);
     };
   }, [selectedThread, currentUser.role]);
 
@@ -829,6 +869,8 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
         });
 
         setMessages(updated);
+        const lastMsg = updated[updated.length - 1];
+        if (lastMsg) syncChatMessageApi(lastMsg);
         setSelectedTopic('');
         setReplyingTo(null);
       } catch (err) {
@@ -864,6 +906,8 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
   const handleRecallMessage = (messageId: string) => {
     const updated = recallChatMessage(messageId);
     setMessages(updated);
+    const target = updated.find(m => m.id === messageId);
+    if (target) syncChatMessageApi(target);
     if (replyingTo?.id === messageId) {
       setReplyingTo(null);
     }
@@ -872,12 +916,16 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
   const handleToggleReaction = (messageId: string, emoji: string) => {
     const updated = toggleChatReaction(messageId, emoji, currentUser.id, currentUser.name);
     setMessages(updated);
+    const target = updated.find(m => m.id === messageId);
+    if (target) syncChatMessageApi(target);
     setOpenReactionMsgId(null);
   };
 
   const handleTogglePin = (messageId: string) => {
     const updated = toggleChatPin(messageId);
     setMessages(updated);
+    const target = updated.find(m => m.id === messageId);
+    if (target) syncChatMessageApi(target);
   };
 
   const handleSendSticker = (sticker: ChatSticker) => {
@@ -901,6 +949,8 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
     });
 
     setMessages(updated);
+    const lastMsg = updated[updated.length - 1];
+    if (lastMsg) syncChatMessageApi(lastMsg);
     setReplyingTo(null);
     setPickerOpen(false);
   };
@@ -961,6 +1011,8 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
       });
 
       setMessages(updated);
+      const lastMsg = updated[updated.length - 1];
+      if (lastMsg) syncChatMessageApi(lastMsg);
       setInputText('');
       setSelectedTopic('');
       setPendingAttachments([]);
@@ -1828,6 +1880,15 @@ export const InternalChatPage: React.FC<InternalChatPageProps> = ({ currentUser 
                   title="Đính kèm tệp / tài liệu (PDF, Word, Excel...)"
                 >
                   <Paperclip className="w-4.5 h-4.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={isAiDrafting}
+                  onClick={() => void handleAiDraftMessage()}
+                  className="p-2 text-purple-600 hover:text-purple-800 hover:bg-purple-50 rounded-xl transition cursor-pointer disabled:opacity-40"
+                  title="AI Gợi ý soạn nhanh tin nhắn"
+                >
+                  <Sparkles className="w-4.5 h-4.5" />
                 </button>
                 <button
                   type="button"

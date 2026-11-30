@@ -2,9 +2,9 @@ import { User, WorkSchedule } from '../types';
 import { getWorkSchedules, saveWorkSchedules, mergeWorkSchedules, saveAttendanceException } from './storage';
 
 export const SHIFT_DEFS = [
-  { id: 'shift-1', name: 'Ca Sáng (08:00–16:00)', short: 'Ca Sáng', startHour: 8, startMinute: 0, weekday: 1, weekend: 2 },
-  { id: 'shift-2', name: 'Ca Chiều (15:30–23:00)', short: 'Ca Chiều', startHour: 15, startMinute: 30, weekday: 2, weekend: 2 },
-  { id: 'shift-3', name: 'Ca Đêm (22:00–02:00)', short: 'Ca Đêm', startHour: 22, startMinute: 0, weekday: 1, weekend: 1 },
+  { id: 'shift-1', name: 'Ca Sáng (08:00–16:00)', short: 'Ca Sáng', startHour: 8, startMinute: 0, weekday: 5, weekend: 7 },
+  { id: 'shift-2', name: 'Ca Chiều (15:30–23:00)', short: 'Ca Chiều', startHour: 15, startMinute: 30, weekday: 7, weekend: 9 },
+  { id: 'shift-3', name: 'Ca Đêm (22:00–02:00)', short: 'Ca Đêm', startHour: 22, startMinute: 0, weekday: 3, weekend: 4 },
 ];
 
 export const MIN_SHIFTS_PER_WEEK = 4;
@@ -108,6 +108,20 @@ export function getAllAvailabilities(): Availability[] {
   return readJson<Availability[]>(AV_KEY, []);
 }
 
+export function hydrateAvailabilitiesFromServer(serverList: Availability[]): void {
+  const local = getAllAvailabilities();
+  const map = new Map<string, Availability>();
+  local.forEach(a => map.set(`${cleanId(a.userId)}|${a.month}`, a));
+  serverList.forEach(a => {
+    const key = `${cleanId(a.userId)}|${a.month}`;
+    const existing = map.get(key);
+    if (!existing || (a.updatedAt || '') >= (existing.updatedAt || '')) {
+      map.set(key, a);
+    }
+  });
+  writeJson(AV_KEY, Array.from(map.values()));
+}
+
 export function getAvailability(user: Pick<User, 'id' | 'name'>, month: string): {
   availability: Availability;
   saved: boolean;
@@ -158,7 +172,53 @@ function defaultLocationFor(staff: User, offset: number): string {
   return offset % 2 === 0 ? 'Cụm Rạp 1 - Quầy Vé Box Office' : 'Cụm Rạp 1 - Quầy Bắp Nước Concession';
 }
 
-export function generateMonthlyPlan(month: string, staff: User[]): MonthlyDraft {
+export interface ShiftCapacityConfig {
+  [shiftId: string]: { weekday: number; weekend: number };
+}
+
+const CAP_KEY = 'aurora_ems_shift_capacity_v2';
+
+export function getShiftCapacityConfig(): ShiftCapacityConfig {
+  const defaults: ShiftCapacityConfig = {};
+  SHIFT_DEFS.forEach(s => {
+    defaults[s.id] = { weekday: s.weekday, weekend: s.weekend };
+  });
+  const saved = readJson<ShiftCapacityConfig | null>(CAP_KEY, null);
+  return saved ? { ...defaults, ...saved } : defaults;
+}
+
+export function saveShiftCapacityConfig(cfg: ShiftCapacityConfig): void {
+  writeJson(CAP_KEY, cfg);
+}
+
+export function recomputeDraftShortages(
+  month: string,
+  schedules: WorkSchedule[],
+  capConfig?: ShiftCapacityConfig
+): PlanShortage[] {
+  const cap = capConfig || getShiftCapacityConfig();
+  const dates = getMonthDates(month);
+  const shortages: PlanShortage[] = [];
+  dates.forEach(date => {
+    const weekend = isWeekendDate(date);
+    SHIFT_DEFS.forEach(def => {
+      const needObj = cap[def.id] || { weekday: def.weekday, weekend: def.weekend };
+      const needed = weekend ? needObj.weekend : needObj.weekday;
+      const got = schedules.filter(s => s.date === date && s.shiftId === def.id).length;
+      if (got < needed) {
+        shortages.push({ date, shiftId: def.id, needed, got });
+      }
+    });
+  });
+  return shortages;
+}
+
+export function generateMonthlyPlan(
+  month: string,
+  staff: User[],
+  capConfig?: ShiftCapacityConfig
+): MonthlyDraft {
+  const cap = capConfig || getShiftCapacityConfig();
   const dates = getMonthDates(month);
   const avMap = new Map<string, Availability>();
   staff.forEach(u => avMap.set(u.id, getAvailability(u, month).availability));
@@ -187,7 +247,8 @@ export function generateMonthlyPlan(month: string, staff: User[]): MonthlyDraft 
 
     order.forEach(shiftId => {
       const def = SHIFT_DEFS.find(s => s.id === shiftId)!;
-      const needed = weekend ? def.weekend : def.weekday;
+      const needObj = cap[shiftId] || { weekday: def.weekday, weekend: def.weekend };
+      const needed = weekend ? needObj.weekend : needObj.weekday;
       const candidates = staff
         .filter(u => {
           const av = avMap.get(u.id)!;
@@ -272,6 +333,59 @@ export function getSwapRequests(): SwapRequest[] {
   return readJson<SwapRequest[]>(SWAP_KEY, []);
 }
 const saveSwapRequests = (list: SwapRequest[]) => writeJson(SWAP_KEY, list);
+
+export function hydrateSwapRequestsFromServer(serverList: SwapRequest[]): void {
+  const local = getSwapRequests();
+  const map = new Map<string, SwapRequest>();
+  local.forEach(r => map.set(r.id, r));
+  serverList.forEach(r => map.set(r.id, r));
+  const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+  saveSwapRequests(merged);
+}
+
+export function managerAssignSwapReplacement(
+  requestId: string,
+  replacement: User
+): { ok: boolean; message: string; updatedSwap?: SwapRequest; updatedSchedule?: WorkSchedule } {
+  const all = getSwapRequests();
+  const req = all.find(r => r.id === requestId);
+  if (!req) return { ok: false, message: 'Không tìm thấy yêu cầu đổi ca.' };
+
+  const schedules = getWorkSchedules();
+  const idx = schedules.findIndex(
+    s =>
+      s.id === req.scheduleId ||
+      (s.date === req.date && sameUser(s.userId, req.fromUserId) && s.shiftId === req.shiftId)
+  );
+  if (idx < 0) return { ok: false, message: 'Không tìm thấy ca cần thay trong lịch.' };
+
+  const updatedSchedule: WorkSchedule = {
+    ...schedules[idx],
+    userId: replacement.id,
+    userName: replacement.name,
+    userAvatar: replacement.avatar,
+    staffCode: replacement.phone || replacement.staffCode,
+    department: replacement.department,
+    status: 'assigned',
+    assignedBy: `Quản lý điều phối thay ${req.fromUserName}`,
+  };
+  schedules[idx] = updatedSchedule;
+  saveWorkSchedules(schedules);
+
+  const updatedSwap: SwapRequest = {
+    ...req,
+    status: 'accepted',
+    acceptedById: replacement.id,
+    acceptedByName: replacement.name,
+  };
+  saveSwapRequests(all.map(r => (r.id === requestId ? updatedSwap : r)));
+  return {
+    ok: true,
+    message: `Đã điều phối ${replacement.name} làm thay ca ${req.shiftName} ngày ${req.date}.`,
+    updatedSwap,
+    updatedSchedule,
+  };
+}
 
 function isEligibleReplacement(
   user: User,

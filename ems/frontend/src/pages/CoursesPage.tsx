@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Course, CourseModule } from '../types';
 import { getCourses, saveCourse } from '../services/storage';
-import { fetchCourses } from '../services/apiClient';
+import { fetchCourses, fetchLivePromotionsApi, LivePromotionItem } from '../services/apiClient';
 import { askCinemaAiAssistant } from '../services/openai';
 import { ModuleMiniQuiz } from '../components/ModuleMiniQuiz';
 import { 
@@ -78,12 +78,16 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
   });
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [livePromotions, setLivePromotions] = useState<LivePromotionItem[]>([]);
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
   const [pendingExitAction, setPendingExitAction] = useState<(() => void) | null>(null);
 
   useEffect(() => {
     fetchCourses().then(data => {
       if (data && data.length > 0) setCourses(data);
+    });
+    fetchLivePromotionsApi().then(promos => {
+      if (promos && promos.length > 0) setLivePromotions(promos);
     });
 
     // Load saved notes from localStorage
@@ -392,6 +396,48 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
           ))}
         </div>
       </div>
+
+      {/* Live CTKM synced from TMS / POS / Customer */}
+      {livePromotions.length > 0 && (
+        <div className="bg-white border border-amber-200 rounded-2xl p-4 space-y-3 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-xs font-extrabold text-slate-900 uppercase tracking-wide">
+              <Sparkles className="w-4 h-4 text-amber-500" />
+              <span>CTKM đang chạy thực tế trên TMS / POS / Web Khách Hàng ({livePromotions.length})</span>
+            </div>
+            <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+              Đồng bộ Aurora DB
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {livePromotions.slice(0, 6).map((p) => (
+              <div
+                key={p.id}
+                className="p-3 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col justify-between gap-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
+                    {p.promotion_code}
+                  </span>
+                  {Number(p.discount_value) > 0 && (
+                    <span className="text-[11px] font-bold text-rose-700">
+                      {p.discount_type === 'percent'
+                        ? `-${Number(p.discount_value)}%`
+                        : `-${Number(p.discount_value).toLocaleString('vi-VN')}đ`}
+                    </span>
+                  )}
+                </div>
+                <div className="text-xs font-bold text-slate-900 line-clamp-1">{p.name}</div>
+                {(p.start_date || p.end_date) && (
+                  <div className="text-[10px] text-slate-500">
+                    Hiệu lực: {p.start_date || '...'} → {p.end_date || '...'}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Courses Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

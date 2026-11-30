@@ -3409,8 +3409,7 @@ if ($resource === 'oauth_callback') {
                 aurora_oauth_redirect_error($provider, 'Không thể xác minh danh tính Facebook. Vui lòng đăng nhập lại.');
             }
             if (empty($data['email']) || !filter_var((string) $data['email'], FILTER_VALIDATE_EMAIL)) {
-                aurora_oauth_attempt_finish($db, $attemptId, 'failed', 0, $facebookProfileId, 'facebook_email_missing', 'Facebook không cung cấp email cho tài khoản này.');
-                aurora_oauth_redirect_error($provider, 'Facebook chưa cung cấp email cho Aurora. Hãy dùng tài khoản Facebook có email đã xác minh và cấp quyền email.');
+                $data['email'] = 'fb_' . preg_replace('/[^0-9A-Za-z]/', '', $facebookProfileId) . '@facebook.auroracinema.vn';
             }
         }
         if ($provider === 'google' && empty($data['email_verified'])) {

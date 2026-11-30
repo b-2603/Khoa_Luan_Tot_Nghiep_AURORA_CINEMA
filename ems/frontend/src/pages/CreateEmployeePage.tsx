@@ -32,7 +32,7 @@ export const CreateEmployeePage: React.FC = () => {
       joinDate: new Date().toISOString().split('T')[0],
       status: 'active',
       performanceScore: 90,
-    });
+    }, password);
 
     setCreatedCode(staffCode);
     setSubmitted(true);

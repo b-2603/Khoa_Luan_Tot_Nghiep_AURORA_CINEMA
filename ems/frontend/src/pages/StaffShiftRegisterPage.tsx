@@ -1,6 +1,17 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, WorkSchedule } from '../types';
 import { getUsers, getWorkSchedules } from '../services/storage';
+import {
+  fetchPlannerGateApi,
+  fetchAvailabilitiesApi,
+  saveAvailabilityApi,
+  fetchSwapRequestsApi,
+  upsertSwapRequestApi,
+  fetchWorkSchedules,
+  fetchEmployees,
+  assignWorkSchedule,
+  deleteWorkScheduleApi,
+} from '../services/apiClient';
 import {
   SHIFT_DEFS,
   MIN_SHIFTS_PER_WEEK,
@@ -10,6 +21,8 @@ import {
   Availability,
   getAvailability,
   saveAvailability,
+  hydrateAvailabilitiesFromServer,
+  hydrateSwapRequestsFromServer,
   availableDaysPerWeek,
   getMonthKey,
   shiftMonth,
@@ -88,7 +101,7 @@ const sameUser = (a?: string, b?: string) =>
 
 export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ currentUser, onNavigateToSchedule }) => {
   const targetMonth = useMemo(() => shiftMonth(getMonthKey(new Date()), 1), []);
-  const staffList = useMemo(() => getUsers().filter(u => u.role === 'staff'), []);
+  const [staffList, setStaffList] = useState<User[]>(() => getUsers().filter(u => u.role === 'staff'));
   const todayStr = toDateStr(new Date());
 
   const initial = getAvailability(currentUser, targetMonth);
@@ -98,10 +111,14 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
   const [isInherited, setIsInherited] = useState(initial.inherited);
   const [dirty, setDirty] = useState(false);
 
-  const [gateMode, setGateMode] = useState<'open' | 'locked' | 'realtime'>('open');
-  const dayOfMonth = new Date().getDate();
-  const realtimeOpen = dayOfMonth >= REGISTRATION_OPEN_FROM_DAY && dayOfMonth <= REGISTRATION_OPEN_TO_DAY;
-  const isOpen = gateMode === 'open' ? true : gateMode === 'locked' ? false : realtimeOpen;
+  const [gateStatus, setGateStatus] = useState<'open' | 'locked'>(() => {
+    try {
+      return localStorage.getItem('aurora_ems_gate_status') === 'locked' ? 'locked' : 'open';
+    } catch {
+      return 'open';
+    }
+  });
+  const isOpen = gateStatus === 'open';
 
   const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules());
   const [swaps, setSwaps] = useState<SwapRequest[]>(getSwapRequests());
@@ -109,6 +126,43 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
   const [swapTarget, setSwapTarget] = useState<WorkSchedule | null>(null);
   const [swapReason, setSwapReason] = useState('');
   const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      fetchPlannerGateApi(),
+      fetchAvailabilitiesApi(),
+      fetchWorkSchedules(),
+      fetchSwapRequestsApi(),
+      fetchEmployees(),
+    ]).then(([gate, avList, schedList, swapList, empList]) => {
+      if (!active) return;
+      if (gate) {
+        setGateStatus(gate);
+        localStorage.setItem('aurora_ems_gate_status', gate);
+      }
+      if (avList) {
+        hydrateAvailabilitiesFromServer(avList);
+        const latest = getAvailability(currentUser, targetMonth);
+        setWeekly(latest.availability.weekly);
+        setBlocked(latest.availability.blockedDates);
+        setIsSaved(latest.saved);
+        setIsInherited(latest.inherited);
+      }
+      if (schedList) setSchedules(schedList);
+      if (swapList) {
+        hydrateSwapRequestsFromServer(swapList);
+        setSwaps(getSwapRequests());
+        setInvitations(getInvitationsFor(currentUser.id));
+      }
+      if (empList && empList.length > 0) {
+        setStaffList(empList.filter(u => u.role === 'staff'));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentUser.id, targetMonth]);
 
   const showToast = (type: 'success' | 'info' | 'error', text: string) => {
     setToast({ type, text });
@@ -179,16 +233,17 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
   const freePct = Math.min(100, Math.round((freeDays / 7) * 100));
   const meetsMin = freeDays >= MIN_SHIFTS_PER_WEEK;
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!meetsMin) {
       showToast('error', `Bạn cần rảnh ít nhất ${MIN_SHIFTS_PER_WEEK} ngày mỗi tuần để hệ thống xếp đủ ca. Hiện mới chọn ${freeDays} ngày.`);
       return;
     }
     saveAvailability(draftAvailability);
+    await saveAvailabilityApi(draftAvailability);
     setIsSaved(true);
     setIsInherited(false);
     setDirty(false);
-    showToast('success', `Đã lưu lịch rảnh ${monthLabel(targetMonth)}. Tháng sau hệ thống sẽ tự dùng lại lịch này.`);
+    showToast('success', `Đã lưu lịch rảnh ${monthLabel(targetMonth)} vào hệ thống.`);
   };
 
   const monthDates = getMonthDates(targetMonth);
@@ -200,13 +255,14 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
 
   const swapOf = (scheduleId: string) => swaps.find(r => r.scheduleId === scheduleId && r.status !== 'cancelled');
 
-  const submitSwap = () => {
+  const submitSwap = async () => {
     if (!swapTarget) return;
     if (!swapReason.trim()) {
       showToast('error', 'Vui lòng nhập lý do bận.');
       return;
     }
     const result = createSwapRequest(swapTarget, swapReason.trim(), currentUser, staffList);
+    await upsertSwapRequestApi(result);
     setSwapTarget(null);
     setSwapReason('');
     refreshSwapData();
@@ -217,20 +273,37 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     }
   };
 
-  const handleAccept = (req: SwapRequest) => {
+  const handleAccept = async (req: SwapRequest) => {
     const res = acceptSwap(req.id, currentUser, staffList);
+    if (res.ok) {
+      const updated = getSwapRequests().find(r => r.id === req.id);
+      if (updated) await upsertSwapRequestApi(updated);
+      const sch = getWorkSchedules().find(s => s.date === req.date && sameUser(s.userId, currentUser.id) && s.shiftId === req.shiftId);
+      await deleteWorkScheduleApi({ userId: req.fromUserId, date: req.date });
+      await assignWorkSchedule({
+        userId: currentUser.id,
+        shiftId: req.shiftId,
+        date: req.date,
+        location: sch?.location || 'Cụm Rạp 1 - Quầy Vé Box Office',
+        managerName: `Đổi ca tự động (thay ${req.fromUserName})`,
+      });
+    }
     refreshSwapData();
     showToast(res.ok ? 'success' : 'error', res.message);
   };
 
-  const handleDecline = (req: SwapRequest) => {
+  const handleDecline = async (req: SwapRequest) => {
     declineSwap(req.id, currentUser, staffList);
+    const updated = getSwapRequests().find(r => r.id === req.id);
+    if (updated) await upsertSwapRequestApi(updated);
     refreshSwapData();
     showToast('info', 'Đã từ chối lời mời nhận ca.');
   };
 
-  const handleCancelSwap = (req: SwapRequest) => {
+  const handleCancelSwap = async (req: SwapRequest) => {
     cancelSwap(req.id);
+    const updated = getSwapRequests().find(r => r.id === req.id);
+    if (updated) await upsertSwapRequestApi(updated);
     refreshSwapData();
     showToast('info', 'Đã hủy yêu cầu báo bận, bạn vẫn giữ ca này.');
   };
@@ -288,16 +361,6 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={gateMode}
-              onChange={e => setGateMode(e.target.value as 'open' | 'locked' | 'realtime')}
-              className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium text-slate-600 cursor-pointer focus:outline-none focus:border-amber-400"
-              title="Chế độ xem thử cổng đăng ký"
-            >
-              <option value="open">Xem thử: Cổng mở</option>
-              <option value="locked">Xem thử: Cổng khóa</option>
-              <option value="realtime">Theo ngày thật</option>
-            </select>
             {onNavigateToSchedule && (
               <button
                 onClick={onNavigateToSchedule}

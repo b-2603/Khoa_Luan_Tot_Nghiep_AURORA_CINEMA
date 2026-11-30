@@ -306,8 +306,22 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   // FACE ID & KIOSK PUNCH STATES & REFS
   // =========================================================================
   const selectedUser = (currentUser?.id ? users.find(u => u.id === currentUser.id) || currentUser : null) || users[0];
-  const [selectedShiftId, setSelectedShiftId] = useState<string>(() => getRecommendedShiftId());
-  const selectedShift = AVAILABLE_SHIFTS.find(s => s.id === selectedShiftId) || AVAILABLE_SHIFTS[0];
+  const cleanIdForSchedule = (id?: string) => String(id || '').replace('usr-', '').trim();
+  const todayAssignedSchedule = schedules.find(
+    s =>
+      s.date === todayStr &&
+      (cleanIdForSchedule(s.userId) === cleanIdForSchedule(selectedUser?.id) ||
+        (selectedUser?.name && s.userName?.toLowerCase().trim() === selectedUser.name.toLowerCase().trim()))
+  );
+  const assignedShiftId = todayAssignedSchedule
+    ? (String(todayAssignedSchedule.shiftId).startsWith('shift-')
+        ? String(todayAssignedSchedule.shiftId)
+        : `shift-${todayAssignedSchedule.shiftId}`)
+    : null;
+  const selectedShift =
+    (assignedShiftId ? AVAILABLE_SHIFTS.find(s => s.id === assignedShiftId) : null) ||
+    AVAILABLE_SHIFTS[0];
+  const hasAssignedShiftToday = Boolean(todayAssignedSchedule);
 
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
   const [verifyActionType, setVerifyActionType] = useState<'check_in' | 'check_out'>('check_in');
@@ -510,6 +524,10 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const hasCompletedShiftCycle = Boolean(currentShiftAttendance?.checkIn && currentShiftAttendance?.checkOut);
 
   const startVerification = (type: 'check_in' | 'check_out') => {
+    if (type === 'check_in' && !hasAssignedShiftToday) {
+      showToast('Hôm nay bạn không có ca trực trong lịch phân công. Vui lòng liên hệ Quản lý nếu có ca tăng cường.', 'error');
+      return;
+    }
     if (type === 'check_in' && isInActiveShift) {
       showToast(
         `Bạn đã xác thực Check-in vào ca lúc ${currentShiftAttendance?.checkIn}. Vui lòng Check-out tan ca trước!`,
@@ -1826,54 +1844,64 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     </div>
                   </div>
 
-                  {/* Select Shift */}
+                  {/* Assigned Shift (locked to official schedule) */}
                   <div>
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[11px] font-semibold text-slate-700">
-                        Ca Trực Phân Công:
+                        Ca Trực Hôm Nay:
                       </label>
-                      {selectedShiftId === getRecommendedShiftId() && (
+                      {hasAssignedShiftToday ? (
                         <span className="text-[10px] text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded font-semibold">
-                          Gợi ý theo giờ
+                          Theo lịch phân ca
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded font-semibold">
+                          Ngày nghỉ
                         </span>
                       )}
                     </div>
-                    <select
-                      value={selectedShiftId}
-                      onChange={(e) => setSelectedShiftId(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-amber-500 shadow-xs cursor-pointer font-medium"
-                    >
-                      {AVAILABLE_SHIFTS.map(s => (
-                        <option key={s.id} value={s.id}>
-                          {s.id === getRecommendedShiftId() ? `★ ${s.name} (Hiện tại)` : s.name}
-                        </option>
-                      ))}
-                    </select>
 
-                    {(() => {
-                      const now = new Date();
-                      const hh = String(now.getHours()).padStart(2, '0');
-                      const mm = String(now.getMinutes()).padStart(2, '0');
-                      const evalNow = evaluateCheckIn(`${hh}:${mm}`, selectedShift);
-                      return (
-                        <div className={`mt-1.5 flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-lg border ${
-                          evalNow.status === 'on_time'
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : evalNow.isWrongShiftWindow
-                            ? 'bg-rose-50 text-rose-800 border-rose-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                        }`}>
-                          {evalNow.status === 'on_time' ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          ) : (
-                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                          )}
-                          <span className="truncate">
-                            Lúc này ({hh}:{mm}): {evalNow.status === 'on_time' ? 'Đúng giờ chuẩn' : evalNow.isWrongShiftWindow ? 'Sai khung giờ ca' : 'Đi muộn'}
+                    {hasAssignedShiftToday ? (
+                      <>
+                        <div className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-bold flex items-center justify-between gap-2">
+                          <span className="truncate">{selectedShift.name}</span>
+                          <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-900 text-amber-400 shrink-0">
+                            {selectedShift.code}
                           </span>
                         </div>
-                      );
-                    })()}
+                        {(() => {
+                          const now = new Date();
+                          const hh = String(now.getHours()).padStart(2, '0');
+                          const mm = String(now.getMinutes()).padStart(2, '0');
+                          const evalNow = evaluateCheckIn(`${hh}:${mm}`, selectedShift);
+                          return (
+                            <div className={`mt-1.5 flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-lg border ${
+                              evalNow.status === 'on_time'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : evalNow.isWrongShiftWindow
+                                ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}>
+                              {evalNow.status === 'on_time' ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                              ) : (
+                                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                              )}
+                              <span className="truncate">
+                                Lúc này ({hh}:{mm}): {evalNow.status === 'on_time' ? 'Đúng giờ chuẩn' : evalNow.isWrongShiftWindow ? 'Chưa đến / quá giờ ca' : 'Đi muộn'}
+                              </span>
+                            </div>
+                          );
+                        })()}
+                      </>
+                    ) : (
+                      <div className="w-full px-3 py-2.5 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-xs text-slate-600">
+                        <div className="font-bold text-slate-800">Hôm nay bạn không có ca trực</div>
+                        <div className="text-[11px] text-slate-500 mt-0.5">
+                          Liên hệ Quản lý nếu được phân ca tăng cường
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* System Clock & Cinema Branch */}
@@ -1894,10 +1922,10 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
               <div className="flex sm:flex-col gap-2.5 min-w-[235px]">
                 <button
                   type="button"
-                  disabled={isInActiveShift}
+                  disabled={isInActiveShift || !hasAssignedShiftToday}
                   onClick={() => startVerification('check_in')}
                   className={`flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-xs transition shadow-xs ${
-                    isInActiveShift
+                    isInActiveShift || !hasAssignedShiftToday
                       ? 'bg-emerald-50 text-emerald-700 border border-emerald-300 cursor-not-allowed'
                       : 'bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white shadow-emerald-500/20 cursor-pointer'
                   }`}

@@ -7,7 +7,7 @@ import {
 } from '../services/storage';
 import { 
   fetchAttendanceExceptions, handleExceptionActionApi, 
-  submitAttendanceExceptionApi, saveAttendanceApi 
+  submitAttendanceExceptionApi, saveAttendanceApi, aiAdviceExceptionApi
 } from '../services/apiClient';
 import { getTodayDateString, formatDateDMY, formatDateTimeDMY } from '../utils/dateUtils';
 import { ProofPhotoCapture } from '../components/ProofPhotoCapture';
@@ -48,6 +48,25 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
   const [zoomImage, setZoomImage] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [aiAdviceMap, setAiAdviceMap] = useState<Record<string, string>>({});
+  const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+
+  const handleGetAiAdvice = async (exc: AttendanceException) => {
+    setAiLoadingId(exc.id);
+    try {
+      const advice = await aiAdviceExceptionApi({
+        userId: exc.userId,
+        userName: exc.userName,
+        typeTitle: exc.typeTitle,
+        targetDate: exc.targetDate,
+        reason: exc.reason,
+        hasProof: Boolean(exc.proofImage),
+      });
+      if (advice) setAiAdviceMap(prev => ({ ...prev, [exc.id]: advice }));
+    } finally {
+      setAiLoadingId(null);
+    }
+  };
 
   const isManager = currentUser?.role === 'manager';
 
@@ -371,10 +390,29 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
                 </div>
               )}
 
+              {aiAdviceMap[exc.id] && (
+                <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200 text-xs text-slate-800 space-y-1">
+                  <div className="font-bold text-purple-900 flex items-center gap-1.5">
+                    <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                    <span>Gợi ý duyệt từ Gemini AI</span>
+                  </div>
+                  <div className="whitespace-pre-line leading-relaxed">{aiAdviceMap[exc.id]}</div>
+                </div>
+              )}
+
               {/* Actions / Review Feedback */}
               {exc.status === 'pending' ? (
                 isManager ? (
-                  <div className="flex items-center justify-end pt-2 border-t border-slate-100">
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
+                    <button
+                      type="button"
+                      disabled={aiLoadingId === exc.id}
+                      onClick={() => handleGetAiAdvice(exc)}
+                      className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-800 font-bold text-xs rounded-xl border border-purple-200 flex items-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                      <span>{aiLoadingId === exc.id ? 'AI đang phân tích...' : 'AI Gợi Ý Duyệt'}</span>
+                    </button>
                     <div className="flex items-center gap-2.5">
                       <button
                         onClick={() => handleAction(exc.id, 'rejected')}

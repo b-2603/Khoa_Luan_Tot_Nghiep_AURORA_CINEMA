@@ -1,11 +1,13 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { User, Attendance, AttendanceException, Shift } from '../types';
 import {
   generateMonthlyPayroll,
   formatCurrencyVND,
   printEmployeePayslip,
+  saveEmployeePayrollStatus,
   PayrollStatus,
 } from '../services/payrollService';
+import { fetchMonthlyPayrollsApi, SyncedPayrollRecord } from '../services/apiClient';
 import {
   Wallet,
   ChevronLeft,
@@ -44,6 +46,28 @@ export const StaffPersonalPayrollPanel: React.FC<StaffPersonalPayrollPanelProps>
   const [selectedMonth, setSelectedMonth] = useState<string>(
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   );
+  const [syncVersion, setSyncVersion] = useState(0);
+  const [syncedRecord, setSyncedRecord] = useState<SyncedPayrollRecord | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchMonthlyPayrollsApi(selectedMonth)
+      .then((rows) => {
+        if (!active) return;
+        const mine = rows.find((r) => r.employeeId === currentUser.id) || null;
+        setSyncedRecord(mine);
+        if (mine && (mine.status === 'approved' || mine.status === 'paid')) {
+          saveEmployeePayrollStatus(selectedMonth, currentUser.id, mine.status);
+          setSyncVersion((v) => v + 1);
+        }
+      })
+      .catch(() => {
+        if (active) setSyncedRecord(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedMonth, currentUser.id]);
 
   const changeMonth = (delta: number) => {
     const [y, m] = selectedMonth.split('-').map(Number);
@@ -53,7 +77,7 @@ export const StaffPersonalPayrollPanel: React.FC<StaffPersonalPayrollPanelProps>
 
   const summary = useMemo(
     () => generateMonthlyPayroll(selectedMonth, [currentUser], attendances, shifts, exceptions),
-    [selectedMonth, currentUser, attendances, shifts, exceptions]
+    [selectedMonth, currentUser, attendances, shifts, exceptions, syncVersion]
   );
 
   const myPayroll = summary.employees[0];
@@ -81,6 +105,12 @@ export const StaffPersonalPayrollPanel: React.FC<StaffPersonalPayrollPanelProps>
             <p className="text-xs text-slate-500 mt-0.5">
               Bộ phận {myPayroll.department} • Đơn giá chuẩn{' '}
               <strong className="font-mono text-slate-700">{formatCurrencyVND(myPayroll.hourlyRate)}/h</strong>
+              {syncedRecord?.status === 'paid' && syncedRecord.paidAt && (
+                <span className="ml-2 text-emerald-700 font-medium">
+                  • Đã chi trả lúc {syncedRecord.paidAt.slice(0, 16).replace('T', ' ')}
+                  {syncedRecord.paidBy ? ` (${syncedRecord.paidBy})` : ''}
+                </span>
+              )}
             </p>
           </div>
         </div>
