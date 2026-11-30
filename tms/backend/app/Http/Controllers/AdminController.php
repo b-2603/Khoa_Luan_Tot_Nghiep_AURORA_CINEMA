@@ -4259,6 +4259,170 @@ class AdminController
         return $expression.'='.(int)$theaterId;
     }
 
+    public function accountingDashboard()
+    {
+        $theaterId = (int)$this->getCurrentTheaterId();
+        if ($this->getCurrentRole() !== 'accounting' || $theaterId <= 0) {
+            jsonResponse(array('success'=>false,'message'=>'Tổng quan tài chính dành cho Kế toán đã được phân công rạp.'),403);
+        }
+        require_once dirname(__FILE__).'/AccountingDashboardController.php';
+        $dashboard = new AccountingDashboardController($this->db, $theaterId, $this->transactionTheaterExpression());
+        $dashboard->index();
+    }
+
+    public function accountingReconciliation($method)
+    {
+        if ($this->getCurrentRole() !== 'accounting' || $this->getCurrentTheaterId() <= 0) {
+            jsonResponse(array('success'=>false,'message'=>'Chức năng này dành cho Kế toán đã được phân công rạp.'),403);
+        }
+        require_once dirname(__FILE__).'/AccountingReconciliationController.php';
+        $controller = new AccountingReconciliationController($this->db, (int)$this->getCurrentTheaterId(), $this->transactionTheaterExpression());
+        $controller->handle($method, $_SESSION['tms_user']);
+    }
+
+    public function accountingInvoices($method)
+    {
+        if ($this->getCurrentRole() !== 'accounting') {
+            jsonResponse(array('success'=>false,'message'=>'Chức năng hóa đơn dành cho tài khoản Kế toán.'),403);
+        }
+        $actor = $_SESSION['tms_user'];
+        $theaterId = (int)$this->getCurrentTheaterId();
+        if ($theaterId <= 0) {
+            jsonResponse(array('success'=>false,'message'=>'Tài khoản Kế toán chưa được phân công rạp.'),403);
+        }
+
+        $theater = $this->transactionTheaterExpression();
+        $orderFrom = " FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id
+            LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN screens sc ON sc.id=st.screen_id
+            LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id
+            INNER JOIN theaters th ON th.id={$theater}
+            LEFT JOIN users buyer ON buyer.id=IF(o.customer_id>0,o.customer_id,b.user_id) AND buyer.role='customer'";
+        $orderFields = "o.id order_id,o.order_code,th.id theater_id,th.name theater_name,
+            COALESCE(buyer.full_name,'Khách vãng lai') customer_name,o.channel,o.payment_method,
+            o.created_at order_created_at,o.subtotal,o.discount_amount,o.total_amount";
+        $orderScope = "th.id={$theaterId} AND o.status='PAID'";
+        $invoiceScope = "i.theater_id={$theaterId}";
+        $invoiceFrom = ' FROM tms_accounting_invoices i';
+        $invoiceFields = 'i.*';
+        $pendingFrom = $orderFrom.' LEFT JOIN tms_accounting_invoices i ON i.order_id=o.id';
+        $pendingScope = $orderScope.' AND i.id IS NULL AND EXISTS (SELECT 1 FROM order_items oi WHERE oi.order_id=o.id)';
+        $issued = !isset($_GET['view']) || $_GET['view'] !== 'pending';
+
+        if ($method === 'POST') {
+            $input = requestJson();
+            $orderId = isset($input['order_id']) ? (int)$input['order_id'] : 0;
+            if ($orderId <= 0) jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch cần lập hóa đơn.'),400);
+            $this->issueAccountingInvoice($actor, $orderId, $orderFields, $orderFrom, $orderScope, $theaterId);
+        }
+
+        try {
+            $from = $issued ? $invoiceFrom : $pendingFrom;
+            $scope = $issued ? $invoiceScope : $pendingScope;
+            $fields = $issued ? $invoiceFields : $orderFields;
+            $entity = $issued ? 'i' : 'o';
+            if (isset($_GET['id'])) {
+                $id = (int)$_GET['id'];
+                $result = $this->accountingInvoiceQuery("SELECT {$fields}{$from} WHERE {$scope} AND {$entity}.id={$id} LIMIT 1");
+                $detail = $result->fetch_assoc();
+                if (!$detail) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chứng từ hoặc giao dịch trong phạm vi rạp.'),404);
+                $items = $issued ? 'tms_accounting_invoice_items' : 'order_items';
+                $key = $issued ? 'invoice_id' : 'order_id';
+                $result = $this->accountingInvoiceQuery("SELECT id,item_type,item_code,item_name,quantity,unit_price FROM {$items} WHERE {$key}={$id} ORDER BY id");
+                $detail['items'] = array();
+                while ($item = $result->fetch_assoc()) $detail['items'][] = $item;
+                jsonResponse(array('success'=>true,'data'=>$detail));
+            }
+
+            $dateColumn = $issued ? 'i.issued_at' : 'o.created_at';
+            $where = $scope;
+            foreach (array('from','to') as $key) {
+                if (empty($_GET[$key])) continue;
+                $value = $_GET[$key];
+                if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts) ||
+                    (int)$parts[1] < 1000 || !checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1])) {
+                    jsonResponse(array('success'=>false,'message'=>'Ngày lọc không hợp lệ.'),400);
+                }
+                $where .= $key === 'from' ? " AND {$dateColumn}>='{$value} 00:00:00'" : " AND {$dateColumn}<='{$value} 23:59:59'";
+            }
+            if (!empty($_GET['from']) && !empty($_GET['to']) && $_GET['from'] > $_GET['to']) {
+                jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'),400);
+            }
+            if (isset($_GET['q']) && is_string($_GET['q']) && trim($_GET['q']) !== '') {
+                $term = $this->db->real_escape_string(strtr(trim($_GET['q']), array('!'=>'!!','%'=>'!%','_'=>'!_')));
+                $pattern = "'%{$term}%' ESCAPE '!'";
+                $customer = $issued ? 'i.customer_name' : "COALESCE(buyer.full_name,'Khách vãng lai')";
+                $number = $issued ? " OR i.invoice_number LIKE {$pattern}" : '';
+                $where .= " AND ({$entity}.order_code LIKE {$pattern} OR {$customer} LIKE {$pattern}{$number})";
+            }
+            $result = $this->accountingInvoiceQuery("SELECT COUNT(*) total,COALESCE(SUM({$entity}.total_amount),0) amount {$from} WHERE {$where}");
+            $summary = $result->fetch_assoc();
+            $limit = 20;
+            $pages = max(1,(int)ceil($summary['total']/$limit));
+            $page = isset($_GET['page']) ? max(1,min($pages,(int)$_GET['page'])) : 1;
+            $offset = ($page-1)*$limit;
+            $result = $this->accountingInvoiceQuery("SELECT {$fields}{$from} WHERE {$where} ORDER BY {$dateColumn} DESC,{$entity}.id DESC LIMIT {$offset},{$limit}");
+            $rows = array();
+            while ($row = $result->fetch_assoc()) $rows[] = $row;
+            $theaterResult = $this->accountingInvoiceQuery("SELECT name FROM theaters WHERE id={$theaterId}");
+            $theaterRow = $theaterResult->fetch_assoc();
+            jsonResponse(array('success'=>true,'data'=>$rows,'meta'=>array('total'=>(int)$summary['total'],
+                'amount'=>$summary['amount'],'page'=>$page,'pages'=>$pages,'theater_name'=>$theaterRow ? $theaterRow['name'] : '')));
+        } catch (Exception $error) {
+            error_log($error->getMessage());
+            jsonResponse(array('success'=>false,'message'=>'Không thể đọc dữ liệu hóa đơn.'),500);
+        }
+    }
+
+    private function accountingInvoiceQuery($sql)
+    {
+        $result = $this->db->query($sql);
+        if (!$result) throw new Exception($this->db->error);
+        return $result;
+    }
+
+    private function issueAccountingInvoice($actor, $orderId, $fields, $from, $scope, $theaterId)
+    {
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu lập hóa đơn.'),500);
+        try {
+            $locked = $this->accountingInvoiceQuery("SELECT id FROM orders WHERE id={$orderId} FOR UPDATE");
+            if (!$locked->fetch_assoc()) throw new Exception('Không tìm thấy giao dịch trong phạm vi rạp.',404);
+            $result = $this->accountingInvoiceQuery("SELECT {$fields}{$from} WHERE o.id={$orderId} AND th.id={$theaterId} LIMIT 1");
+            $order = $result->fetch_assoc();
+            if (!$order) throw new Exception('Không tìm thấy giao dịch trong phạm vi rạp.',404);
+            $existing = $this->accountingInvoiceQuery("SELECT id,invoice_number FROM tms_accounting_invoices WHERE order_id={$orderId} AND theater_id={$theaterId}");
+            if ($invoice = $existing->fetch_assoc()) {
+                if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+                jsonResponse(array('success'=>true,'data'=>$invoice,'message'=>'Giao dịch đã có hóa đơn.'));
+            }
+            $actorId = (int)$actor['id'];
+            $name = $this->db->real_escape_string($actor['full_name']);
+            $number = 'INV-'.date('Ym').'-'.str_pad((string)$orderId,6,'0',STR_PAD_LEFT);
+            $this->accountingInvoiceQuery("INSERT INTO tms_accounting_invoices
+                (order_id,order_code,theater_id,theater_name,customer_name,channel,payment_method,order_created_at,subtotal,
+                 discount_amount,total_amount,invoice_number,issued_by,issuer_name,issued_at)
+                SELECT {$fields},'{$number}',{$actorId},'{$name}',NOW(){$from} WHERE o.id={$orderId} AND {$scope}");
+            if ($this->db->affected_rows !== 1) throw new Exception('Chỉ giao dịch đã thanh toán mới được lập hóa đơn.',409);
+            $id = (int)$this->db->insert_id;
+            $this->accountingInvoiceQuery("INSERT INTO tms_accounting_invoice_items
+                (invoice_id,source_item_id,item_type,item_code,item_name,quantity,unit_price)
+                SELECT {$id},id,item_type,item_code,item_name,quantity,unit_price FROM order_items WHERE order_id={$orderId}");
+            if ($this->db->affected_rows < 1) throw new Exception('Giao dịch chưa có dòng hàng để lập hóa đơn.',409);
+            $username = $this->db->real_escape_string($actor['username']);
+            $ip = $this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '');
+            $details = $this->db->real_escape_string($number.' | '.$order['order_code']);
+            $this->accountingInvoiceQuery("INSERT INTO audit_logs (user_id,username,role,action,module,entity_type,entity_id,details,ip_address)
+                VALUES ({$actorId},'{$username}','accounting','ACCOUNTING_INVOICE_ISSUED','transactions_refunds','accounting_invoice','{$id}','{$details}','{$ip}')");
+            if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+            jsonResponse(array('success'=>true,'data'=>array('id'=>$id,'invoice_number'=>$number),'message'=>'Đã lập hóa đơn.'),201);
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            $status = (int)$error->getCode();
+            if ($status === 404 || $status === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status);
+            error_log($error->getMessage());
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hóa đơn.'),500);
+        }
+    }
+
     public function transactionCenter()
     {
         $this->ensureTransactionCenterSchema();
@@ -4332,6 +4496,130 @@ class AdminController
         )));
     }
 
+    private function transactionCaseAvailability($order, $lock = false)
+    {
+        $orderId = (int)$order['id'];
+        $result = $this->db->query("SELECT case_type,status,amount FROM tms_transaction_cases WHERE order_id={$orderId} AND status IN ('pending','approved','completed')".($lock ? ' FOR UPDATE' : ''));
+        if (!$result) throw new Exception($this->db->error);
+        $refunded = 0.0;
+        $financialOpen = false;
+        $exceptionOpen = false;
+        while ($case = $result->fetch_assoc()) {
+            if ($case['status'] === 'completed') {
+                if ($case['case_type'] === 'refund') $refunded += (float)$case['amount'];
+            } elseif ($case['case_type'] === 'exception') {
+                $exceptionOpen = true;
+            } else {
+                $financialOpen = true;
+            }
+        }
+        $remaining = max(0, round((float)$order['total_amount'] - $refunded, 2));
+        $paid = strtoupper($order['status']) === 'PAID';
+        return array(
+            'refunded' => $refunded,
+            'remaining' => $remaining,
+            'financial_open' => $financialOpen,
+            'allowed' => array(
+                'cancel' => $paid && !$financialOpen && $refunded == 0,
+                'refund' => $paid && !$financialOpen && $remaining > 0,
+                'exception' => !$exceptionOpen
+            )
+        );
+    }
+
+    public function transactionCasePreview()
+    {
+        if (!in_array($this->getCurrentRole(), array('super_admin','cinema_admin','supervisor','accounting'), true)) {
+            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xem giao dịch này.'),403);
+        }
+        $this->ensureTransactionCenterSchema();
+        $orderId = (int)$_GET['order_id'];
+        $theater = $this->transactionTheaterExpression();
+        $scope = $this->transactionCenterScope($theater, 0);
+        $order = $this->row("SELECT o.id,o.order_code,o.total_amount,o.subtotal,o.discount_amount,o.voucher_code,
+            o.status,o.channel,o.payment_method,o.created_at,o.booking_id,o.pos_shift_id,
+            COALESCE(th.name,'Chưa xác định rạp') theater_name,
+            COALESCE(cu.full_name,'Khách vãng lai') customer_name,cu.phone customer_phone,pu.full_name cashier_name
+            FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id
+            LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN screens sc ON sc.id=st.screen_id
+            LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id
+            LEFT JOIN theaters th ON th.id={$theater} LEFT JOIN users cu ON cu.id=o.customer_id
+            WHERE o.id={$orderId} AND {$scope} LIMIT 1");
+        if (!$order) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.'),404);
+        try {
+            $availability = $this->transactionCaseAvailability($order);
+            $items = $this->db->query("SELECT id,item_name,item_type,item_code,quantity,unit_price FROM order_items WHERE order_id={$orderId} ORDER BY id");
+            if (!$items) throw new Exception($this->db->error);
+            $order['items'] = array();
+            while ($item = $items->fetch_assoc()) $order['items'][] = $item;
+        } catch (Exception $error) {
+            error_log($error->getMessage());
+            jsonResponse(array('success'=>false,'message'=>'Không thể đọc chi tiết giao dịch.'),500);
+        }
+        $order['availability'] = $availability;
+        jsonResponse(array('success'=>true,'data'=>$order));
+    }
+
+    private function logTransactionCase($id, $actorId, $role, $action, $details)
+    {
+        $session = $_SESSION['tms_user'];
+        $username = $this->db->real_escape_string($session['username']);
+        $role = $this->db->real_escape_string($role);
+        $details = $this->db->real_escape_string($details);
+        $ip = $this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '');
+        if (!$this->db->query("INSERT INTO audit_logs (user_id,username,role,action,module,entity_type,entity_id,details,ip_address)
+            VALUES ({$actorId},'{$username}','{$role}','{$action}','transactions_refunds','transaction_case','{$id}','{$details}','{$ip}')")) {
+            throw new Exception($this->db->error);
+        }
+    }
+
+    private function createTransactionCase($input, $actorId, $actorNameEsc, $role)
+    {
+        $orderId = isset($input['order_id']) ? (int)$input['order_id'] : 0;
+        $type = isset($input['case_type']) && is_string($input['case_type']) ? $input['case_type'] : '';
+        $reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : '';
+        $amountInput = isset($input['amount']) ? $input['amount'] : null;
+        if (!$orderId || !in_array($type, array('cancel','refund','exception'), true) || !preg_match('/^.{5,500}$/usD', $reason)) {
+            jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch, loại nghiệp vụ và nhập lý do từ 5 đến 500 ký tự.'),400);
+        }
+        if ($type === 'refund' && (!is_scalar($amountInput) || !preg_match('/^\d{1,10}(\.\d{1,2})?$/D', (string)$amountInput) || (float)$amountInput <= 0)) {
+            jsonResponse(array('success'=>false,'message'=>'Nhập số tiền hoàn lớn hơn 0, tối đa hai chữ số thập phân.'),400);
+        }
+        $theater = $this->transactionTheaterExpression();
+        $scope = $this->transactionCenterScope($theater, 0);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu tạo hồ sơ.'),500);
+        try {
+            $result = $this->db->query("SELECT o.id,o.order_code,o.total_amount,o.status,{$theater} theater_id
+                FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id
+                LEFT JOIN screens sc ON sc.id=st.screen_id LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id
+                LEFT JOIN pos_users pu ON pu.id=o.cashier_id WHERE o.id={$orderId} AND {$scope} LIMIT 1 FOR UPDATE");
+            if (!$result) throw new Exception($this->db->error);
+            $order = $result->fetch_assoc();
+            if (!$order) throw new Exception('Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.',404);
+            $availability = $this->transactionCaseAvailability($order, true);
+            if (!$availability['allowed'][$type]) throw new Exception('Giao dịch hiện không đủ điều kiện tạo hồ sơ loại này. Hãy tải lại chi tiết.',409);
+            $amount = $type === 'cancel' ? (float)$order['total_amount'] : ($type === 'refund' ? (float)$amountInput : 0);
+            if ($amount > $availability['remaining']) throw new Exception('Số tiền hoàn vượt quá số dư có thể hoàn.',400);
+            $amountSql = number_format($amount, 2, '.', '');
+            $reasonEsc = $this->db->real_escape_string($reason);
+            $theaterId = (int)$order['theater_id'];
+            if (!$this->db->query("INSERT INTO tms_transaction_cases (order_id,theater_id,case_type,reason,amount,status,requested_by,requester_name,created_at)
+                VALUES ({$orderId},{$theaterId},'{$type}','{$reasonEsc}',{$amountSql},'pending',{$actorId},'{$actorNameEsc}',NOW())")) {
+                throw new Exception($this->db->error);
+            }
+            $id = (int)$this->db->insert_id;
+            $this->logTransactionCase($id, $actorId, $role, 'TRANSACTION_CASE_CREATED', $order['order_code'].' | '.$type.' | '.$amountSql.' | '.$reason);
+            if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            $status = (int)$error->getCode();
+            if (in_array($status, array(400,404,409), true)) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status);
+            error_log($error->getMessage());
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hồ sơ nghiệp vụ.'),500);
+        }
+        jsonResponse(array('success'=>true,'data'=>array('id'=>$id),'message'=>'Đã tạo hồ sơ và gửi chờ phê duyệt.'),201);
+    }
+
     public function updateTransactionCenter()
     {
         $this->ensureTransactionCenterSchema();
@@ -4342,27 +4630,10 @@ class AdminController
         $actorName=!empty($_SESSION['tms_user']['full_name'])?trim((string)$_SESSION['tms_user']['full_name']):'Người dùng TMS';
         $actorNameEsc=$this->db->real_escape_string($actorName);
 
-        if ($method==='POST') {
-            $orderId=isset($input['order_id'])?(int)$input['order_id']:0;
-            $type=isset($input['case_type'])?strtolower(trim((string)$input['case_type'])):'';
-            $reason=isset($input['reason'])?trim((string)$input['reason']):'';
-            if (!$orderId||!in_array($type,array('cancel','refund','exception'),true)||strlen($reason)<5) jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn giao dịch, loại nghiệp vụ và nhập lý do ít nhất 5 ký tự.'),400);
-            $theaterExpr=$this->transactionTheaterExpression();
-            $scope=$this->transactionCenterScope($theaterExpr,0);
-            $order=$this->row("SELECT o.id,o.order_code,o.total_amount,o.status,{$theaterExpr} theater_id FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN screens sc ON sc.id=st.screen_id LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id WHERE o.id={$orderId} AND {$scope} LIMIT 1");
-            if (!$order) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.'),404);
-            if (in_array($type,array('cancel','refund'),true)&&strtoupper($order['status'])!=='PAID') jsonResponse(array('success'=>false,'message'=>'Chỉ giao dịch đã thanh toán mới được tạo yêu cầu hủy hoặc hoàn tiền.'),409);
-            if ((int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases WHERE order_id={$orderId} AND case_type='".$this->db->real_escape_string($type)."' AND status IN ('pending','approved')")) jsonResponse(array('success'=>false,'message'=>'Giao dịch đã có hồ sơ cùng loại đang được xử lý.'),409);
-            $amount=isset($input['amount'])?(float)$input['amount']:(float)$order['total_amount'];
-            if ($amount<0||$amount>(float)$order['total_amount']) jsonResponse(array('success'=>false,'message'=>'Số tiền xử lý không được vượt quá giá trị giao dịch.'),400);
-            if ($type==='exception') $amount=0;
-            $reasonEsc=$this->db->real_escape_string($reason);
-            $actorSql=$actorId>0?$actorId:'NULL';
-            if (!$this->db->query("INSERT INTO tms_transaction_cases (order_id,theater_id,case_type,reason,amount,status,requested_by,requester_name,created_at) VALUES ({$orderId},".(int)$order['theater_id'].",'{$type}','{$reasonEsc}',{$amount},'pending',{$actorSql},'{$actorNameEsc}',NOW())")) jsonResponse(array('success'=>false,'message'=>'Không thể tạo hồ sơ nghiệp vụ: '.$this->db->error),500);
-            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('".$this->db->real_escape_string(!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system')."','TRANSACTION_CASE_CREATED','Tạo hồ sơ {$type} cho ".$this->db->real_escape_string($order['order_code'])."','".$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'')."')");
-            jsonResponse(array('success'=>true,'message'=>'Đã tạo hồ sơ nghiệp vụ và lưu vào aurora_db.'),201);
+        if (!in_array($role, array('super_admin','cinema_admin','supervisor','accounting'), true) || $actorId <= 0) {
+            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xử lý hồ sơ.'),403);
         }
-
+        if ($method === 'POST') $this->createTransactionCase($input, $actorId, $actorNameEsc, $role);
         $id=isset($input['id'])?(int)$input['id']:0;
         $decision=isset($input['decision'])?strtolower(trim((string)$input['decision'])):'';
         $note=isset($input['note'])?trim((string)$input['note']):'';
@@ -4375,27 +4646,43 @@ class AdminController
         if ($decision==='completed'&&!in_array($role,array('super_admin','cinema_admin','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xác nhận hoàn tất nghiệp vụ tài chính.'),403);
         if ($decision==='completed'&&$case['status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Hồ sơ phải được phê duyệt trước khi hoàn tất.'),409);
         if ($decision!=='completed'&&$case['status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Hồ sơ đã được xử lý trước đó. Hãy tải lại dữ liệu.'),409);
-        if ($decision==='rejected'&&strlen($note)<3) jsonResponse(array('success'=>false,'message'=>'Vui lòng ghi rõ lý do từ chối.'),400);
+        if (!preg_match('/^.{0,500}$/usD', $note) || ($decision==='rejected' && !preg_match('/^.{3,500}$/usD', $note))) {
+            jsonResponse(array('success'=>false,'message'=>'Ghi chú tối đa 500 ký tự. Lý do từ chối cần ít nhất 3 ký tự.'),400);
+        }
+        if ($decision === 'completed' && $case['case_type'] !== 'refund') {
+            jsonResponse(array('success'=>false,'message'=>'Thao tác hoàn tất chỉ áp dụng cho hồ sơ hoàn tiền.'),409);
+        }
         $noteEsc=$this->db->real_escape_string($note);
         $actorSql=$actorId>0?$actorId:'NULL';
-        $this->beginDbTransaction();
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu xử lý hồ sơ.'),500);
         try {
-            $completedSql=$decision==='completed'?',completed_at=NOW()':'';
-            if (!$this->db->query("UPDATE tms_transaction_cases SET status='{$decision}',reviewed_by={$actorSql},reviewer_name='{$actorNameEsc}',review_note='{$noteEsc}',reviewed_at=NOW(),updated_at=NOW(){$completedSql} WHERE id={$id}")) throw new Exception($this->db->error);
+            $orderId = (int)$case['order_id'];
+            $result = $this->db->query("SELECT id,total_amount,status FROM orders WHERE id={$orderId} FOR UPDATE");
+            if (!$result) throw new Exception($this->db->error);
+            $order = $result->fetch_assoc();
+            if (!$order || ($case['case_type'] !== 'exception' && $decision !== 'rejected' && strtoupper($order['status']) !== 'PAID')) {
+                throw new Exception('Trạng thái giao dịch đã thay đổi. Hãy tải lại dữ liệu.',409);
+            }
+            $expected = $decision === 'completed' ? 'approved' : 'pending';
+            $reviewSql = $decision === 'completed' ? 'completed_at=NOW()' :
+                "reviewed_by={$actorSql},reviewer_name='{$actorNameEsc}',review_note='{$noteEsc}',reviewed_at=NOW()";
+            if (!$this->db->query("UPDATE tms_transaction_cases SET status='{$decision}',updated_at=NOW(),{$reviewSql} WHERE id={$id} AND status='{$expected}'")) throw new Exception($this->db->error);
+            if ($this->db->affected_rows !== 1) throw new Exception('Hồ sơ vừa được xử lý. Hãy tải lại dữ liệu.',409);
             if ($decision==='approved'&&$case['case_type']==='cancel') {
-                if (!$this->db->query("UPDATE orders SET status='CANCELLED',updated_at=NOW() WHERE id=".(int)$case['order_id'])) throw new Exception($this->db->error);
+                if (!$this->db->query("UPDATE orders SET status='CANCELLED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error);
             }
             if ($decision==='completed'&&$case['case_type']==='refund') {
-                if (!$this->db->query("UPDATE orders SET status='REFUNDED',updated_at=NOW() WHERE id=".(int)$case['order_id'])) throw new Exception($this->db->error);
+                $availability = $this->transactionCaseAvailability($order, true);
+                if (round($availability['refunded'], 2) > (float)$order['total_amount']) throw new Exception('Tổng tiền hoàn vượt giá trị giao dịch.',409);
+                if ($availability['remaining'] == 0 && !$this->db->query("UPDATE orders SET status='REFUNDED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error);
             }
-            $usernameEsc=$this->db->real_escape_string(!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system');
-            $detailsEsc=$this->db->real_escape_string('Hồ sơ #'.$id.' · '.$decision.' · '.$case['order_code']);
-            $ipEsc=$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR'])?$_SERVER['REMOTE_ADDR']:'');
-            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$usernameEsc}','TRANSACTION_CASE_REVIEWED','{$detailsEsc}','{$ipEsc}')");
+            $this->logTransactionCase($id, $actorId, $role, 'TRANSACTION_CASE_REVIEWED', $case['order_code'].' | '.$decision.' | '.$note);
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ: '.$error->getMessage()),500);
+            if ((int)$error->getCode() === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),409);
+            error_log($error->getMessage());
+            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ nghiệp vụ.'),500);
         }
         jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt hồ sơ.':($decision==='rejected'?'Đã từ chối hồ sơ.':'Đã hoàn tất nghiệp vụ hoàn tiền.')));
     }

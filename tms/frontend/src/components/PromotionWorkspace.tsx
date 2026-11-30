@@ -1,8 +1,9 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, BadgeCheck, Check, CheckCircle2, ChevronRight, Clock3, Edit3, Eye, Gift, ImagePlus, Megaphone, Package, Pause, Plus, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Sparkles, Tag, Ticket, Trash2, UploadCloud, Users, X } from 'lucide-react';
 import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput';
 import './PromotionWorkspace.css';
 import './PromotionApprovalWorkspace.css';
+import PromotionReviewDialog, { type Decision, type ReviewDetail } from './PromotionReviewDialog';
 
 type Row = Record<string, any> & { id: number };
 type ConfirmAction = (message: string, action: () => void | Promise<void>, title?: string, confirmLabel?: string) => void;
@@ -38,8 +39,8 @@ const date = (value: any) => formatVietnameseDate(value ? String(value) : '', '�
 const benefitTypeLabel:Record<string,string>={percent:'Giảm theo phần trăm',amount:'Giảm số tiền cố định',gift_product:'Tặng sản phẩm / combo',buy_x_get_y:'Mua X tặng Y',free_ticket:'Tặng vé xem phim',membership_bonus:'Tặng điểm / nâng hạng',other:'Quyền lợi khác'};
 const offer = (row: Row) => {const type=row.benefit_type||row.discount_type;if(type==='percent')return `${Number(row.discount_value)}%`;if(type==='amount')return money(row.discount_value);if(type==='gift_product')return `Tặng ${Number(row.gift_quantity||1)} ${row.gift_product_name||row.benefit_title||'quà tặng'}`;return row.benefit_title||benefitTypeLabel[type]||'Quyền lợi đặc biệt'};
 
-async function request(apiBase: string, suffix: string, options?: RequestInit) {
-  const response = await fetch(`${apiBase}?action=marketing-promotions${suffix}`, { credentials: 'include', cache: 'no-store', ...options });
+async function request(apiBase: string, suffix: string, options?: RequestInit, action = 'marketing-promotions') {
+  const response = await fetch(`${apiBase}?action=${action}${suffix}`, { credentials: 'include', cache: 'no-store', ...options });
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.message || 'Không thể xử lý chương trình khuyến mãi.');
   return result;
@@ -136,13 +137,13 @@ export function MarketingPromotionWorkspace({ apiBase, notify, requestConfirm }:
         {step === 3 && <section><div className="promo-section-title"><Sparkles/><div><h3>Hình ảnh & trình bày trên Customer</h3><p>Tải ảnh chiến dịch và kiểm tra thẻ hiển thị trước khi gửi duyệt.</p></div></div><div className="promotion-creative-layout"><aside className="promotion-image-uploader"><button type="button" className={form.image_url?'has-image':''} disabled={uploading} onClick={()=>imageInputRef.current?.click()}>{form.image_url?<img src={form.image_url} alt="Ảnh chương trình"/>:<><ImagePlus/><b>{uploading?'Đang tải ảnh…':'Tải ảnh chương trình'}</b><span>JPG, PNG, WebP · tối đa 8 MB<br/>Tối thiểu 600 × 300 px</span></>}<em><UploadCloud/>{form.image_url?'Thay ảnh':'Chọn ảnh'}</em></button><input ref={imageInputRef} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={uploadImage}/>{form.image_url&&<button type="button" className="remove-promotion-image" onClick={()=>setForm({...form,image_url:''})}>Xóa ảnh hiện tại</button>}</aside><div className="promo-form-grid"><label><span>Nhóm chương trình</span><select value={form.category} onChange={e=>setForm({...form,category:e.target.value})}><option value="ticket">Vé xem phim</option><option value="combo">Combo &amp; F&amp;B</option><option value="member">Thành viên</option><option value="event">Sự kiện</option></select></label><label><span>Nhãn nổi bật</span><input maxLength={60} value={form.badge_text} onChange={e=>setForm({...form,badge_text:e.target.value})}/></label><label><span>Màu chủ đạo</span><div className="promotion-color-field"><input type="color" value={form.theme_color} onChange={e=>setForm({...form,theme_color:e.target.value})}/><b>{form.theme_color}</b></div></label><label className="check"><input type="checkbox" checked={form.is_featured} onChange={e=>setForm({...form,is_featured:e.target.checked})}/><span>Ưu đãi nổi bật trên Customer</span></label></div></div><PromotionPreview row={form}/></section>}
         {step === 4 && <section><div className="promo-section-title"><ShieldCheck/><div><h3>Kiểm tra trước khi lưu</h3><p>Bản nháp chưa hiển thị trên Customer cho đến khi Admin Tổng duyệt và Marketing phát hành.</p></div></div><PromotionPreview row={form}/><div className="promo-review-grid"><article><small>Ưu đãi</small><b>{offer(form)}</b><span>Đơn tối thiểu {money(form.min_order_amount)}</span></article><article><small>Hiệu lực</small><b>{date(form.start_date)}</b><span>đến {date(form.end_date)}</span></article><article><small>Đối tượng</small><b>{form.audience === 'all' ? 'Mọi khách hàng' : form.audience}</b><span>{categoryLabel[form.category]}</span></article></div></section>}
       </div>
-      <footer><div><ShieldCheck/><span>Dữ liệu lưu trực tiếp trong aurora_db</span></div>{step > 1 && <button type="button" onClick={() => setStep(step - 1)}>Quay lại</button>}{step < 4 ? <button type="button" className="primary" onClick={() => setStep(step + 1)}>Tiếp tục<ChevronRight/></button> : <button disabled={saving} className="primary"><Save/>{saving ? 'Đang lưu…' : 'Lưu bản nháp'}</button>}</footer>
+      <footer>{step > 1 && <button type="button" onClick={() => setStep(step - 1)}>Quay lại</button>}{step < 4 ? <button type="button" className="primary" onClick={() => setStep(step + 1)}>Tiếp tục<ChevronRight/></button> : <button disabled={saving} className="primary"><Save/>{saving ? 'Đang lưu…' : 'Lưu bản nháp'}</button>}</footer>
     </form></div>}
     {viewing && <PromotionDetail row={viewing} onClose={() => setViewing(null)} />}
   </div>;
 }
 
-function PromotionDetail({ row, onClose, review }: { row: Row; onClose: () => void; review?: React.ReactNode }) {
+function PromotionDetail({ row, onClose }: { row: Row; onClose: () => void }) {
   const monetary=['percent','amount'].includes(row.benefit_type||row.discount_type);
   return <div className="promo-modal-backdrop" onMouseDown={event => event.currentTarget === event.target && onClose()}><article className="promo-detail">
     <header><div><span>HỒ SƠ KHUYẾN MÃI · {row.promotion_code}</span><h2>{row.name}</h2><p><ApprovalBadge value={row.approval_status}/><PublicationBadge value={row.publication_status}/></p></div><button onClick={onClose}><X/></button></header>
@@ -151,18 +152,101 @@ function PromotionDetail({ row, onClose, review }: { row: Row; onClose: () => vo
       <article><small>Thời gian</small><b>{date(row.start_date)}</b><span>đến {date(row.end_date)}</span></article>
       <article><small>Đối tượng</small><b>{row.audience === 'all' ? 'Mọi khách hàng' : row.audience}</b><span>{categoryLabel[row.category]}</span></article>
       <article><small>Giới hạn</small><b>{Number(row.usage_limit) ? `${Number(row.usage_limit).toLocaleString('vi-VN')} lượt` : 'Không giới hạn'}</b><span>{Number(row.voucher_used_count || 0)} lượt đã dùng</span></article>
-    </section><section className="promo-copy">{row.admin_objective&&<><h3>Mục tiêu do Admin Tổng giao</h3><p>{row.admin_objective}</p></>}<h3>Nội dung chương trình</h3><p>{row.details || row.description}</p>{row.benefit_description&&<><h3>Chi tiết quyền lợi</h3><p>{row.benefit_description}</p></>}<h3>Điều kiện áp dụng</h3><p>{row.terms_text}</p>{row.coordination_note&&<><h3>Ghi chú phối hợp</h3><p>{row.coordination_note}</p></>}{row.assignment_labels&&<><h3>Đơn vị thực hiện</h3><p>{row.assignment_labels}</p></>}{row.redemption_instructions&&<><h3>Cách nhận quyền lợi</h3><p>{row.redemption_instructions}</p></>}</section>{row.review_note && <section className="promo-review-note"><AlertTriangle/><div><b>Phản hồi của Admin Tổng</b><p>{row.review_note}</p><small>{row.reviewed_by} · {row.reviewed_at}</small></div></section>}</div>{review}
+    </section><section className="promo-copy">{row.admin_objective&&<><h3>Mục tiêu do Admin Tổng giao</h3><p>{row.admin_objective}</p></>}<h3>Nội dung chương trình</h3><p>{row.details || row.description}</p>{row.benefit_description&&<><h3>Chi tiết quyền lợi</h3><p>{row.benefit_description}</p></>}<h3>Điều kiện áp dụng</h3><p>{row.terms_text}</p>{row.coordination_note&&<><h3>Ghi chú phối hợp</h3><p>{row.coordination_note}</p></>}{row.assignment_labels&&<><h3>Đơn vị thực hiện</h3><p>{row.assignment_labels}</p></>}{row.redemption_instructions&&<><h3>Cách nhận quyền lợi</h3><p>{row.redemption_instructions}</p></>}</section>{row.review_note && <section className="promo-review-note"><AlertTriangle/><div><b>Phản hồi của Admin Tổng</b><p>{row.review_note}</p><small>{row.reviewed_by} · {row.reviewed_at}</small></div></section>}</div>
   </article></div>;
 }
 
-export function PromotionApprovalWorkspace({ apiBase, notify, requestConfirm, initialStatus = 'pending_approval' }: Props & { initialStatus?: string }) {
-  const [rows, setRows] = useState<Row[]>([]), [summary, setSummary] = useState<any>({}), [loading, setLoading] = useState(true), [query, setQuery] = useState(''), [status, setStatus] = useState(initialStatus), [selected, setSelected] = useState<Row | null>(null), [decision, setDecision] = useState<'approved'|'revision_requested'|null>(null), [note, setNote] = useState(''), [saving, setSaving] = useState(false);
-  const load = useCallback(async () => { setLoading(true); try { const params = new URLSearchParams(); if(query)params.set('q',query);if(status!=='all')params.set('approval_status',status);const result=await request(apiBase,`&${params}`);setRows(result.data||[]);setSummary(result.meta?.summary||{}); } catch(error){notify(error instanceof Error?error.message:'Không thể tải hàng đợi duyệt.')} finally{setLoading(false)} },[apiBase,notify,query,status]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]);
-  const open = (row: Row) => { setSelected(row); setDecision(null); setNote(''); };
-  const executeReview = () => { if(!selected||!decision)return;const label=decision==='approved'?'Phê duyệt kế hoạch':'Gửi yêu cầu sửa';requestConfirm(decision==='approved'?'Sau khi duyệt, Marketing sẽ được phép tạo chương trình từ đúng nội dung hồ sơ này.':'Hồ sơ sẽ được trả lại Marketing để cập nhật.',async()=>{setSaving(true);try{const result=await request(apiBase,'',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:selected.id,operation:'review',decision,note})});notify(result.message);setSelected(null);await load();}catch(error){notify(error instanceof Error?error.message:'Không thể lưu quyết định.')}finally{setSaving(false)}},label,decision==='approved'?'Phê duyệt':'Gửi lại'); };
-  const stats = useMemo(() => [['Chờ xử lý',summary.pending||0,Clock3,'amber'],['Đã phê duyệt',summary.approved||0,CheckCircle2,'green'],['Yêu cầu sửa',summary.revision||0,RotateCcw,'rose'],['Đã phát hành',summary.published||0,Megaphone,'blue']] as const,[summary]);
-  return <div className="promotion-workspace admin-promotion-workspace"><section className="promo-kpis">{stats.map(([label,value,Icon,tone])=><article key={label}><span className={tone}><Icon/></span><div><small>{label}</small><b>{value}</b><em>Hồ sơ khuyến mãi</em></div></article>)}</section><section className="promo-board"><div className="promo-tools admin"><label><Search/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm mã hoặc tên chương trình…"/></label><nav>{[['pending_approval','Chờ duyệt',summary.pending],['approved','Đã duyệt',summary.approved],['revision_requested','Yêu cầu sửa',summary.revision],['all','Tất cả',summary.total]].map(([key,label,count])=><button key={String(key)} className={status===key?'active':''} onClick={()=>setStatus(String(key))}>{label}<b>{Number(count||0)}</b></button>)}</nav></div>{loading?<div className="promo-state"><RefreshCw className="spin"/><b>Đang tải hàng đợi từ aurora_db…</b></div>:rows.length?<div className="promo-approval-list">{rows.map(row=><article key={row.id} className={row.approval_status}><div className="promo-title-cell"><i style={{background:row.theme_color||'#D99A1B'}}><Gift/></i><div><code>{row.promotion_code}</code><h3>{row.name}</h3><span>{row.creator_name||'Marketing'} · gửi {date(row.submitted_at)}</span></div></div><div className="promo-approval-metrics"><span><small>Ưu đãi</small><b>{offer(row)}</b></span><span><small>Thời gian</small><b>{date(row.start_date)} – {date(row.end_date)}</b></span><span><small>Đối tượng</small><b>{row.audience==='all'?'Mọi khách hàng':row.audience}</b></span></div><aside><ApprovalBadge value={row.approval_status}/><button onClick={()=>open(row)}>{row.approval_status==='pending_approval'?'Xem & xử lý':'Xem hồ sơ'}<ChevronRight/></button></aside></article>)}</div>:<div className="promo-state"><CheckCircle2/><b>Không có hồ sơ trong nhóm này</b><span>Kế hoạch Marketing gửi duyệt sẽ xuất hiện tại đây.</span></div>}</section>{selected&&<PromotionDetail row={selected} onClose={()=>setSelected(null)} review={selected.approval_status==='pending_approval'?<section className="promo-decision"><header><ShieldCheck/><div><h3>Quyết định của Admin Tổng</h3><p>Marketing chỉ được phát hành sau khi hồ sơ được phê duyệt.</p></div></header><div className="promo-decision-options"><button className={decision==='approved'?'selected approve':''} onClick={()=>setDecision('approved')}><CheckCircle2/><span><b>Phê duyệt kế hoạch</b><small>Cho phép Marketing tạo chương trình</small></span></button><button className={decision==='revision_requested'?'selected revise':''} onClick={()=>setDecision('revision_requested')}><RotateCcw/><span><b>Yêu cầu chỉnh sửa</b><small>Trả hồ sơ kèm phản hồi cụ thể</small></span></button></div><label><span>Ý kiến phê duyệt {decision==='revision_requested'&&<em>*</em>}</span><textarea value={note} onChange={e=>setNote(e.target.value)} placeholder={decision==='approved'?'Ghi chú thêm cho Marketing (không bắt buộc)…':'Nêu rõ nội dung, điều kiện hoặc số liệu cần chỉnh sửa…'}/></label><button className={`promo-review-submit ${decision||''}`} disabled={!decision||saving} onClick={executeReview}>{saving?<RefreshCw className="spin"/>:decision==='approved'?<Check/>:<Send/>}{saving?'Đang xử lý…':decision==='approved'?'Phê duyệt và cho phép tạo':'Gửi Marketing chỉnh sửa'}</button></section>:undefined}/>}</div>;
+export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initialStatus = 'pending_approval' }: Pick<Props, 'apiBase' | 'notify'> & { initialStatus?: string; canReview: boolean }) {
+  const [rows,setRows] = useState<Row[]>([]);
+  const [summary,setSummary] = useState<Record<string,number>>({});
+  const [loading,setLoading] = useState(true);
+  const [query,setQuery] = useState('');
+  const [status,setStatus] = useState(initialStatus);
+  const [selection,setSelection] = useState<{ id: number; name: string }>();
+  const [detail,setDetail] = useState<ReviewDetail>();
+  const [detailLoading,setDetailLoading] = useState(false);
+  const [detailError,setDetailError] = useState('');
+  const [detailVersion,setDetailVersion] = useState(0);
+  const approveRequest = useCallback((suffix: string, options?: RequestInit) =>
+    request(apiBase, suffix, options, 'promotion-plan-approvals'), [apiBase]);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (query.trim()) params.set('q', query.trim());
+      if (status !== 'all') params.set('approval_status',status);
+      const result = await approveRequest('&'+params, { signal });
+      if (!signal?.aborted) { setRows(result.data); setSummary(result.meta.summary); }
+    } catch (reason) {
+      if (!signal?.aborted) notify(reason instanceof Error ? reason.message : 'Không thể tải hàng đợi duyệt.');
+    } finally {
+      if (!signal?.aborted) setLoading(false);
+    }
+  }, [approveRequest, notify, query, status]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => void load(controller.signal), query ? 250 : 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [load, query]);
+
+  useEffect(() => {
+    if (!selection) return;
+    const controller = new AbortController();
+    setDetailLoading(true);
+    setDetailError('');
+    setDetail(undefined);
+    approveRequest('&view=approval_detail&id='+selection.id, { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setDetail(result.data); })
+      .catch(reason => { if (!controller.signal.aborted) setDetailError(reason instanceof Error ? reason.message : 'Không thể đọc hồ sơ.'); })
+      .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
+    return () => controller.abort();
+  }, [approveRequest, selection, detailVersion]);
+
+  async function review(decision: Decision, note: string) {
+    if (!canReview || !detail) throw new Error('Hồ sơ chưa sẵn sàng để xử lý.');
+    const result = await approveRequest('', {
+      method: 'PUT', headers: { 'Content-Type':'application/json' },
+      body: JSON.stringify({ id: detail.id, operation: 'review', decision, note, expected_updated_at: detail.updated_at }),
+    });
+    setSelection(undefined);
+    notify(result.message);
+    await load();
+  }
+
+  const stats = [
+    ['Chờ xử lý',summary.pending,Clock3,'amber'],['Đã phê duyệt',summary.approved,CheckCircle2,'green'],
+    ['Yêu cầu sửa',summary.revision,RotateCcw,'rose'],['Đã phát hành',summary.published,Megaphone,'blue'],
+  ] as const;
+  const filters = [['pending_approval','Chờ duyệt',summary.pending],['approved','Đã duyệt',summary.approved],['revision_requested','Yêu cầu sửa',summary.revision],['all','Tất cả',summary.total]] as const;
+
+  return <div className="promotion-workspace admin-promotion-workspace">
+    <section className="promo-kpis">{stats.map(([label,value,Icon,tone]) => <article key={label}>
+      <span className={tone}><Icon /></span><div><small>{label}</small><b>{value ?? 0}</b><em>Hồ sơ khuyến mãi</em></div>
+    </article>)}</section>
+    <section className="promo-board">
+      <div className="promo-tools admin">
+        <label><Search /><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm mã hoặc tên chương trình…" /></label>
+        <nav>{filters.map(([key,label,value]) => <button type="button" key={key} className={status===key?'active':''} onClick={()=>setStatus(key)}>{label}<b>{value ?? 0}</b></button>)}</nav>
+      </div>
+      {loading ? <div className="promo-state"><RefreshCw className="spin" /><b>Đang tải hàng đợi…</b></div>
+      : rows.length ? <div className="promo-approval-list">{rows.map(row => <article key={row.id} className={row.approval_status}>
+        <div className="promo-title-cell"><i style={{background:row.theme_color||'#D99A1B'}}><Gift /></i><div><code>{row.promotion_code}</code><h3>{row.name}</h3><span>{row.creator_name||'Marketing'} · Gửi {date(row.submitted_at)}</span></div></div>
+        <div className="promo-approval-metrics">
+          <span><small>Ưu đãi</small><b>{offer(row)}</b></span>
+          <span><small>Thời gian</small><b>{date(row.start_date)} – {date(row.end_date)}</b></span>
+          <span><small>Đối tượng</small><b>{row.audience==='all'?'Mọi khách hàng':row.audience}</b></span>
+        </div>
+        <aside><ApprovalBadge value={row.approval_status}/><button type="button" onClick={()=>{setDetail(undefined);setDetailError('');setDetailLoading(true);setSelection({id:Number(row.id),name:row.name});}}>{canReview&&row.approval_status==='pending_approval'?'Xem & xử lý':'Xem hồ sơ'}<ChevronRight /></button></aside>
+      </article>)}</div>
+      : <div className="promo-state"><CheckCircle2 /><b>Không có hồ sơ trong nhóm này</b></div>}
+    </section>
+    {selection && <PromotionReviewDialog key={selection.id} title={selection.name} detail={detail} loading={detailLoading} error={detailError}
+      canReview={canReview} offer={detail && offer(detail)} badges={detail && <><ApprovalBadge value={detail.approval_status}/><PublicationBadge value={detail.publication_status}/></>}
+      preview={detail?.description?.trim() ? <PromotionPreview row={detail} /> : undefined}
+      onClose={()=>setSelection(undefined)} onRetry={()=>setDetailVersion(value=>value+1)} onReview={review} />}
+  </div>;
 }
 
 export function PromotionManagementWorkspace({ apiBase, notify, requestConfirm }: Props) {

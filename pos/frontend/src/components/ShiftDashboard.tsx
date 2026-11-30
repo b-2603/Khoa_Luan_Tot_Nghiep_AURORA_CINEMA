@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { ArrowRight, CalendarDays, CheckCircle, Clock3, IdCard, KeyRound, LogOut, MapPin, Monitor, PowerOff, RefreshCw, ShieldCheck, ShoppingBag, WalletCards, X, AlertTriangle } from 'lucide-react';
+import { ArrowRight, CalendarDays, CheckCircle, Clock3, IdCard, LogOut, MapPin, Monitor, PowerOff, RefreshCw, ShoppingBag, WalletCards, X, AlertTriangle } from 'lucide-react';
 
 export interface ShiftInfo {
   cinemaName: string;
@@ -136,8 +136,8 @@ export default function ShiftDashboard({
             <div className="shift-welcome-copy"><span>PHIÊN BÁN HÀNG ĐÃ SẴN SÀNG</span><h1>Xin chào,<br/>{data.staffName.split(/\s+/).slice(-2).join(' ')}</h1><p>Kiểm tra thông tin bàn giao trước khi bắt đầu phục vụ khách hàng.</p></div>
           </div>
           <div className="shift-location"><MapPin size={18}/><div><small>ĐỊA ĐIỂM LÀM VIỆC</small><b>{data.cinemaName}</b><span>{data.counter}</span></div></div>
-          <div className="shift-authorized"><KeyRound size={17}/><div><b>Đã được cấp quyền bán hàng</b><span>Phiên được Admin Rạp hoặc Supervisor xác nhận.</span></div><CheckCircle size={17}/></div>
-          <div className="shift-security"><ShieldCheck size={17}/><p><b>Phiên được bảo vệ</b><span>Mọi giao dịch được ghi nhận trong Aurora DB.</span></p></div>
+
+
         </aside>
 
         <main className="shift-overview">

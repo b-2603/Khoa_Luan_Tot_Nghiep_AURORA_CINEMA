@@ -26,7 +26,7 @@ type Props = {
   enabled: boolean;
   userKey?: string | number;
   onOpen?: () => void;
-  onNavigate: (view: string) => void;
+  onNavigate: (view: string, notification: TmsNotification) => void;
   onError: (message: string) => void;
 };
 
@@ -153,7 +153,7 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
         setUnread(value => Math.max(0, value - 1));
         if (item.severity === 'warning' || item.severity === 'critical') setPriority(value => Math.max(0, value - 1));
       }
-      if (item.action_view) onNavigate(item.action_view);
+      if (item.action_view) onNavigate(item.action_view, item);
       setOpen(false);
     } catch (error) {
       onError(error instanceof Error ? error.message : 'Không thể mở thông báo.');

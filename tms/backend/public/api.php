@@ -256,6 +256,13 @@ function tmsNotificationColumnExists($db, $table, $column) {
 // records. Source rows stay authoritative; this function never creates demo
 // requests and can safely run whenever the notification center refreshes.
 function syncTmsOperationalNotifications($db) {
+    if (tmsNotificationColumnExists($db, 'marketing_vouchers', 'approval_status')) {
+        $db->query("UPDATE tms_notifications SET action_view='voucher_plan_approvals',action_label='Xem hồ sơ voucher'
+            WHERE entity_type='marketing_voucher_plan' AND target_roles='super_admin' AND action_view='promotion_approvals'");
+        $db->query("UPDATE tms_notifications n SET n.expires_at=NOW()
+            WHERE n.entity_type='marketing_voucher_plan' AND n.target_roles='super_admin' AND n.expires_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM marketing_vouchers v WHERE v.id=n.entity_id AND v.approval_status='pending_approval')");
+    }
     if (tmsNotificationTableExists($db, 'refunds')) {
         $db->query("UPDATE tms_notifications n SET n.expires_at=NOW()
             WHERE n.entity_type='refund' AND NOT EXISTS
@@ -1143,9 +1150,37 @@ if ($action === 'notifications') {
     jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho thông báo.'), 405);
 }
 
+if ($action === 'promotion-plan-approvals') {
+    $user = requireAdmin();
+    if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xử lý hồ sơ khuyến mãi.'),403);
+    }
+    if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    }
+    $controller->requireRbacPermission('vouchers', $requestMethod === 'GET' ? 'view' : 'approve');
+    $marketingController->handle('promotion-approvals');
+}
+
+if ($action === 'voucher-plan-approvals') {
+    $user = requireAdmin();
+    if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được truy cập hàng đợi duyệt voucher.'),403);
+    }
+    if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    }
+    $controller->requireRbacPermission('vouchers', $requestMethod === 'GET' ? 'view' : 'approve');
+    $marketingController->handle('voucher-plans');
+}
+
 if (strpos($action, 'marketing-') === 0) {
-    requireAdmin();
-    $controller->requireRbacPermission('marketing', $requestMethod === 'GET' ? 'view' : 'update');
+    $user = requireAdmin();
+    if ($action === 'marketing-voucher-plans' && AdminController::normalizeRole($user['role']) === 'super_admin') {
+        $controller->requireRbacPermission('vouchers', $requestMethod === 'GET' ? 'view' : 'approve');
+    } else {
+        $controller->requireRbacPermission('marketing', $requestMethod === 'GET' ? 'view' : 'update');
+    }
     $marketingController->handle(substr($action, strlen('marketing-')));
 }
 
@@ -1237,6 +1272,13 @@ if ($action === 'customer-account-status') {
     jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho trạng thái customer.'), 405);
 }
 
+if ($action === 'accounting-dashboard') {
+    requireAdmin();
+    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    $controller->requireRbacPermission('dashboard', 'view');
+    $controller->accountingDashboard();
+}
+
 if ($action === 'dashboard') {
     requireAdmin();
     $controller->requireRbacPermission('dashboard', false);
@@ -1326,9 +1368,30 @@ if ($action === 'refunds') {
     $controller->refunds();
 }
 
+if ($action === 'accounting-reconciliation') {
+    requireAdmin();
+    if ($requestMethod !== 'GET' && $requestMethod !== 'POST') {
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    }
+    $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'POST' ? 'create' : 'view');
+    $controller->accountingReconciliation($requestMethod);
+}
+
+if ($action === 'accounting-invoices') {
+    requireAdmin();
+    if ($requestMethod !== 'GET' && $requestMethod !== 'POST') {
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    }
+    $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'POST' ? 'create' : 'view');
+    $controller->accountingInvoices($requestMethod);
+}
+
 if ($action === 'transaction-center') {
     requireAdmin();
     $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'GET' ? 'view' : ($requestMethod === 'POST' ? 'create' : 'approve'));
+    if ($requestMethod === 'GET' && isset($_GET['order_id'])) {
+        $controller->transactionCasePreview();
+    }
     if ($requestMethod === 'GET') $controller->transactionCenter();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateTransactionCenter();
     jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho trung tâm giao dịch.'),405);
@@ -1354,7 +1417,8 @@ if ($action === 'cinema-system-overview' && $requestMethod === 'GET') {
 
 if ($action === 'report' || $action === 'reports') {
     requireAdmin();
-    $controller->requireRbacPermission('reports', false);
+    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    $controller->requireRbacPermission('reports', 'view');
     $reportController->index();
 }
 

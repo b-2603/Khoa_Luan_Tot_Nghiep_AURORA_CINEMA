@@ -70,6 +70,23 @@ function aurora_require_user() {
     return $id;
 }
 
+function aurora_voucher_audience_allowed($db, $userId, $audience) {
+    $userId = (int)$userId;
+    $audience = strtolower(trim((string)$audience));
+    if ($audience === 'member') {
+        $sql = "SELECT id FROM customer_membership_cards WHERE user_id={$userId} AND activated_at<=NOW() AND expires_at>=CURDATE() LIMIT 1";
+    } elseif ($audience === 'vip') {
+        $sql = "SELECT id FROM users WHERE id={$userId} AND role='customer' AND status='active' AND membership_level IN ('VIP','PLATINUM') LIMIT 1";
+    } elseif ($audience === 'new_customer') {
+        $result = $db->query("SELECT id FROM orders WHERE customer_id={$userId} AND status IN ('PAID','REFUNDED') LIMIT 1");
+        return $result && !$result->fetch_assoc();
+    } else {
+        return true;
+    }
+    $result = $db->query($sql);
+    return $result && (bool)$result->fetch_assoc();
+}
+
 // Customer booking endpoints must not trust the session id alone. The account
 // is checked against aurora_db on every protected request so deleted, locked or
 // internal employee accounts cannot read seat maps or reserve customer seats.
@@ -3617,13 +3634,14 @@ if ($resource === 'bookings') {
         $subtotal = $total;
         $discount = 0;
         if ($voucherCode !== '') {
-            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
+            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount, audience FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
             if (!$stmt) throw new Exception('Không thể kiểm tra mã ưu đãi.');
             $stmt->bind_param('s', $voucherCode); $stmt->execute();
-            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = null;
-            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount);
+            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = $voucherAudience = null;
+            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount, $voucherAudience);
             $foundVoucher = $stmt->fetch(); $stmt->close();
             if (!$foundVoucher) throw new Exception('Mã ưu đãi không hợp lệ, đã hết hạn hoặc hết lượt sử dụng.');
+            if (!aurora_voucher_audience_allowed($db,$userId,$voucherAudience)) throw new Exception('Tài khoản không thuộc đối tượng áp dụng mã ưu đãi.');
             if ($subtotal < (float)$minimumOrder) throw new Exception('Đơn hàng chưa đạt giá trị tối thiểu của mã ưu đãi.');
             $discount = $voucherType === 'percent' ? $subtotal * (float)$voucherValue / 100 : ($voucherType==='amount'?min((float)$voucherValue,$subtotal):0);
             if ((float)$maximumDiscount > 0) $discount = min($discount, (float)$maximumDiscount);
@@ -4183,18 +4201,22 @@ if ($resource === 'showtime_detail') {
 // Validate a voucher against the same conditions displayed on the offer page.
 if ($resource === 'apply_voucher') {
     aurora_method('POST');
-    aurora_require_user();
+    $userId = aurora_require_customer($db, 'Vui lòng đăng nhập tài khoản khách hàng để áp dụng voucher.');
     $body = aurora_body();
     $code = isset($body['code']) ? strtoupper(trim((string)$body['code'])) : '';
     $total = isset($body['total']) ? (float)$body['total'] : 0;
     if ($code === '') aurora_response(array('message' => 'Vui lòng nhập mã voucher.'), 422);
 
     if (!aurora_ensure_vouchers($db)) aurora_response(array('message' => 'Không thể đọc danh mục voucher.'), 500);
-    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1");
-    $stmt->bind_param('s', $code); $stmt->execute(); $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount,$benefitTitle,$benefitDescription,$redemptionInstructions);
+    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions,audience FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1");
+    if (!$stmt) aurora_response(array('message'=>'Không thể kiểm tra mã voucher.'),500);
+    $stmt->bind_param('s', $code); $stmt->execute(); $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount,$benefitTitle,$benefitDescription,$redemptionInstructions,$voucherAudience);
     $foundVoucher = $stmt->fetch(); $stmt->close();
     if (!$foundVoucher) {
         aurora_response(array('message' => 'Mã voucher không hợp lệ hoặc đã hết hạn.'), 404);
+    }
+    if (!aurora_voucher_audience_allowed($db,$userId,$voucherAudience)) {
+        aurora_response(array('message'=>'Tài khoản không thuộc đối tượng áp dụng mã ưu đãi.'),422);
     }
     if ($total < (float)$minimumOrder) {
         aurora_response(array('message' => 'Đơn hàng cần đạt tối thiểu ' . number_format((float)$minimumOrder, 0, ',', '.') . 'đ để sử dụng mã này.'), 422);

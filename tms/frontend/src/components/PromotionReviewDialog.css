@@ -1,0 +1,41 @@
+.promo-review-dialog { width:min(960px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; border:0; border-radius:15px; overflow:hidden; color:#203c58; background:#fff; box-shadow:0 24px 75px #0a1a3461; }
+.promo-review-dialog[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; }
+.promo-review-dialog::backdrop { background:#101d31a8; backdrop-filter:blur(4px); }
+.promo-review-head { display:flex; align-items:flex-start; gap:12px; padding:17px 20px; background:linear-gradient(110deg,#142943,#234a74); color:#fff; }
+.promo-review-head > svg { flex:none; color:#f5cb72; margin-top:3px; }
+.promo-review-head > div { flex:1; min-width:0; }
+.promo-review-code { font-size:12px; color:#ffd887; font-weight:700; overflow-wrap:anywhere; }
+.promo-review-head h2 { margin:4px 0 0; color:inherit; font-size:21px; overflow-wrap:anywhere; }
+.promo-review-badges { display:flex; flex-wrap:wrap; gap:6px; margin-top:7px; }
+.promo-review-body { min-height:0; overflow:auto; background:#f5f8fc; padding:14px 18px; display:grid; align-content:start; gap:12px; }
+.promo-review-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.promo-review-card, .promo-review-notice { min-width:0; padding:13px 15px; border:1px solid #dce6ef; border-radius:11px; background:#fff; }
+.promo-review-card h3, .promo-review-notice h3 { margin:0 0 9px; font-size:15px; color:#264a70; }
+.promo-review-card h4 { margin:10px 0 4px; color:#354e67; font-size:13px; }
+.promo-review-notice { display:flex; align-items:center; justify-content:space-between; gap:8px; border-color:#f0d9a9; background:#fff5e5; color:#744d1f; font-size:13px; }
+.promo-review-notice h3 { display:flex; align-items:center; gap:6px; color:inherit; }
+.promo-review-notice ul { margin:0; padding-left:20px; }
+.promo-review-notice li + li { margin-top:4px; }
+.promo-review-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px 12px; margin:0; }
+.promo-review-facts div { padding:7px 0; border-top:1px solid #e7eef6; }
+.promo-review-facts dt, .promo-review-list span, .promo-review-muted { color:#516b84; font-size:12px; }
+.promo-review-facts dd { margin:4px 0 0; font-weight:700; font-size:13px; overflow-wrap:anywhere; }
+.promo-review-copy p, .promo-review-list p { margin:4px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; font-size:13px; }
+.promo-review-list { display:grid; gap:6px; margin:7px 0 0; padding:0; list-style:none; }
+.promo-review-list li { display:grid; gap:3px; padding:8px 10px; border-radius:7px; background:#f2f6fb; font-size:13px; overflow-wrap:anywhere; }
+.promo-review-history summary { display:flex; align-items:center; gap:6px; color:#264a70; font-size:14px; font-weight:700; cursor:pointer; }
+.promo-review-preview { margin-top:12px; color:#264a70; font-size:13px; }
+.promo-review-preview summary { margin-bottom:7px; font-weight:700; cursor:pointer; }
+.promo-review-options, .promo-review-footer { display:flex; flex-wrap:wrap; gap:8px; }
+.promo-review-options { margin-bottom:10px; }
+.promo-review-button { display:inline-flex; align-items:center; justify-content:center; gap:6px; min-height:37px; padding:0 11px; border:1px solid #cad9e9; border-radius:8px; color:#2b4f75; background:#fff; font:inherit; font-size:13px; font-weight:750; cursor:pointer; }
+.promo-review-button.primary, .promo-review-button[aria-pressed="true"] { border-color:#215d9d; background:#215d9d; color:#fff; }
+.promo-review-button:disabled { opacity:.55; cursor:default; }
+.promo-review-footer { justify-content:flex-end; padding:11px 18px; border-top:1px solid #dce6ef; background:#fff; }
+.promo-review-decision label { display:grid; gap:5px; color:#304e6c; font-size:13px; font-weight:750; }
+.promo-review-decision textarea { box-sizing:border-box; width:100%; padding:8px 9px; border:1px solid #ccd9e9; border-radius:8px; background:#fff; color:inherit; font:inherit; font-weight:500; resize:vertical; }
+.promo-review-decision label small { color:#526b83; font-size:11px; font-weight:500; }
+.promo-review-decision .promo-review-notice { margin-top:8px; }
+.promo-review-empty { display:flex; align-items:center; justify-content:center; gap:8px; padding:25px; margin:0; color:#526b83; }
+.promo-review-dialog :focus-visible { outline:2px solid #5087c7; outline-offset:2px; }
+@media(max-width:660px) { .promo-review-columns { grid-template-columns:1fr; } .promo-review-head,.promo-review-body,.promo-review-footer { padding-inline:11px; } }

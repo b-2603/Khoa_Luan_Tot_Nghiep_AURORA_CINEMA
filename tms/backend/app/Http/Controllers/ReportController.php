@@ -94,7 +94,10 @@ class ReportController
         }
         if ($paymentMethod !== 'ALL') {
             $methodCheckEsc = $this->db->real_escape_string($paymentMethod);
-            if (!$this->one("SELECT id FROM orders WHERE UPPER(payment_method)='{$methodCheckEsc}' LIMIT 1")) jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán chưa có trong hệ thống.'), 422);
+            if (!$this->one("SELECT id FROM orders WHERE UPPER(TRIM(payment_method))='{$methodCheckEsc}' LIMIT 1") &&
+                !$this->one("SELECT id FROM payments WHERE UPPER(TRIM(method))='{$methodCheckEsc}' LIMIT 1")) {
+                jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán chưa có trong hệ thống.'), 422);
+            }
         }
         $statusByReport = array(
             'showtimes'=>array('OPEN','CLOSED','CANCELLED'),
@@ -118,19 +121,23 @@ class ReportController
             LEFT JOIN showtimes st ON st.id=b.showtime_id
             LEFT JOIN screens sc ON sc.id=st.screen_id
             LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id ";
-        $orderTheater = "COALESCE(NULLIF(sc.theater_id,0),NULLIF(ps.theater_id,0))";
+        $orderTheater = "COALESCE(NULLIF(ps.theater_id,0),NULLIF(sc.theater_id,0),(SELECT NULLIF(pu_scope.theater_id,0) FROM pos_users pu_scope WHERE pu_scope.id=o.cashier_id))";
         $orderScope = $theaterId > 0 ? " AND {$orderTheater}={$theaterId}" : '';
+        $salesChannel = "CASE WHEN LOWER(TRIM(o.channel)) IN ('online','web','website') THEN 'website'
+            ELSE COALESCE(NULLIF(LOWER(TRIM(o.channel)),''),'other') END";
         if ($channel !== 'all') {
             $channelEsc = $this->db->real_escape_string($channel === 'web' ? 'website' : $channel);
-            $orderScope .= " AND LOWER(o.channel)='{$channelEsc}'";
+            $orderScope .= " AND ({$salesChannel})='{$channelEsc}'";
         }
         $showtimeScope = $theaterId > 0 ? " AND sc.theater_id={$theaterId}" : '';
         if ($movieId > 0) { $orderScope .= " AND st.movie_id={$movieId}"; $showtimeScope .= " AND st.movie_id={$movieId}"; }
         if ($screenId > 0) { $orderScope .= " AND st.screen_id={$screenId}"; $showtimeScope .= " AND st.screen_id={$screenId}"; }
         if ($employeeId > 0) $orderScope .= " AND (o.cashier_id={$employeeId} OR ps.user_id={$employeeId})";
+        $paymentScope = $orderScope;
         if ($paymentMethod !== 'ALL') {
             $paymentMethodEsc = $this->db->real_escape_string($paymentMethod);
-            $orderScope .= " AND UPPER(o.payment_method)='{$paymentMethodEsc}'";
+            $orderScope .= " AND UPPER(TRIM(o.payment_method))='{$paymentMethodEsc}'";
+            $paymentScope .= " AND UPPER(TRIM(p.method))='{$paymentMethodEsc}'";
         }
         $categoryEsc = $this->db->real_escape_string($category);
         $productScope = $category !== 'all' ? " AND oi.item_code IN (SELECT sku COLLATE utf8_general_ci FROM products WHERE category='{$categoryEsc}')" : '';
@@ -235,16 +242,17 @@ class ReportController
                 AND DATE(o.created_at) BETWEEN '{$fromEsc}' AND '{$toEsc}'{$orderScope}{$productScope}
             GROUP BY oi.item_type,oi.item_code,oi.item_name ORDER BY revenue DESC,quantity DESC LIMIT 30");
 
-        $paymentMethods = $this->all("SELECT UPPER(COALESCE(NULLIF(o.payment_method,''),'OTHER')) payment_method,
-                COUNT(DISTINCT o.id) order_count,COALESCE(SUM(o.total_amount),0) revenue
-            {$orderJoins}
-            WHERE o.status='PAID' AND DATE(o.created_at) BETWEEN '{$fromEsc}' AND '{$toEsc}'{$orderScope}
-            GROUP BY UPPER(COALESCE(NULLIF(o.payment_method,''),'OTHER')) ORDER BY revenue DESC");
-        $channels = $this->all("SELECT LOWER(COALESCE(NULLIF(o.channel,''),'other')) channel,
-                COUNT(DISTINCT o.id) order_count,COALESCE(SUM(o.total_amount),0) revenue
-            {$orderJoins}
-            WHERE o.status='PAID' AND DATE(o.created_at) BETWEEN '{$fromEsc}' AND '{$toEsc}'{$orderScope}
-            GROUP BY LOWER(COALESCE(NULLIF(o.channel,''),'other')) ORDER BY revenue DESC");
+        $paymentMethods = array();
+        $channels = array();
+        if ($report === 'channels') {
+            $method = "UPPER(COALESCE(NULLIF(TRIM(p.method),''),'OTHER'))";
+            $paymentFrom = "{$orderJoins} INNER JOIN payments p ON p.order_id=o.id
+                WHERE p.created_at BETWEEN '{$fromEsc} 00:00:00' AND '{$toEsc} 23:59:59'{$paymentScope}";
+            $paymentMethods = $this->all("SELECT {$method} payment_method,COUNT(*) payment_count,
+                COUNT(DISTINCT o.id) order_count,SUM(p.amount) revenue {$paymentFrom} GROUP BY {$method} ORDER BY revenue DESC");
+            $channels = $this->all("SELECT {$salesChannel} channel,COUNT(*) payment_count,
+                COUNT(DISTINCT o.id) order_count,SUM(p.amount) revenue {$paymentFrom} GROUP BY channel ORDER BY revenue DESC");
+        }
 
         $theaterFilter = $theaterId > 0 ? " WHERE th.id={$theaterId}" : '';
         $theaters = $this->all("SELECT th.id,th.name,th.city,
@@ -341,12 +349,37 @@ class ReportController
             WHERE DATE(o.created_at) BETWEEN '{$fromEsc}' AND '{$toEsc}'{$orderScope}{$transactionStatusScope}
             ORDER BY o.created_at DESC LIMIT 200");
 
-        $reconciliation = $this->all("SELECT UPPER(COALESCE(NULLIF(o.payment_method,''),'OTHER')) payment_method,
-                COUNT(DISTINCT o.id) transaction_count,COALESCE(SUM(o.total_amount),0) system_amount,
-                NULL partner_amount,NULL difference_amount,'awaiting_source' reconciliation_status
-            {$orderJoins}
-            WHERE o.status='PAID' AND DATE(o.created_at) BETWEEN '{$fromEsc}' AND '{$toEsc}'{$orderScope}
-            GROUP BY UPPER(COALESCE(NULLIF(o.payment_method,''),'OTHER')) ORDER BY system_amount DESC");
+        $reconciliation = array();
+        $hasReconciliation = false;
+        if ($report === 'reconciliation') {
+            if ($channel !== 'all') jsonResponse(array('success'=>false,'message'=>'Bản đối soát được ghi theo ngày, rạp và phương thức thanh toán.'),422);
+            $hasReconciliation = (bool)$this->one("SHOW TABLES LIKE 'tms_payment_reconciliations'");
+            $method = "UPPER(COALESCE(NULLIF(TRIM(p.method),''),'OTHER'))";
+            $source = "SELECT DATE(p.created_at) business_date,{$orderTheater} theater_id,CONVERT({$method} USING utf8) COLLATE utf8_general_ci payment_method,
+                COUNT(*) payment_count,SUM(p.amount) system_amount,NULL actual_amount,0 recorded_count,0 recorded_system
+                {$orderJoins} INNER JOIN payments p ON p.order_id=o.id
+                WHERE p.created_at BETWEEN '{$fromEsc} 00:00:00' AND '{$toEsc} 23:59:59'{$paymentScope}
+                GROUP BY business_date,theater_id,payment_method";
+            if ($hasReconciliation) {
+                $snapshotWhere = "business_date BETWEEN '{$fromEsc}' AND '{$toEsc}'";
+                if ($theaterId > 0) $snapshotWhere .= " AND theater_id={$theaterId}";
+                if ($paymentMethod !== 'ALL') $snapshotWhere .= " AND payment_method='{$paymentMethodEsc}'";
+                $source .= " UNION ALL SELECT r.business_date,r.theater_id,CONVERT(r.payment_method USING utf8) COLLATE utf8_general_ci,0,0,r.actual_amount,r.system_count,r.system_amount
+                    FROM tms_payment_reconciliations r INNER JOIN (
+                        SELECT business_date,theater_id,payment_method,MAX(revision) revision
+                        FROM tms_payment_reconciliations WHERE {$snapshotWhere} GROUP BY business_date,theater_id,payment_method
+                    ) latest ON latest.business_date=r.business_date AND latest.theater_id=r.theater_id
+                        AND latest.payment_method=r.payment_method AND latest.revision=r.revision";
+            }
+            $reconciliation = $this->all("SELECT d.business_date,d.theater_id,COALESCE(th.name,'Chưa xác định rạp') theater_name,d.payment_method,
+                SUM(d.payment_count) transaction_count,SUM(d.system_amount) system_amount,
+                MAX(d.actual_amount) partner_amount,MAX(d.actual_amount)-SUM(d.system_amount) difference_amount,
+                CASE WHEN MAX(d.actual_amount) IS NULL THEN 'Chưa đối soát'
+                    WHEN SUM(d.payment_count)<>SUM(d.recorded_count) OR SUM(d.system_amount)<>SUM(d.recorded_system) THEN 'Cần đối soát lại'
+                    WHEN MAX(d.actual_amount)<>SUM(d.system_amount) THEN 'Chênh lệch' ELSE 'Khớp' END reconciliation_status
+                FROM ({$source}) d LEFT JOIN theaters th ON th.id=d.theater_id
+                GROUP BY d.business_date,d.theater_id,d.payment_method ORDER BY d.business_date DESC,theater_name,d.payment_method");
+        }
 
         $promotionOrdersScope = $orderScope;
         $promotionStatusScope = $recordStatus !== 'ALL' ? " WHERE UPPER(mp.status)='".$this->db->real_escape_string($recordStatus)."'" : '';
@@ -389,7 +422,7 @@ class ReportController
 
         $availability = array(
             'modifiers'=>array('available'=>false,'message'=>'aurora_db chưa có modifier_options và order_item_modifiers; báo cáo sẽ tự hoạt động khi nghiệp vụ POS lưu dữ liệu nâng cấp.'),
-            'reconciliation'=>array('available'=>false,'message'=>'Chưa có dữ liệu quyết toán từ đối tác; doanh thu hệ thống vẫn được hiển thị để chuẩn bị đối soát.'),
+            'reconciliation'=>array('available'=>$hasReconciliation,'message'=>'Chưa có bảng ghi nhận thực thu trên cơ sở dữ liệu này.'),
             'feedback'=>array('available'=>false,'message'=>'aurora_db chưa có bảng phản hồi nhân viên nghiệp vụ. Dữ liệu ems_ai_feedback không được dùng thay thế để tránh sai mục đích và lộ danh tính.')
         );
 
@@ -400,7 +433,10 @@ class ReportController
         $screenOptions = $this->all("SELECT sc.id,sc.name,sc.screen_type,sc.theater_id,th.name theater_name FROM screens sc INNER JOIN theaters th ON th.id=sc.theater_id".($theaterId > 0 ? " WHERE sc.theater_id={$theaterId}" : '')." ORDER BY th.name,sc.name");
         $categoryOptions = $this->all("SELECT DISTINCT category value,category label FROM products WHERE status<>'deleted' ORDER BY category");
         $employeeOptions = $this->all("SELECT pu.id,COALESCE(NULLIF(pu.employee_code,''),pu.username) employee_code,pu.full_name,pu.theater_id,th.name theater_name FROM pos_users pu INNER JOIN theaters th ON th.id=pu.theater_id WHERE pu.status='active'".($theaterId > 0 ? " AND pu.theater_id={$theaterId}" : '')." ORDER BY pu.full_name");
-        $paymentMethodOptions = $this->all("SELECT DISTINCT UPPER(COALESCE(NULLIF(payment_method,''),'OTHER')) value FROM orders ORDER BY value");
+        $paymentMethodOptions = $this->all("SELECT DISTINCT UPPER(COALESCE(NULLIF(TRIM(o.payment_method),''),'OTHER')) value
+            {$orderJoins} WHERE 1=1".($theaterId > 0 ? " AND {$orderTheater}={$theaterId}" : '')."
+            UNION SELECT DISTINCT UPPER(COALESCE(NULLIF(TRIM(p.method),''),'OTHER')) value
+            {$orderJoins} INNER JOIN payments p ON p.order_id=o.id WHERE 1=1".($theaterId > 0 ? " AND {$orderTheater}={$theaterId}" : '')." ORDER BY value");
         $scopeTheater = $theaterId > 0 ? $this->one("SELECT id,name,city FROM theaters WHERE id={$theaterId} LIMIT 1") : null;
 
         $comparison = array(
@@ -491,30 +527,47 @@ class ReportController
         if (!in_array($format, array('pdf','excel'), true)) {
             jsonResponse(array('success'=>false,'message'=>'Định dạng xuất báo cáo không hợp lệ.'), 422);
         }
+        $from = isset($payload['from']) && is_string($payload['from']) ? $payload['from'] : '';
+        $to = isset($payload['to']) && is_string($payload['to']) ? $payload['to'] : '';
+        $theaterId = isset($payload['theater_id']) ? max(0,(int)$payload['theater_id']) : 0;
+        $channel = isset($payload['channel']) ? $payload['channel'] : 'all';
+        $paymentMethod = isset($payload['payment_method']) ? $payload['payment_method'] : 'ALL';
+        if (!$this->validDate($from) || !$this->validDate($to) || $from > $to || $to > date('Y-m-d') ||
+            strtotime($to) - strtotime($from) > 365*86400 ||
+            !in_array($channel,array('all','pos','website','web','app','ota'),true) ||
+            !is_string($paymentMethod) || !preg_match('/^[A-Z0-9_-]{1,40}$/D',$paymentMethod)) {
+            jsonResponse(array('success'=>false,'message'=>'Bộ lọc xuất báo cáo không hợp lệ.'),422);
+        }
+        if (in_array($role,array('cinema_admin','supervisor'),true) &&
+            (empty($user['theater_id']) || (int)$user['theater_id'] !== $theaterId)) {
+            jsonResponse(array('success'=>false,'message'=>'Báo cáo xuất phải thuộc rạp được phân công.'),403);
+        }
+        if ($theaterId > 0 && !$this->one("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1")) {
+            jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại.'),404);
+        }
         $safeMeta = array(
             'report'=>$report,
             'format'=>$format,
-            'from'=>isset($payload['from']) ? substr((string)$payload['from'],0,10) : '',
-            'to'=>isset($payload['to']) ? substr((string)$payload['to'],0,10) : '',
-            'theater_id'=>isset($payload['theater_id']) ? max(0,(int)$payload['theater_id']) : 0,
-            'channel'=>isset($payload['channel']) ? substr((string)$payload['channel'],0,30) : 'all',
+            'from'=>$from,'to'=>$to,'theater_id'=>$theaterId,'channel'=>$channel,'payment_method'=>$paymentMethod,
             'row_count'=>isset($payload['row_count']) ? max(0,(int)$payload['row_count']) : 0
         );
-        writeTmsAuditLog($this->db, 'report.export', 'Xuất báo cáo '.strtoupper($format).' từ dữ liệu aurora_db.', array(
+        if (!writeTmsAuditLog($this->db, 'report.export', 'Xuất báo cáo '.strtoupper($format).' từ dữ liệu aurora_db.', array(
             'module'=>'reports','entity_type'=>'report','entity_id'=>$report,'severity'=>'success','metadata'=>$safeMeta
-        ));
+        ))) {
+            jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhật ký xuất báo cáo.'),500);
+        }
         jsonResponse(array('success'=>true,'message'=>'Đã ghi nhận lịch sử xuất báo cáo.'));
     }
 
     private function reportCatalog($role)
     {
         $definitions = array(
-            array('key'=>'overview','number'=>'01','group'=>'Tổng quan kinh doanh','title'=>'Tổng quan doanh thu toàn chuỗi','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
+            array('key'=>'overview','number'=>'01','group'=>'Tổng quan kinh doanh','title'=>'Tổng quan doanh thu','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
             array('key'=>'theaters','number'=>'02','group'=>'Doanh thu vé & phim','title'=>'Doanh thu theo rạp','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
             array('key'=>'movies','number'=>'03','group'=>'Doanh thu vé & phim','title'=>'Doanh thu theo phim','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
             array('key'=>'trends','number'=>'04','group'=>'Doanh thu vé & phim','title'=>'Doanh thu theo thời gian','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
             array('key'=>'showtimes','number'=>'05','group'=>'Doanh thu vé & phim','title'=>'Hiệu suất suất chiếu','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager','supervisor')),
-            array('key'=>'channels','number'=>'06','group'=>'Doanh thu vé & phim','title'=>'Doanh thu POS / Website','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
+            array('key'=>'channels','number'=>'06','group'=>'Doanh thu vé & phim','title'=>'Phương thức thanh toán và kênh bán','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager')),
             array('key'=>'fnb','number'=>'07','group'=>'F&B & Merchandise','title'=>'Doanh thu F&B / Merchandise','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager','supervisor')),
             array('key'=>'products','number'=>'08','group'=>'F&B & Merchandise','title'=>'Top sản phẩm và combo','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager','supervisor')),
             array('key'=>'modifiers','number'=>'09','group'=>'F&B & Merchandise','title'=>'Up vị bắp / Up size','roles'=>array('super_admin','cinema_admin','accounting','marketing_manager','supervisor')),

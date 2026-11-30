@@ -4,13 +4,13 @@ import AccountManagementPage, { type IdentityAccount, type IdentitySystem, type 
 import CustomerWorkspace, { CustomerProfileDrawer } from './components/CustomerWorkspace';
 import BookingHistoryWorkspace from './components/BookingHistoryWorkspace';
 import MarketingWorkspace, { MarketingPlanApproval } from './components/MarketingWorkspace';
-import { PromotionManagementWorkspace } from './components/PromotionWorkspace';
-import PromotionApprovalCenter from './components/PromotionApprovalCenter';
+import { PromotionApprovalWorkspace, PromotionManagementWorkspace } from './components/PromotionWorkspace';
+import VoucherPlanWorkspace from './components/VoucherPlanWorkspace';
 import TheaterPromotionWorkspace from './components/TheaterPromotionWorkspace';
 import NotificationCenter from './components/NotificationCenter';
 import ProductCatalogManagement from './components/ProductCatalogManagement';
 import AuditLogManagement from './components/AuditLogManagement';
-import ReportsWorkspace from './components/ReportsWorkspace';
+import ReportsWorkspace, { type ReportKey } from './components/ReportsWorkspace';
 import PosDeviceManagement from './components/PosDeviceManagement';
 import UserAccountModal, { type UserAccountForm } from './components/UserAccountModal';
 import RbacManagement, { type PermissionAction, type PermissionActions, type RbacAccount, type RbacGrant, type RbacModule } from './components/RbacManagement';
@@ -22,6 +22,9 @@ import CommunicationWorkspace from './components/CommunicationWorkspace';
 import CommunicationErrorBoundary from './components/CommunicationErrorBoundary';
 import EmsAttendanceWorkspace from './components/EmsAttendanceWorkspace';
 import TransactionApprovalCenter from './components/TransactionApprovalCenter';
+import AccountingInvoices from './components/AccountingInvoices';
+import AccountingDashboard from './components/AccountingDashboard';
+import AccountingReconciliation from './components/AccountingReconciliation';
 import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf';
 import './components/PosSessionReport.css';
 import './components/MarketingWorkspace.css';
@@ -34,7 +37,7 @@ import {
   Building2, CalendarDays, Film, Home, Menu, Package,
   Receipt, Settings, Tag, Ticket, UserRound, X, FileText,
   CheckCircle2, XCircle, AlertTriangle, Check,
-  Plus, Edit, Trash2, DollarSign, Thermometer, Volume2,
+  Plus, Edit, Trash2, DollarSign, Volume2,
   ShieldAlert, UserCheck, Monitor, ScrollText, CreditCard, Search, RefreshCw,
   Tv, Clapperboard as ShowtimeIcon, MapPin, Clock, Target,
   CalendarCheck, Sparkles, Globe, CirclePause,
@@ -122,7 +125,7 @@ type NavItem = { id: string; name: string; icon: React.ElementType; children?: s
 // interface. These are route identifiers only; users always see business names.
 const PAGE_TITLES: Record<string, string> = {
   dashboard: 'Tổng quan hệ thống', accounts: 'Tài khoản & Phân quyền', cinemas: 'Hệ thống rạp', movies: 'Danh sách phim',
-  theater_plans: 'Kế hoạch rạp', theater_plan_approvals: 'Duyệt kế hoạch phim', promotion_approvals: 'Duyệt chương trình khuyến mãi', movie_plan: 'Duyệt kế hoạch phim', schedules: 'Lịch chiếu', screens: 'Quản lý phòng chiếu', pricing: 'Chính sách giá',
+  theater_plans: 'Kế hoạch rạp', theater_plan_approvals: 'Duyệt kế hoạch phim', promotion_approvals: 'Duyệt chương trình khuyến mãi', voucher_plan_approvals: 'Duyệt kế hoạch voucher', movie_plan: 'Duyệt kế hoạch phim', schedules: 'Lịch chiếu', screens: 'Quản lý phòng chiếu', pricing: 'Chính sách giá',
   catalog: 'Danh mục dùng chung', promotions: 'Chương trình khuyến mãi', products: 'Quản lý hàng hóa', staff: 'Nhân viên & Ca làm việc',
   reports: 'Báo cáo vận hành', pos_devices: 'Thiết bị POS', audit_log: 'Nhật ký hệ thống', settings: 'Cài đặt', communications:'Kênh trao đổi', attendance:'Quản lý Chấm Công',
   transactions: 'Giao dịch', refunds: 'Hoàn tiền', showtimes: 'Lịch chiếu', shifts: 'Phiên làm việc', cinema_customers: 'Khách hàng', booking_history: 'Lịch sử đặt vé'
@@ -133,6 +136,9 @@ const PAGE_TITLES: Record<string, string> = {
 };
 
 function pageTitleFor(active: string, role?: TMSRole) {
+  if (active === 'reports' && role === 'accounting') return 'Báo cáo rạp';
+  if (active === 'invoices') return 'Hóa đơn';
+  if (active === 'reconciliation') return 'Đối soát';
   if (active === 'dashboard') return role === 'marketing_manager' ? 'Tổng quan' : role === 'accounting' ? 'Tổng quan tài chính' : role === 'supervisor' ? 'Tổng quan vận hành' : role === 'cinema_admin' ? 'Tổng quan rạp' : 'Tổng quan hệ thống';
   return PAGE_TITLES[active] || active;
 }
@@ -152,7 +158,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'cinema_customers', name: 'Khách hàng', icon: UserRound },
         { id: 'cinemas', name: 'Hệ thống rạp', icon: Building2 },
         { id: 'movies', name: 'Danh sách phim', icon: Film },
-        { id: 'theater_plans', name: 'Kế hoạch rạp', icon: CalendarCheck, children: ['Duyệt kế hoạch phim', 'Duyệt chương trình khuyến mãi'] },
+        { id: 'theater_plans', name: 'Kế hoạch rạp', icon: CalendarCheck, children: ['Duyệt kế hoạch phim', 'Duyệt chương trình khuyến mãi', 'Duyệt kế hoạch voucher'] },
         { id: 'schedules', name: 'Lịch chiếu', icon: CalendarDays },
         { id: 'pricing', name: 'Chính sách giá chung', icon: Tag },
         { id: 'catalog', name: 'Danh mục dùng chung', icon: Package },
@@ -194,7 +200,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'invoices', name: 'Hóa đơn', icon: FileText },
         { id: 'reconciliation', name: 'Đối soát', icon: CheckCircle2, children: ['Đối soát giao dịch', 'Đối soát thanh toán'] },
-        { id: 'reports', name: 'Báo cáo', icon: BarChart3, children: ['Báo cáo doanh thu', 'Báo cáo bán vé', 'Báo cáo bán hàng', 'Báo cáo phương thức TT'] },
+        { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
       ];
     case 'marketing_manager':
       return [
@@ -229,10 +235,13 @@ const VIEW_RBAC_MODULE: Record<string, string> = {
   cinema_customers: 'customers',
   booking_history: 'booking_history',
   promotion_approvals: 'vouchers', 'Duyệt chương trình khuyến mãi': 'vouchers', 'Duyệt kế hoạch CTKM': 'vouchers',
+  voucher_plan_approvals: 'vouchers', 'Duyệt kế hoạch voucher': 'vouchers',
   promotions: 'vouchers', 'Chương trình khuyến mãi': 'vouchers', 'Quản lý CTKM hệ thống': 'vouchers',
   'Voucher tại rạp': 'vouchers', 'Tiếp nhận CTKM': 'vouchers', 'Triển khai CTKM': 'vouchers', 'Đề xuất điều chỉnh': 'vouchers', 'Tiếp nhận & triển khai CTKM': 'vouchers',
   staff: 'staff', shifts: 'staff', 'NV bán hàng': 'staff', 'Nhân viên rạp': 'staff', 'Phiên bán hàng': 'staff', 'Phiên làm việc': 'staff',
   reports: 'reports',
+  'Báo cáo tổng hợp': 'reports', 'Báo cáo rạp': 'reports', 'Báo cáo vận hành': 'reports', 'Báo cáo': 'reports',
+  'Báo cáo doanh thu': 'reports', 'Báo cáo bán vé': 'reports', 'Báo cáo bán hàng': 'reports', 'Báo cáo phương thức TT': 'reports',
   pos_devices: 'pos_devices', 'Quản lý POS': 'pos_devices', 'Phê duyệt POS': 'pos_devices',
   transaction_center: 'transactions_refunds', 'Giao dịch & Phê duyệt': 'transactions_refunds',
   transactions: 'transactions_refunds', pos_txns: 'transactions_refunds', refunds: 'transactions_refunds',
@@ -277,6 +286,7 @@ function formatLastLogin(value?: string | null) {
   return `${hourText}:${minuteText}:${secondText} ${dayText}/${monthText}/${yearText}`;
 }
 const TMS_VIEW_PARAM = 'view';
+const visibleTmsView = (view: string) => view === 'voucher_plan_approvals' ? 'Duyệt kế hoạch voucher' : view;
 const tmsViewStorageKey = (user: Pick<TMSUser, 'id' | 'username'>) => `aurora_tms_active_view:${user.id || user.username}`;
 const allowedTmsViews = (role: TMSRole) => {
   // These shared workspaces can be injected into the sidebar from RBAC even
@@ -290,7 +300,7 @@ const allowedTmsViews = (role: TMSRole) => {
     (item.children || []).forEach(child => allowed.add(child));
   });
   const operationalViews: Record<TMSRole, string[]> = {
-    super_admin: ['screens', 'transaction_center', 'transactions', 'refunds', 'movies', 'marketing_approvals', 'promotion_approvals', 'Duyệt kế hoạch CTKM', 'Quản lý CTKM hệ thống'],
+    super_admin: ['screens', 'transaction_center', 'transactions', 'refunds', 'movies', 'marketing_approvals', 'promotion_approvals', 'voucher_plan_approvals', 'Duyệt kế hoạch CTKM', 'Quản lý CTKM hệ thống'],
     cinema_admin: ['screens', 'movie_plan', 'schedules', 'transaction_center'],
     supervisor: ['screens', 'showtimes', 'transaction_center', 'transactions', 'refunds'],
     accounting: ['transaction_center', 'transactions', 'refunds'],
@@ -303,7 +313,7 @@ const restoredTmsView = (user: Pick<TMSUser, 'id' | 'username' | 'role'>) => {
   const urlView = new URLSearchParams(window.location.search).get(TMS_VIEW_PARAM);
   const storedView = window.sessionStorage.getItem(tmsViewStorageKey(user));
   const candidate = urlView || storedView || 'dashboard';
-  return allowedTmsViews(user.role).has(candidate) ? candidate : 'dashboard';
+  return allowedTmsViews(user.role).has(candidate) ? visibleTmsView(candidate) : 'dashboard';
 };
 const replaceTmsViewInUrl = (view?: string) => {
   const url = new URL(window.location.href);
@@ -325,8 +335,6 @@ interface RoomSeatMapData {
 interface CinemaSystemTheater extends TheaterItem { phone?: string; status: string; total_screens: number; active_screens: number; total_seats: number; admin_name: string; showtimes: number; running_showtimes: number; booked_seats: number; locked_seats: number; }
 interface CinemaSystemScreen extends ScreenData { showtimes: number; booked_seats: number; first_showtime?: string; first_movie: string; }
 interface CinemaSystemOverview { date: string; selected_theater_id: number; summary: { theaters:number; screens:number; active_screens:number; seats:number; showtimes:number; booked_seats:number; locked_seats:number }; theaters:CinemaSystemTheater[]; screens:CinemaSystemScreen[]; }
-interface RefundItem { id: number; transaction_code: string; customer_name: string; reason: string; amount: number; payment_method: string; status: 'pending'|'approved'|'rejected'|'completed'; created_at?: string; requested_by?: string; }
-interface TxnItem { id: number; transaction_code: string; customer_name?: string; customer_phone?: string; channel: 'pos'|'website'|'ota'; amount: number; payment_method: string; status: 'paid'|'pending'|'cancelled'|'refunded'; created_at?: string; cancel_requested?: boolean; }
 interface PosStaffItem {
   id: number; employee_code: string; username: string; full_name: string; phone: string;
   role: 'cashier'|'supervisor'; status: 'active'|'inactive'|'locked'; theater_id: number; theater_name: string;
@@ -629,11 +637,13 @@ export default function App() {
   // NAVIGATION
   const [active, setActive] = useState('dashboard');
   const [expanded, setExpanded] = useState('');
+  const [voucherApprovalFocus, setVoucherApprovalFocus] = useState<number>();
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [showAccountProfile, setShowAccountProfile] = useState(false);
   const [preferences, setPreferences] = useState<TmsPreferences>(DEFAULT_TMS_PREFERENCES);
   const [reportDate, setReportDate] = useState(() => localIsoDate());
+  const [accountingReconciliationDate, setAccountingReconciliationDate] = useState<string>();
 
   // DATA
   const [tmsUsers, setTmsUsers] = useState<TMSUser[]>([]);
@@ -672,18 +682,6 @@ export default function App() {
   const [screenPreparationSaving, setScreenPreparationSaving] = useState(false);
   const [screenPreparationNote, setScreenPreparationNote] = useState('');
   const [screenReadinessForm, setScreenReadinessForm] = useState<ScreenReadinessForm>({ ...EMPTY_SCREEN_READINESS });
-  const [refundsList, setRefundsList] = useState<RefundItem[]>([
-    { id: 1, transaction_code: 'TXN-260901', customer_name: 'Trần Văn Nam', reason: 'Khách đổi giờ chiếu bận đột xuất', amount: 190000, payment_method: 'VNPAY QR', status: 'pending', created_at: '27/09 14:20', requested_by: 'Lê POS (Nhân viên POS)' },
-    { id: 2, transaction_code: 'TXN-260892', customer_name: 'Lê Thu Thủy', reason: 'Máy chiếu phòng 2 gián đoạn 10 phút', amount: 240000, payment_method: 'Thẻ NH', status: 'approved', created_at: '27/09 11:15', requested_by: 'Supervisor' },
-    { id: 3, transaction_code: 'TXN-260870', customer_name: 'Nguyễn Văn Phát', reason: 'Hủy vé trước 2 tiếng theo quy định', amount: 160000, payment_method: 'Tiền mặt', status: 'completed', created_at: '26/09 18:30', requested_by: 'Supervisor' },
-  ]);
-  const [txnsList, setTxnsList] = useState<TxnItem[]>([
-    { id: 101, transaction_code: 'TXN-260905', customer_name: 'Nguyễn Trần Thái Bảo', customer_phone: '0328754062', channel: 'pos', amount: 280000, payment_method: 'Tiền mặt', status: 'paid', created_at: '19:45', cancel_requested: false },
-    { id: 102, transaction_code: 'TXN-260904', customer_name: 'Võ Hoàng Yến', customer_phone: '0908123456', channel: 'website', amount: 190000, payment_method: 'VNPAY QR', status: 'paid', created_at: '19:32', cancel_requested: true },
-    { id: 103, transaction_code: 'TXN-260903', customer_name: 'Lê Minh Quân', customer_phone: '0912888999', channel: 'ota', amount: 420000, payment_method: 'Thẻ NH', status: 'paid', created_at: '19:10', cancel_requested: false },
-    { id: 104, transaction_code: 'TXN-260902', customer_name: 'Đặng Mai Phương', customer_phone: '0933777888', channel: 'pos', amount: 160000, payment_method: 'Tiền mặt', status: 'paid', created_at: '18:55', cancel_requested: true },
-    { id: 105, transaction_code: 'TXN-260898', customer_name: 'Phạm Quốc Hùng', customer_phone: '0944111222', channel: 'pos', amount: 95000, payment_method: 'Tiền mặt', status: 'paid', created_at: '18:20', cancel_requested: false },
-  ]);
   const [posStaff, setPosStaff] = useState<PosStaffItem[]>([]);
   const [posStaffSummary, setPosStaffSummary] = useState({ total:0, active:0, working:0, locked:0, inactive:0, cashiers:0, supervisors:0, today_orders:0, today_revenue:0 });
   const [posStaffLoading, setPosStaffLoading] = useState(false);
@@ -743,8 +741,6 @@ export default function App() {
   const [rbacEditing, setRbacEditing] = useState(false);
   const [currentPermissions, setCurrentPermissions] = useState<Record<string, CurrentPermission>>({});
   const [permissionsLoaded, setPermissionsLoaded] = useState(false);
-  const [showRefundModal, setShowRefundModal] = useState(false);
-  const [refundForm, setRefundForm] = useState({ transaction_code: '', customer_name: '', amount: 190000, reason: '', payment_method: 'cash' });
 
   // MOVIE PLAN MODAL
 
@@ -882,7 +878,7 @@ export default function App() {
     if (!isLoggedIn || !currentUser) return;
     const handleHistoryNavigation = () => {
       const requested = new URLSearchParams(window.location.search).get(TMS_VIEW_PARAM) || 'dashboard';
-      setActive(allowedTmsViews(currentUser.role).has(requested) ? requested : 'dashboard');
+      setActive(allowedTmsViews(currentUser.role).has(requested) ? visibleTmsView(requested) : 'dashboard');
     };
     window.addEventListener('popstate', handleHistoryNavigation);
     return () => window.removeEventListener('popstate', handleHistoryNavigation);
@@ -1663,7 +1659,7 @@ export default function App() {
   }, [isLoggedIn, currentUser?.id, currentUser?.role, scheduleView, schedulePage, scheduleDateFilter, scheduleStatusFilter, scheduleTheaterFilter, scheduleSearch, scheduleMovieId]);
 
   useEffect(() => {
-    if (isLoggedIn && currentUser?.role !== 'marketing_manager') {
+    if (isLoggedIn && currentUser?.role !== 'marketing_manager' && currentUser?.role !== 'accounting') {
       loadDashboard(reportDate);
       if (currentUser?.role === 'cinema_admin' || currentUser?.role === 'supervisor') loadCinemaScheduleBoard(reportDate);
     }
@@ -2478,57 +2474,6 @@ export default function App() {
     );
   };
 
-  const updateScreenOperation = async (id: number, changes: Record<string, string | number>) => {
-    try {
-      const response = await fetch(`${API_BASE}?action=screens&id=${id}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || 'admin_rap' }, body: JSON.stringify(changes) });
-      const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || 'Không thể cập nhật phòng chiếu.');
-      await loadScreens();
-      if (screenPreparation?.allocation?.id) await loadScreenPreparation(screenPreparation.allocation.id);
-      showSystemNotice(result.message || 'Đã cập nhật trạng thái phòng trong Aurora DB.');
-    } catch (error) { setSystemNotice({ message: error instanceof Error ? error.message : 'Không thể cập nhật phòng chiếu.', type: 'error' }); }
-  };
-
-  const adjustTemp = (id: number, d: number) => {
-    if (!['supervisor', 'cinema_admin', 'super_admin'].includes(currentUser?.role || '')) { alert('Không có quyền điều chỉnh nhiệt độ.'); return; }
-    const screen = screensList.find(item => item.id === id);
-    if (!screen) return;
-    updateScreenOperation(id, { hvac_temperature: Math.max(18, Math.min(26, Math.round((screen.hvac_temperature + d) * 10) / 10)) });
-  };
-
-  const toggleProjector = (id: number) => {
-    if (!['supervisor', 'cinema_admin', 'super_admin'].includes(currentUser?.role || '')) { alert('Không có quyền thay đổi trạng thái máy chiếu.'); return; }
-    const screen = screensList.find(item => item.id === id);
-    if (!screen) return;
-    updateScreenOperation(id, { projector_status: screen.projector_status === 'online' ? 'standby' : 'online' });
-  };
-
-  const handleRefundApproval = (id: number, action: 'approved' | 'rejected' | 'completed') => {
-    setRefundsList(prev => prev.map(r => r.id === id ? { ...r, status: action } : r));
-    alert(action === 'approved' ? 'Đã phê duyệt hoàn tiền!' : action === 'completed' ? 'Đã hoàn tất chi trả!' : 'Đã từ chối yêu cầu hoàn tiền.');
-  };
-
-  const handleCancelTxn = (id: number, approve: boolean) => {
-    if (currentUser?.role !== 'supervisor' && currentUser?.role !== 'super_admin') { alert('Chỉ Supervisor mới có quyền phê duyệt hủy giao dịch!'); return; }
-    setTxnsList(prev => prev.map(t => t.id === id ? { ...t, status: approve ? 'cancelled' : 'paid', cancel_requested: false } : t));
-    alert(approve ? 'Đã phê duyệt hủy giao dịch!' : 'Đã từ chối yêu cầu hủy.');
-  };
-
-  const handleCreateRefundRequest = (e: FormEvent) => {
-    e.preventDefault();
-    if (!refundForm.transaction_code || !refundForm.reason) { alert('Vui lòng nhập đầy đủ thông tin.'); return; }
-    const rc = ROLE_CONFIGS[currentUser?.role || 'supervisor'];
-    setRefundsList(prev => [{
-      id: Date.now(), transaction_code: refundForm.transaction_code,
-      customer_name: refundForm.customer_name || 'Khách vãng lai',
-      reason: refundForm.reason, amount: refundForm.amount,
-      payment_method: refundForm.payment_method, status: 'pending',
-      created_at: 'Vừa xong', requested_by: `${currentUser?.full_name} (${rc.name})`
-    }, ...prev]);
-    setShowRefundModal(false);
-    alert('Đã tạo phiếu yêu cầu hoàn tiền! Chờ phê duyệt từ Supervisor/Kế Toán.');
-  };
-
   // ============================================================
   // DERIVED STATE
   // ============================================================
@@ -2546,9 +2491,6 @@ export default function App() {
     const moduleKey = rbacModuleForView(item.id, role);
     return item.id==='communications' || !moduleKey || canPerform(moduleKey, 'view');
   }) : [];
-  const pendingRefunds = refundsList.filter(r => r.status === 'pending').length;
-  const cancelRequests = txnsList.filter(t => t.cancel_requested).length;
-  const totalNotif = pendingRefunds + cancelRequests;
 
   // ============================================================
   // LOGIN PAGE
@@ -2735,225 +2677,6 @@ export default function App() {
     </div>;
   };
 
-  const renderDashboard = () => {
-    return renderExecutiveDashboard();
-    if (role === 'super_admin') return (
-      <div>
-        <section className="stats-grid">
-          <div className="stat-card"><div className="stat-icon blue"><Ticket size={25} /></div><div><span>Doanh thu hôm nay</span><strong>45.250.000 đ</strong><small>+12.5% so với hôm qua</small></div></div>
-          <div className="stat-card"><div className="stat-icon green"><Building2 size={25} /></div><div><span>Rạp đang hoạt động</span><strong>3 Rạp / 19 Phòng</strong><small>14 phòng chiếu online</small></div></div>
-          <div className="stat-card"><div className="stat-icon purple"><Users size={25} /></div><div><span>Tài khoản TMS</span><strong>{tmsUsers.length} tài khoản</strong><small>4 vai trò phân quyền</small></div></div>
-          <div className="stat-card"><div className="stat-icon orange"><Receipt size={25} /></div><div><span>Yêu cầu chờ duyệt</span><strong>{pendingRefunds} Hoàn tiền</strong><small>Toàn hệ thống</small></div></div>
-        </section>
-        <section className="charts-grid">
-          <div className="card revenue-card">
-            <div className="card-title"><div><h2>Doanh thu 7 ngày qua</h2><span>(Toàn chuỗi rạp)</span></div></div>
-            <div className="line-chart">
-              <div className="y-axis"><span>60M</span><span>45M</span><span>30M</span><span>15M</span><span>0</span></div>
-              <div className="chart-body">
-                <div className="grid-lines">{[1,2,3,4,5].map(l => <i key={l} />)}</div>
-                <svg viewBox="0 0 700 180" preserveAspectRatio="none"><path d="M20 130 L130 108 L230 117 L330 73 L430 88 L530 78 L650 64 L650 180 L20 180Z" fill="#2774e926" /><path d="M20 130 L130 108 L230 117 L330 73 L430 88 L530 78 L650 64" fill="none" stroke="#1d6beb" strokeWidth="2.5" /></svg>
-                <div className="chart-points">{[28.5,32.7,30.1,42.8,38.6,40.2,45.2].map((v,i) => <div className="point" style={{ left:`${3+i*16.5}%`, top:`${66-(v-28)*3.1}%` }} key={v}><b>{v}M</b><i /><span>{['21','22','23','24','25','26','27'][i]}/09</span></div>)}</div>
-              </div>
-            </div>
-          </div>
-          <div className="card channel-card">
-            <div className="card-title"><div><h2>Doanh thu theo kênh bán</h2><span>(Theo dõi toàn hệ thống)</span></div></div>
-            <div className="channel-content">
-              <div className="donut"><strong>45.250.000 đ</strong><span>Tổng doanh thu</span></div>
-              <div className="channel-list">
-                <div className="channel-row"><i className="bullet blue" /><span>Quầy vé (POS)</span><strong>52.1%<small>23.610.000 đ</small></strong></div>
-                <div className="channel-row"><i className="bullet green" /><span>Website / App</span><strong>36.4%<small>16.480.000 đ</small></strong></div>
-                <div className="channel-row"><i className="bullet orange" /><span>Đối tác (OTA)</span><strong>11.5%<small>5.160.000 đ</small></strong></div>
-              </div>
-            </div>
-          </div>
-        </section>
-      </div>
-    );
-
-    if (role === 'cinema_admin') return (
-      <div>
-        <section className="stats-grid">
-          <div className="stat-card"><div className="stat-icon blue"><Ticket size={25} /></div><div><span>Doanh thu rạp hôm nay</span><strong>15.800.000 đ</strong><small>+8.3% so với hôm qua</small></div></div>
-          <div className="stat-card"><div className="stat-icon green"><CalendarDays size={25} /></div><div><span>Suất chiếu hôm nay</span><strong>18 Suất</strong><small>6 phòng hoạt động</small></div></div>
-          <div className="stat-card"><div className="stat-icon orange"><Film size={25} /></div><div><span>Phim được phân bổ</span><strong>4 Phim</strong><small>Đang chiếu tại rạp</small></div></div>
-          <div className="stat-card"><div className="stat-icon purple"><Users size={25} /></div><div><span>Nhân sự đang trực</span><strong>12 Nhân viên</strong><small>Ca sáng + Ca chiều</small></div></div>
-        </section>
-        <div style={{ marginTop: 16, padding: '12px 16px', background: '#fff8ed', border: '1px solid #fed7aa', borderRadius: 10, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0, marginTop: 2 }} />
-          <div style={{ fontSize: '0.83rem', color: '#92400e' }}>
-            <b>Lưu ý phân quyền:</b> Bạn chỉ triển khai phim từ danh sách đã được <b>Admin Tổng phân bổ</b>. Không thể tự ý thêm phim mới ngoài kế hoạch.
-          </div>
-        </div>
-        <section className="charts-grid" style={{ marginTop: 20 }}>
-          <div className="card revenue-card">
-            <div className="card-title"><div><h2>Doanh thu rạp 7 ngày</h2><span>(Aurora Cinema Tân Bình)</span></div></div>
-            <div className="line-chart">
-              <div className="y-axis"><span>20M</span><span>15M</span><span>10M</span><span>5M</span><span>0</span></div>
-              <div className="chart-body">
-                <div className="grid-lines">{[1,2,3,4,5].map(l => <i key={l} />)}</div>
-                <svg viewBox="0 0 700 180" preserveAspectRatio="none"><path d="M20 140 L130 120 L230 130 L330 90 L430 105 L530 95 L650 75 L650 180 L20 180Z" fill="#3b82f626" /><path d="M20 140 L130 120 L230 130 L330 90 L430 105 L530 95 L650 75" fill="none" stroke="#2563eb" strokeWidth="2.5" /></svg>
-                <div className="chart-points">{[9.5,12.1,10.8,14.2,13.6,14.8,15.8].map((v,i) => <div className="point" style={{ left:`${3+i*16.5}%`, top:`${70-(v-9)*4}%` }} key={v}><b>{v}M</b><i /><span>{['21','22','23','24','25','26','27'][i]}/09</span></div>)}</div>
-              </div>
-            </div>
-          </div>
-          <div className="card channel-card">
-            <div className="card-title"><div><h2>Phim đang chiếu tại rạp</h2><span>(Được phân bổ từ Admin Tổng)</span></div></div>
-            <div style={{ padding: '8px 16px' }}>
-              {['Avatar: Dòng Chảy Của Nước','Dune: Hành Tinh Cát - Phần 2','Oppenheimer','Mai (Trấn Thành Film)'].map((m,i) => (
-                <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 0', borderBottom: '1px solid #f1f5f9' }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.85rem' }}>{m}</div>
-                  <span style={{ fontSize: '0.72rem', background: '#d1fae5', color: '#065f46', padding: '2px 8px', borderRadius: 4, fontWeight: 700 }}>✅ Phân bổ từ AT</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      </div>
-    );
-
-    if (role === 'supervisor') return (
-      <div>
-        <section className="stats-grid">
-          <div className="stat-card"><div className="stat-icon green"><Tv size={25} /></div><div><span>Phòng chiếu Online</span><strong>5 / 6 Phòng</strong><small>1 phòng Standby</small></div></div>
-          <div className="stat-card"><div className="stat-icon orange"><ShowtimeIcon size={25} /></div><div><span>Suất đang chiếu</span><strong>4 Suất</strong><small>Đúng tiến độ lịch</small></div></div>
-          <div className="stat-card"><div className="stat-icon purple"><Users size={25} /></div><div><span>Nhân sự ca trực</span><strong>5 Người</strong><small style={{ color: '#dc2626' }}>1 vắng mặt cần xử lý</small></div></div>
-          <div className="stat-card"><div className="stat-icon red"><Receipt size={25} /></div><div><span>Chờ phê duyệt</span><strong style={{ color: totalNotif > 0 ? '#dc2626' : 'inherit' }}>{totalNotif} Yêu cầu</strong><small>{pendingRefunds} hoàn tiền · {cancelRequests} hủy GD</small></div></div>
-        </section>
-
-        {/* Pending approvals widget */}
-        {totalNotif > 0 && (
-          <div style={{ marginTop: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            {cancelRequests > 0 && (
-              <div className="tms-card-table" style={{ padding: 0 }}>
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8, color: '#92400e', background: '#fffbeb' }}>
-                  <Receipt size={16} /> {cancelRequests} yêu cầu hủy giao dịch cần phê duyệt
-                </div>
-                {txnsList.filter(t => t.cancel_requested).map(t => (
-                  <div key={t.id} style={{ padding: '10px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{t.transaction_code}</div>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>KH: {t.customer_name} • {t.amount.toLocaleString('vi-VN')} đ</div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                      <button className="tms-btn tms-btn-success" style={{ padding: '4px 10px', fontSize: '0.73rem' }} onClick={() => handleCancelTxn(t.id, true)}><Check size={12} /> Duyệt hủy</button>
-                      <button className="tms-btn tms-btn-danger" style={{ padding: '4px 10px', fontSize: '0.73rem' }} onClick={() => handleCancelTxn(t.id, false)}><X size={12} /> Từ chối</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-            {pendingRefunds > 0 && (
-              <div className="tms-card-table" style={{ padding: 0 }}>
-                <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0', fontWeight: 700, fontSize: '0.88rem', display: 'flex', alignItems: 'center', gap: 8, color: '#065f46', background: '#f0fdf4' }}>
-                  <DollarSign size={16} /> {pendingRefunds} yêu cầu hoàn tiền cần phê duyệt
-                </div>
-                {refundsList.filter(r => r.status === 'pending').map(r => (
-                  <div key={r.id} style={{ padding: '10px 16px', borderBottom: '1px solid #f1f5f9' }}>
-                    <div style={{ fontWeight: 700, fontSize: '0.84rem' }}>{r.transaction_code} — {r.amount.toLocaleString('vi-VN')} đ</div>
-                    <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{r.reason}</div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                      <button className="tms-btn tms-btn-success" style={{ padding: '4px 10px', fontSize: '0.73rem' }} onClick={() => handleRefundApproval(r.id, 'approved')}><Check size={12} /> Duyệt</button>
-                      <button className="tms-btn tms-btn-danger" style={{ padding: '4px 10px', fontSize: '0.73rem' }} onClick={() => handleRefundApproval(r.id, 'rejected')}><X size={12} /> Từ chối</button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-        {/* Screen monitor */}
-        <div style={{ marginTop: 20 }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 800, marginBottom: 12 }}>Trạng thái phòng chiếu ca trực</h3>
-          <div className="screens-grid">
-            {screensList.slice(0, 3).map(s => (
-              <div className="screen-monitor-card" key={s.id}>
-                <div className="screen-card-header">
-                  <span className="screen-code-pill">{s.screen_code}</span>
-                  <span style={{ fontSize: '0.73rem', fontWeight: 700, padding: '2px 8px', borderRadius: 5, background: s.projector_status === 'online' ? '#d1fae5' : '#fef3c7', color: s.projector_status === 'online' ? '#065f46' : '#92400e' }}>{s.projector_status.toUpperCase()}</span>
-                </div>
-                <div className="screen-name-title">{s.name}</div>
-                <div className="screen-specs-row">
-                  <div className="screen-spec-item"><span className="screen-spec-label">HVAC</span><span className="screen-spec-value"><Thermometer size={13} color="#059669" /> {s.hvac_temperature}°C</span></div>
-                  <div className="screen-spec-item"><span className="screen-spec-label">Âm thanh</span><span className="screen-spec-value"><Volume2 size={13} /> {s.sound_system_status}</span></div>
-                </div>
-                <div className="screen-controls-row">
-                  <div className="temp-control-box">
-                    <span style={{ fontSize: '0.74rem', color: '#64748b' }}>HVAC:</span>
-                    <button className="temp-btn" onClick={() => adjustTemp(s.id, -0.5)}>-</button>
-                    <span style={{ fontSize: '0.82rem', fontWeight: 700 }}>{s.hvac_temperature}°C</span>
-                    <button className="temp-btn" onClick={() => adjustTemp(s.id, 0.5)}>+</button>
-                  </div>
-                  <button className="tms-btn tms-btn-outline" style={{ padding: '4px 10px', fontSize: '0.74rem' }} onClick={() => toggleProjector(s.id)}>Đổi máy chiếu</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-
-    // ACCOUNTING dashboard
-    return (
-      <div>
-        <section className="stats-grid">
-          <div className="stat-card"><div className="stat-icon blue"><DollarSign size={25} /></div><div><span>Doanh thu hôm nay</span><strong>45.250.000 đ</strong><small>Toàn kênh thanh toán</small></div></div>
-          <div className="stat-card"><div className="stat-icon green"><Receipt size={25} /></div><div><span>Giao dịch hôm nay</span><strong>356 GD</strong><small>Đã đối soát 98%</small></div></div>
-          <div className="stat-card"><div className="stat-icon orange"><CreditCard size={25} /></div><div><span>Thanh toán điện tử</span><strong>234 GD</strong><small>VNPAY + Thẻ ngân hàng</small></div></div>
-          <div className="stat-card"><div className="stat-icon purple"><DollarSign size={25} /></div><div><span>Chờ hoàn tiền</span><strong>{pendingRefunds} Phiếu</strong><small>Tổng: {refundsList.filter(r=>r.status==='pending').reduce((a,r)=>a+r.amount,0).toLocaleString('vi-VN')} đ</small></div></div>
-        </section>
-        <section className="charts-grid" style={{ marginTop: 20 }}>
-          <div className="card revenue-card">
-            <div className="card-title"><div><h2>Doanh thu 7 ngày</h2><span>(Đối soát kế toán)</span></div></div>
-            <div className="line-chart">
-              <div className="y-axis"><span>60M</span><span>45M</span><span>30M</span><span>15M</span><span>0</span></div>
-              <div className="chart-body">
-                <div className="grid-lines">{[1,2,3,4,5].map(l=><i key={l}/>)}</div>
-                <svg viewBox="0 0 700 180" preserveAspectRatio="none"><path d="M20 130 L130 108 L230 117 L330 73 L430 88 L530 78 L650 64 L650 180 L20 180Z" fill="#8b5cf626"/><path d="M20 130 L130 108 L230 117 L330 73 L430 88 L530 78 L650 64" fill="none" stroke="#7c3aed" strokeWidth="2.5"/></svg>
-                <div className="chart-points">{[28.5,32.7,30.1,42.8,38.6,40.2,45.2].map((v,i)=><div className="point" style={{left:`${3+i*16.5}%`,top:`${66-(v-28)*3.1}%`}} key={v}><b>{v}M</b><i/><span>{['21','22','23','24','25','26','27'][i]}/09</span></div>)}</div>
-              </div>
-            </div>
-          </div>
-          <div className="card channel-card">
-            <div className="card-title"><div><h2>Đối soát kênh thanh toán</h2><span>(Hôm nay)</span></div></div>
-            <div className="channel-content">
-              <div className="donut"><strong>45.250.000 đ</strong><span>Tổng doanh thu</span></div>
-              <div className="channel-list">
-                <div className="channel-row"><i className="bullet blue"/><span>Quầy vé (POS)</span><strong>52.1%<small>23.610.000 đ</small></strong></div>
-                <div className="channel-row"><i className="bullet green"/><span>Website / App</span><strong>36.4%<small>16.480.000 đ</small></strong></div>
-                <div className="channel-row"><i className="bullet orange"/><span>Đối tác (OTA)</span><strong>11.5%<small>5.160.000 đ</small></strong></div>
-              </div>
-            </div>
-          </div>
-        </section>
-        {/* Pending refunds for accounting */}
-        {pendingRefunds > 0 && (
-          <div style={{ marginTop: 20 }}>
-            <h3 style={{ fontSize:'1rem', fontWeight:800, marginBottom:12 }}>Phiếu hoàn tiền chờ xử lý</h3>
-            <div className="tms-card-table">
-              <table className="tms-data-table">
-                <thead><tr><th>Mã GD</th><th>Khách hàng</th><th>Lý do</th><th>Số tiền</th><th>Thao tác</th></tr></thead>
-                <tbody>{refundsList.filter(r=>r.status==='pending').map(r=>(
-                  <tr key={r.id}>
-                    <td><code>{r.transaction_code}</code></td>
-                    <td>{r.customer_name}</td>
-                    <td style={{fontSize:'0.8rem',color:'#64748b'}}>{r.reason}</td>
-                    <td style={{fontWeight:700,color:'#d97706'}}>{r.amount.toLocaleString('vi-VN')} đ</td>
-                    <td>
-                      <div style={{display:'flex',gap:4}}>
-                        <button className="tms-btn tms-btn-success" style={{padding:'3px 8px',fontSize:'0.73rem'}} onClick={()=>handleRefundApproval(r.id,'approved')}><Check size={12}/> Duyệt</button>
-                        <button className="tms-btn tms-btn-danger" style={{padding:'3px 8px',fontSize:'0.73rem'}} onClick={()=>handleRefundApproval(r.id,'rejected')}><X size={12}/> Từ chối</button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
   const renderContent = () => {
     const a = active;
 
@@ -2969,12 +2692,29 @@ export default function App() {
     // Legacy deep links named "Kế hoạch phim" are deliberately redirected to
     // the only valid source of truth: plans submitted by Marketing for review.
     if (role === 'super_admin' && (a === 'theater_plans' || a === 'theater_plan_approvals' || a === 'Duyệt kế hoạch phim' || a === 'Duyệt kế hoạch' || a === 'Kế hoạch phim' || a === 'Phân bổ phim cho rạp' || a === 'marketing_approvals')) return <MarketingPlanApproval apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
-    if (role === 'super_admin' && (a === 'promotion_approvals' || a === 'Duyệt chương trình khuyến mãi' || a === 'Duyệt kế hoạch CTKM')) return <PromotionApprovalCenter apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
+    if (role === 'super_admin' && (a === 'promotion_approvals' || a === 'Duyệt chương trình khuyến mãi' || a === 'Duyệt kế hoạch CTKM')) return <PromotionApprovalWorkspace apiBase={API_BASE}
+      notify={showSystemNotice} canReview={Boolean(currentPermissions.vouchers?.actions?.approve)} />;
+    if (role === 'super_admin' && (a === 'voucher_plan_approvals' || a === 'Duyệt kế hoạch voucher')) return <VoucherPlanWorkspace
+      mode="admin" apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}
+      canReview={Boolean(currentPermissions.vouchers?.actions?.approve)} focusId={voucherApprovalFocus} onFocusHandled={() => setVoucherApprovalFocus(undefined)} />;
     if (a === 'communications' || a === 'Kênh trao đổi') return <CommunicationErrorBoundary><CommunicationWorkspace apiBase={API_BASE} notify={showSystemNotice}/></CommunicationErrorBoundary>;
     if (a === 'attendance' && (role === 'cinema_admin' || role === 'supervisor')) return <EmsAttendanceWorkspace apiBase={API_BASE} theaterName={currentUser?.theater_name}/>;
     if (role === 'marketing_manager') return <MarketingWorkspace active={a} apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation} onNavigate={setActive}/>;
 
-    if (a === 'dashboard' || a === 'Tổng quan tài chính') return renderDashboard();
+    if (a === 'dashboard' || a === 'Tổng quan tài chính') {
+      if (role === 'accounting') {
+        const canViewFinance = canPerform('transactions_refunds', 'view');
+        return <AccountingDashboard apiBase={API_BASE}
+          onInvoices={canViewFinance ? () => setActive('invoices') : undefined}
+          onTransactions={canViewFinance ? () => setActive('transaction_center') : undefined}
+          onReconciliation={canViewFinance ? date => {
+            setAccountingReconciliationDate(date);
+            setActive('Đối soát thanh toán');
+          } : undefined}
+          onReports={canPerform('reports', 'view') ? () => setActive('reports') : undefined} />;
+      }
+      return renderExecutiveDashboard();
+    }
 
     if (a === 'cinema_customers') return <CustomerWorkspace apiBase={API_BASE} canManage={role === 'super_admin'}/>;
     if (a === 'booking_history') return <BookingHistoryWorkspace apiBase={API_BASE} role={role}/>;
@@ -3695,47 +3435,26 @@ export default function App() {
     if (a === 'products' || a === 'Hàng hóa' || a === 'catalog' || a === 'Danh mục dùng chung') return <ProductCatalogManagement apiBase={API_BASE} role={role!} theaterName={currentUser?.theater_name} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
     // REPORTS
-    if (a === 'reports' || a === 'Báo cáo tổng hợp' || a === 'Báo cáo rạp' || a === 'Báo cáo vận hành' || a === 'Báo cáo' || a === 'Báo cáo doanh thu' || a === 'Báo cáo bán vé' || a === 'Báo cáo bán hàng' || a === 'Báo cáo phương thức TT') return <ReportsWorkspace apiBase={API_BASE} role={role!} notify={showSystemNotice}/>;
+    if (rbacModuleForView(a, role) === 'reports') {
+      const reportsByMenu: Record<string, ReportKey> = {
+        'Báo cáo doanh thu': 'overview',
+        'Báo cáo bán vé': 'movies',
+        'Báo cáo bán hàng': 'fnb',
+        'Báo cáo phương thức TT': 'channels',
+      };
+      return <ReportsWorkspace key={a} apiBase={API_BASE} role={role!} initialReport={reportsByMenu[a]}
+        canExport={canPerform('reports', 'export')} notify={showSystemNotice} />;
+    }
 
-    // INVOICES (accounting)
-    if (a === 'invoices' || a === 'Hóa đơn') return (
-      <div className="tms-card-table">
-        <div className="tms-table-toolbar"><div style={{fontWeight:700}}>Danh sách hóa đơn</div></div>
-        <table className="tms-data-table">
-          <thead><tr><th>Số hóa đơn</th><th>Ngày</th><th>Khách hàng</th><th>Tổng tiền</th><th>Loại</th><th>Trạng thái</th></tr></thead>
-          <tbody>{[
-            {inv:'INV-2609-001',date:'27/09/2026',cust:'Nguyễn Trần Thái Bảo',amt:280000,type:'Vé phim',status:'Đã xuất'},
-            {inv:'INV-2609-002',date:'27/09/2026',cust:'Võ Hoàng Yến',amt:190000,type:'Vé phim',status:'Đã xuất'},
-            {inv:'INV-2609-003',date:'27/09/2026',cust:'Lê Minh Quân',amt:420000,type:'Vé + F&B',status:'Đã xuất'},
-          ].map((r,i)=>(
-            <tr key={i}><td><code style={{fontWeight:700}}>{r.inv}</code></td><td>{r.date}</td><td>{r.cust}</td><td style={{fontWeight:800,color:'#059669'}}>{r.amt.toLocaleString('vi-VN')} đ</td><td>{r.type}</td><td><span style={{fontSize:'0.73rem',fontWeight:700,padding:'2px 7px',borderRadius:4,background:'#ecfdf5',color:'#065f46'}}>{r.status}</span></td></tr>
-          ))}</tbody>
-        </table>
-      </div>
-    );
+    if (a === 'invoices' || a === 'Hóa đơn') return <AccountingInvoices apiBase={API_BASE}
+      canCreate={canPerform('transactions_refunds', 'create')} canPrint={canPerform('transactions_refunds', 'export')} />;
 
-    // RECONCILIATION (accounting)
     if (a === 'reconciliation' || a === 'Đối soát' || a === 'Đối soát giao dịch' || a === 'Đối soát thanh toán') return (
-      <div>
-        <h2 style={{fontSize:'1rem',fontWeight:800,marginBottom:16}}>Đối soát kênh thanh toán hôm nay</h2>
-        <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:16,marginBottom:20}}>
-          {[
-            {label:'POS Quầy vé',sys:'23.610.000',act:'23.610.000',diff:'0',ok:true},
-            {label:'VNPAY / VietQR',sys:'12.340.000',act:'12.290.000',diff:'-50.000',ok:false},
-            {label:'Thẻ ngân hàng',sys:'8.140.000',act:'8.140.000',diff:'0',ok:true},
-          ].map((r,i)=>(
-            <div key={i} style={{background:'#fff',border:`1px solid ${r.ok?'#bbf7d0':'#fca5a5'}`,borderRadius:12,padding:16}}>
-              <div style={{fontWeight:700,fontSize:'0.9rem',marginBottom:10}}>{r.label}</div>
-              <div style={{fontSize:'0.82rem',display:'flex',flexDirection:'column',gap:6}}>
-                <div style={{display:'flex',justifyContent:'space-between'}}><span style={{color:'#64748b'}}>Hệ thống:</span><b>{r.sys} đ</b></div>
-                <div style={{display:'flex',justifyContent:'space-between'}}><span style={{color:'#64748b'}}>Thực tế:</span><b>{r.act} đ</b></div>
-                <div style={{display:'flex',justifyContent:'space-between',marginTop:4,paddingTop:4,borderTop:'1px solid #e2e8f0'}}><span style={{fontWeight:700}}>Chênh lệch:</span><b style={{color:r.ok?'#059669':'#dc2626'}}>{r.diff} đ</b></div>
-              </div>
-              <div style={{marginTop:8,fontSize:'0.74rem',fontWeight:700,padding:'3px 8px',borderRadius:4,display:'inline-block',background:r.ok?'#ecfdf5':'#fee2e2',color:r.ok?'#065f46':'#991b1b'}}>{r.ok?'✅ Khớp số liệu':'⚠️ Lệch — Cần xem lại'}</div>
-            </div>
-          ))}
-        </div>
-      </div>
+      <AccountingReconciliation apiBase={API_BASE}
+        initialPaymentDate={accountingReconciliationDate}
+        view={a === 'Đối soát thanh toán' ? 'payments' : 'transactions'}
+        canRecord={canPerform('transactions_refunds', 'create')}
+        onViewChange={view => setActive(view === 'payments' ? 'Đối soát thanh toán' : 'Đối soát giao dịch')} />
     );
 
     // POS DEVICES
@@ -3841,7 +3560,14 @@ export default function App() {
               enabled={isLoggedIn && Boolean(currentUser)}
               userKey={currentUser?.id || currentUser?.username}
               onOpen={() => setUserDropdownOpen(false)}
-              onNavigate={view => { setActive(view); setUserDropdownOpen(false); }}
+              onNavigate={(view, notification) => {
+                if (role === 'super_admin' && (view === 'voucher_plan_approvals' ||
+                  (view === 'promotion_approvals' && notification.entity_type === 'marketing_voucher_plan'))) {
+                  setVoucherApprovalFocus(Number(notification.entity_id) || undefined);
+                  setActive('Duyệt kế hoạch voucher');
+                } else setActive(view);
+                setUserDropdownOpen(false);
+              }}
               onError={message => setSystemNotice({ message, type: 'error' })}
             />}
 
@@ -3884,11 +3610,11 @@ export default function App() {
         {/* PAGE CONTENT */}
         <div className="content">
           {/* Page heading */}
-          <div className="heading">
+          {active !== 'transaction_center' && <div className="heading">
             <div>
               <h1>{pageTitleFor(active, role)}</h1>
             </div>
-          </div>
+          </div>}
 
           {renderContent()}
 
@@ -3917,30 +3643,6 @@ export default function App() {
           onClose={() => { if (!userSaving) { setShowUserModal(false); setUserModalError(''); } }}
           onSubmit={handleSaveUser}
         />
-      )}
-
-      {/* MODAL: CREATE REFUND REQUEST (supervisor) */}
-      {showRefundModal && (
-        <div className="tms-modal-overlay">
-          <div className="tms-modal-box">
-            <div className="tms-modal-header">
-              <div className="tms-modal-title">Lập phiếu yêu cầu hoàn tiền</div>
-              <button className="temp-btn" onClick={() => setShowRefundModal(false)}><X size={16} /></button>
-            </div>
-            <form onSubmit={handleCreateRefundRequest}>
-              <div className="tms-modal-body">
-                <div className="tms-form-group"><label className="tms-form-label">Mã giao dịch (TXN Code) *</label><input className="tms-form-input" value={refundForm.transaction_code} onChange={e => setRefundForm({...refundForm, transaction_code: e.target.value})} placeholder="vd: TXN-260905" required /></div>
-                <div className="tms-form-group"><label className="tms-form-label">Tên khách hàng</label><input className="tms-form-input" value={refundForm.customer_name} onChange={e => setRefundForm({...refundForm, customer_name: e.target.value})} placeholder="Tên khách hàng" /></div>
-                <div className="tms-form-group"><label className="tms-form-label">Số tiền hoàn (VNĐ) *</label><input type="number" className="tms-form-input" value={refundForm.amount} onChange={e => setRefundForm({...refundForm, amount: Number(e.target.value)})} required /></div>
-                <div className="tms-form-group"><label className="tms-form-label">Lý do hoàn tiền *</label><textarea className="tms-form-input" rows={3} value={refundForm.reason} onChange={e => setRefundForm({...refundForm, reason: e.target.value})} placeholder="Mô tả lý do hoàn tiền..." required /></div>
-              </div>
-              <div className="tms-modal-footer">
-                <button type="button" className="tms-btn tms-btn-outline" onClick={() => setShowRefundModal(false)}>Hủy</button>
-                <button type="submit" className="tms-btn tms-btn-primary">Gửi yêu cầu hoàn tiền</button>
-              </div>
-            </form>
-          </div>
-        </div>
       )}
 
       {showPricingCreate && (
