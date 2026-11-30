@@ -1,5 +1,5 @@
 import { FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Bot, Clock3, Film, Minimize2, Send, Sparkles, Tag } from 'lucide-react';
+import { ArrowRight, Bot, Clock3, Film, MapPin, Minimize2, RotateCcw, Send, Sparkles, Tag, ThumbsDown, ThumbsUp } from 'lucide-react';
 import './AuroraAssistant.css';
 import AuroraMascot3D, { Mascot3DPose, Mascot3DExpression, Mascot3DConfig } from './AuroraMascot3D';
 // Compatibility aliases so existing code keeps working
@@ -22,6 +22,7 @@ type MovieRecommendation = {
   posterUrl?: string;
   upcomingShowtimeCount?: number;
   minTicketPrice?: number | null;
+  nextShowtimes?: Array<{ id: number; startsAt: string; price: number; screenName: string; theaterId: number; theaterName: string }>;
 };
 
 type AssistantAction = { type: string; label: string };
@@ -97,6 +98,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
   const [loading, setLoading] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
+  const [messageFeedback, setMessageFeedback] = useState<Record<string, 'helpful' | 'unhelpful'>>({});
   const [reloadKey, setReloadKey] = useState(0);
   const [tourOpen, setTourOpen] = useState(false);
   const [tourStep, setTourStep] = useState(0);
@@ -334,6 +336,12 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     void fetch(`${apiUrl}?action=ai_mascot_event`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventType, pose: mascotPose, expression: expressionOverride || expression, trigger, engine: 'AURORA_CINEMATIC_RIG_V3' }) }).catch(() => undefined);
   }
 
+  function rateMessage(messageId: number | string, rating: 'helpful' | 'unhelpful') {
+    const key=String(messageId); if(messageFeedback[key]) return;
+    setMessageFeedback(previous=>({...previous,[key]:rating}));
+    void fetch(`${apiUrl}?action=ai_mascot_event`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ eventType:rating==='helpful'?'MESSAGE_HELPFUL':'MESSAGE_UNHELPFUL', pose:mascotPose, expression, trigger:`message:${key}`, engine:'AURORA_CINEMATIC_RIG_V3' }) }).catch(()=>setMessageFeedback(previous=>{const next={...previous};delete next[key];return next;}));
+  }
+
   function openAssistant() {
     setShowTeaser(false);
     localStorage.setItem('aurora-ai-teaser-seen', '1');
@@ -367,12 +375,26 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
 
   function submit(event: FormEvent) { event.preventDefault(); void sendMessage(input); }
 
+  async function resetConversation() {
+    if (loading) return;
+    setLoading(true); setError('');
+    try {
+      const response = await fetch(`${apiUrl}?action=ai_assistant`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ operation:'RESET', language }) });
+      const data = await response.json();
+      if (!response.ok || !data.success) throw new Error(data.message || (language === 'vi' ? 'Không thể tạo cuộc trò chuyện mới.' : 'Could not start a new conversation.'));
+      setMessages(starterMessages); setInput(''); setSuggestions(language === 'vi' ? ['Giới thiệu phim đang hot','Lịch chiếu hôm nay','Rạp Aurora gần đây','Kiểm tra mã đặt vé'] : ['Popular movies','Showtimes today','Nearby Aurora cinemas','Check booking code']);
+      showPose('wave'); inputRef.current?.focus();
+    } catch (resetError) { setError(resetError instanceof Error ? resetError.message : 'Reset failed'); }
+    finally { setLoading(false); }
+  }
+
   function runAction(type: string) {
     logMascotEvent('RUN_ACTION', type);
     onOpenChange(false);
     const map: Record<string, string> = {
       OPEN_MOVIES: 'movies', OPEN_SCHEDULE: 'schedule', OPEN_PRICES: 'ticket-prices',
       OPEN_OFFERS: 'offers', OPEN_MEMBERSHIP: 'membership', OPEN_SUPPORT: 'support',
+      OPEN_THEATERS: 'theaters', OPEN_BOOKINGS: 'bookings',
     };
     if (map[type]) onNavigate(map[type]);
   }
@@ -428,7 +450,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
         <header>
           <div className="aurora-chat-avatar"><AuroraMascot3D expression={expression} pose={POSE_MOTIONS[mascotPose]} talking={loading} size={MASCOT_3D_SIZE_CHAT} config={mascotConfig} /></div>
           <div><span><Sparkles size={12} /> AURORA AI</span><h2>{language === 'vi' ? 'Trợ lý điện ảnh của bạn' : 'Your cinema concierge'}</h2><small className={error ? 'offline' : !ready ? 'connecting' : ''}><i /> {error ? (language === 'vi' ? 'Tạm gián đoạn · Có thể thử lại' : 'Temporarily unavailable · Retry') : !ready ? (language === 'vi' ? 'Đang kết nối dữ liệu Aurora' : 'Connecting to Aurora data') : (language === 'vi' ? 'Đang trực tuyến · Dữ liệu từ Aurora' : 'Online · Powered by Aurora data')}</small></div>
-          <button type="button" onClick={() => { logMascotEvent('CLOSE_CHAT', 'header'); onOpenChange(false); }} aria-label={language === 'vi' ? 'Thu nhỏ' : 'Minimize'}><Minimize2 size={18} /></button>
+          <div className="aurora-chat-header-actions"><button type="button" onClick={() => void resetConversation()} disabled={loading} title={language === 'vi' ? 'Cuộc trò chuyện mới' : 'New conversation'} aria-label={language === 'vi' ? 'Tạo cuộc trò chuyện mới' : 'Start a new conversation'}><RotateCcw size={16} /></button><button type="button" onClick={() => { logMascotEvent('CLOSE_CHAT', 'header'); onOpenChange(false); }} aria-label={language === 'vi' ? 'Thu nhỏ' : 'Minimize'}><Minimize2 size={18} /></button></div>
         </header>
         <div className="aurora-chat-trust"><Bot size={13} /><span>{language === 'vi' ? 'Gợi ý dựa trên phim và suất chiếu đang mở bán' : 'Suggestions use movies and showtimes currently on sale'}</span></div>
         <div className="aurora-chat-messages" ref={listRef} aria-live="polite" aria-busy={loading}>
@@ -440,16 +462,18 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
                 <div className="aurora-rec-poster">{movie.posterUrl ? <img src={movie.posterUrl} alt="" /> : <Film size={20} />}</div>
                 <div><h3>{movie.title}</h3><p>{movie.genre || movie.format} {movie.ageRating ? <b>{movie.ageRating}</b> : null}</p><small><Clock3 size={11} /> {movie.upcomingShowtimeCount || 0} {language === 'vi' ? 'suất sắp tới' : 'upcoming'} · <strong>{money(movie.minTicketPrice)}</strong></small></div>
                 <button type="button" onClick={() => selectMovie(movie)} aria-label={language === 'vi' ? `Xem ${movie.title}` : `View ${movie.title}`}><ArrowRight size={15} /></button>
+                {!!movie.nextShowtimes?.length && <div className="aurora-rec-showtimes">{movie.nextShowtimes.slice(0,3).map(showtime => <button type="button" key={showtime.id} onClick={() => selectMovie(movie)}><span><MapPin size={10}/>{showtime.theaterName}</span><b>{new Date(showtime.startsAt.replace(' ','T')).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</b><em>{money(showtime.price)}</em></button>)}</div>}
               </article>)}</div>}
               {!!message.actions?.length && <div className="aurora-message-actions">{message.actions.map(action => <button type="button" key={action.type} onClick={() => runAction(action.type)}>{action.label}<ArrowRight size={13} /></button>)}</div>}
+              {message.sender==='ASSISTANT' && message.id!=='welcome' && <div className="aurora-message-feedback"><span>{language==='vi'?'Câu trả lời có hữu ích?':'Was this helpful?'}</span><button type="button" className={messageFeedback[String(message.id)]==='helpful'?'active':''} disabled={!!messageFeedback[String(message.id)]} onClick={()=>rateMessage(message.id,'helpful')} aria-label={language==='vi'?'Hữu ích':'Helpful'}><ThumbsUp size={11}/></button><button type="button" className={messageFeedback[String(message.id)]==='unhelpful'?'active negative':''} disabled={!!messageFeedback[String(message.id)]} onClick={()=>rateMessage(message.id,'unhelpful')} aria-label={language==='vi'?'Chưa đúng':'Not helpful'}><ThumbsDown size={11}/></button></div>}
             </div>
           </div>)}
           {loading && <div className="aurora-message-row assistant"><div className="aurora-message-mark">✦</div><div className="aurora-typing"><i /><i /><i /></div></div>}
         </div>
-        {!!suggestions.length && messages.length < 4 && <div className="aurora-quick-prompts">{suggestions.map(prompt => <button type="button" onClick={() => void sendMessage(prompt)} key={prompt}><Tag size={11} />{prompt}</button>)}</div>}
+        {!!suggestions.length && !loading && <div className="aurora-quick-prompts">{suggestions.map(prompt => <button type="button" onClick={() => void sendMessage(prompt)} key={prompt}><Tag size={11} />{prompt}</button>)}</div>}
         {error && <div className="aurora-chat-error" role="alert"><span>{error}</span><button type="button" onClick={() => setReloadKey(value => value + 1)}>{language === 'vi' ? 'Thử lại' : 'Retry'}</button></div>}
-        <form onSubmit={submit}><input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} maxLength={600} placeholder={language === 'vi' ? 'Hỏi Aurora về phim, lịch chiếu…' : 'Ask about movies, showtimes…'} aria-label={language === 'vi' ? 'Câu hỏi cho Aurora' : 'Question for Aurora'} /><button type="submit" disabled={!input.trim() || loading} aria-label={language === 'vi' ? 'Gửi' : 'Send'}><Send size={17} /></button></form>
-        <footer>{language === 'vi' ? 'Aurora có thể chưa hiểu chính xác mọi câu hỏi.' : 'Aurora may not understand every question perfectly.'}</footer>
+        <form onSubmit={submit}><input ref={inputRef} value={input} onChange={event => setInput(event.target.value)} maxLength={600} placeholder={language === 'vi' ? 'Hỏi về phim, suất chiếu, đơn vé, hỗ trợ…' : 'Ask about movies, bookings or support…'} aria-label={language === 'vi' ? 'Câu hỏi cho Aurora' : 'Question for Aurora'} /><button type="submit" disabled={!input.trim() || loading} aria-label={language === 'vi' ? 'Gửi' : 'Send'}><Send size={17} /></button></form>
+        <footer>{language === 'vi' ? 'Câu trả lời dùng dữ liệu trực tiếp từ aurora_db · Không chia sẻ mã OTP hoặc mật khẩu' : 'Answers use live aurora_db data · Never share OTPs or passwords'}</footer>
       </section>}
     </aside>
   </>;

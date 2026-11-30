@@ -2466,12 +2466,6 @@ class AdminController
     }
 
     /**
-     * Return only movies that may be scheduled at the signed-in cinema.
-     * The catalogue itself is not an authorization source: a movie must belong
-     * to a published plan and its allocation must have been accepted by the
-     * cinema before it can be offered by the schedule editor.
-     */
-    /**
      * Return the cinema workspaces available to the schedule module. Counts
      * come directly from aurora_db so the selection screen is operational,
      * not a hard-coded directory.
@@ -2522,42 +2516,45 @@ class AdminController
         if (!in_array($role, array('super_admin', 'cinema_admin', 'supervisor'), true)) {
             jsonResponse(array('success' => false, 'message' => 'Bạn không có quyền xem danh mục phim lập lịch.'), 403);
         }
+        $this->ensureMovieCatalogSchema();
         $this->ensurePlanningSchema();
-        $where = array(
-            "mp.status IN ('published','in_progress')",
-            "ma.status IN ('confirmed','deploying')",
-            "ma.allocated_end_date >= CURDATE()",
-            "mp.expected_end_date >= CURDATE()"
-        );
         if ($role === 'super_admin') {
             $theaterId = isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0;
             if ($theaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp trước khi chọn phim.'), 422);
             if (!(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id={$theaterId}")) {
                 jsonResponse(array('success' => false, 'message' => 'Cụm rạp được chọn không tồn tại trong aurora_db.'), 422);
             }
-            $where[] = 'ma.theater_id = ' . $theaterId;
         } else if ($role === 'cinema_admin' || $role === 'supervisor') {
             $theaterId = $this->getCurrentTheaterId();
             if ($theaterId <= 0) {
                 jsonResponse(array('success' => false, 'message' => 'Tài khoản chưa được gán rạp phụ trách.'), 403);
             }
-            $where[] = 'ma.theater_id = ' . $theaterId;
         }
-        $sql = "SELECT m.*, ma.id allocation_id, ma.theater_id, ma.theater_name,
-                       ma.allocated_start_date, ma.allocated_end_date,
-                       ma.min_screenings_per_day, ma.preferred_screen_types,
-                       ma.status allocation_status, mp.id plan_id,
-                       mp.plan_code, mp.plan_name, mp.status plan_status,
-                       (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id=ma.theater_id AND st.status<>'CANCELLED') schedule_count,
-                       (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id=ma.theater_id AND st.status='OPEN' AND st.ends_at>=NOW()) active_schedule_count,
-                       (SELECT MIN(st.starts_at) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id=ma.theater_id AND st.status='OPEN' AND st.starts_at>=NOW()) next_showtime_at,
-                       (SELECT COUNT(DISTINCT st.screen_id) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id=ma.theater_id AND st.status='OPEN' AND st.ends_at>=NOW()) active_screen_count
-                FROM movie_allocations ma
-                INNER JOIN movie_plans mp ON mp.id = ma.plan_id
-                INNER JOIN movies m ON m.id = ma.movie_id
-                WHERE " . implode(' AND ', $where) . "
-                ORDER BY ma.allocated_start_date ASC, m.title ASC, ma.theater_id ASC";
-        jsonResponse(array('success' => true, 'data' => $this->rows($sql)));
+        // movies is the single catalogue source. Planning/allocation remains
+        // optional operational metadata and must never hide a movie that was
+        // created or edited by Admin Tong in the same aurora_db database.
+        $sql = "SELECT m.*,
+                       (SELECT MAX(ma.id) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE() AND mp.expected_end_date>=CURDATE()) allocation_id,
+                       {$theaterId} theater_id,
+                       (SELECT name FROM theaters WHERE id={$theaterId} LIMIT 1) theater_name,
+                       (SELECT MIN(ma.allocated_start_date) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocated_start_date,
+                       (SELECT MAX(ma.allocated_end_date) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocated_end_date,
+                       (SELECT MAX(ma.min_screenings_per_day) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) min_screenings_per_day,
+                       (SELECT MAX(ma.preferred_screen_types) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) preferred_screen_types,
+                       (SELECT MAX(ma.status) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocation_status,
+                       (SELECT MAX(mp.id) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_id,
+                       (SELECT MAX(mp.plan_code) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_code,
+                       (SELECT MAX(mp.plan_name) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_name,
+                       (SELECT MAX(mp.status) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_status,
+                       (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status<>'CANCELLED') schedule_count,
+                       (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_schedule_count,
+                       (SELECT MIN(st.starts_at) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.starts_at>=NOW()) next_showtime_at,
+                       (SELECT COUNT(DISTINCT st.screen_id) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_screen_count,
+                       CASE WHEN LOWER(m.status)='ended' THEN 0 WHEN m.expected_end_date IS NOT NULL AND m.expected_end_date<CURDATE() THEN 0 ELSE 1 END is_schedulable
+                  FROM movies m
+                 ORDER BY CASE WHEN LOWER(m.status) IN ('now_showing','special_showing') THEN 0 WHEN LOWER(m.status)='coming_soon' THEN 1 ELSE 2 END, m.release_date ASC, m.title ASC";
+        $rows = $this->rows($sql);
+        jsonResponse(array('success' => true, 'data' => $rows, 'meta' => array('source' => 'aurora_db.movies', 'theater_id' => $theaterId, 'total' => count($rows))));
     }
 
     private function saveMovie()
@@ -2694,18 +2691,15 @@ class AdminController
         $screenSql = implode(',', $screenIds);
         $dateEsc = $this->db->real_escape_string($showDate);
         $screens = $this->rows('SELECT id, name, total_seats, theater_id FROM screens WHERE id IN ('.$screenSql.') AND theater_id='.$selectedTheaterId);
-        $movie = $this->rows('SELECT id, duration_minutes FROM movies WHERE id=' . $movieId);
+        $movie = $this->rows('SELECT id, duration_minutes, status, release_date, expected_end_date FROM movies WHERE id=' . $movieId);
         if (count($screens) !== count($screenIds) || !$movie) jsonResponse(array('success' => false, 'message' => 'Phim hoặc một trong các phòng chiếu không tồn tại hoặc không thuộc phạm vi rạp của bạn.'), 400);
+        $movieStatus = strtolower(trim((string)$movie[0]['status']));
+        $movieReleaseDate = trim((string)$movie[0]['release_date']);
+        $movieEndDate = trim((string)$movie[0]['expected_end_date']);
+        if ($movieStatus === 'ended') jsonResponse(array('success'=>false,'message'=>'Phim đã kết thúc phát hành nên không thể tạo suất chiếu mới.'),422);
+        if ($movieReleaseDate !== '' && $showDate < $movieReleaseDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu không được trước ngày khởi chiếu của phim trong aurora_db.'),422);
+        if ($movieEndDate !== '' && $showDate > $movieEndDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu vượt quá ngày kết thúc phát hành của phim trong aurora_db.'),422);
         $this->ensurePlanningSchema();
-        $allocationRows = $this->rows("SELECT DISTINCT ma.theater_id
-            FROM movie_allocations ma
-            INNER JOIN movie_plans mp ON mp.id=ma.plan_id
-            WHERE ma.movie_id={$movieId}
-              AND ma.status IN ('confirmed','deploying')
-              AND mp.status IN ('published','in_progress')
-              AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date");
-        $allocatedTheaters = array();
-        foreach ($allocationRows as $allocationRow) $allocatedTheaters[(int)$allocationRow['theater_id']] = true;
         $autoSchedule = isset($input['auto_schedule']) && is_array($input['auto_schedule']) ? $input['auto_schedule'] : array();
         if ($autoSchedule) {
             if ($wasUpdate) jsonResponse(array('success'=>false,'message'=>'Lịch tự động chỉ áp dụng khi tạo suất chiếu mới.'),422);
@@ -2717,12 +2711,6 @@ class AdminController
             $existingAutoShowtimes = (int)$this->scalar("SELECT COUNT(*) FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.movie_id={$movieId} AND sc.theater_id={$selectedTheaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status<>'CANCELLED'");
             $minimumAutoCount = max(1, (int)$autoAllocation['min_screenings_per_day']);
             if ($autoExpectedCount < $minimumAutoCount || $autoExpectedCount > 120 || $autoExpectedNewCount !== count($rawSlots) || $existingAutoShowtimes + count($rawSlots) !== $autoExpectedCount) jsonResponse(array('success'=>false,'message'=>'Tổng số suất sau khi tạo phải ít nhất '.$minimumAutoCount.' suất/ngày theo kế hoạch và khớp với số lượng đã xác nhận. Hãy tạo lại bản nháp tự động.'),422);
-        }
-        foreach ($screens as $screenRow) {
-            $screenTheaterId = isset($screenRow['theater_id']) ? (int)$screenRow['theater_id'] : 0;
-            if ($screenTheaterId <= 0 || !isset($allocatedTheaters[$screenTheaterId])) {
-                jsonResponse(array('success' => false, 'message' => 'Phim chưa được lên kế hoạch, xác nhận phân bổ hoặc không còn trong thời gian phân bổ của rạp chứa phòng '.$screenRow['name'].'.'), 422);
-            }
         }
         $duration = (int)$movie[0]['duration_minutes'];
         $scheduleRules = $this->getScheduleAutomationRules();

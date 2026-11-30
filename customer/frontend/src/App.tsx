@@ -486,6 +486,8 @@ export default function App() {
   function handleAssistantNavigate(destination: string) {
     setBooking(null);
     if (destination === 'schedule') handleGoSchedule();
+    else if (destination === 'theaters') handleGoTheaters();
+    else if (destination === 'bookings') openAccountTab('history');
     else if (destination === 'ticket-prices') handleGoTicketPrices();
     else if (destination === 'offers') handleGoOffers();
     else if (destination === 'membership') handleGoMembership();

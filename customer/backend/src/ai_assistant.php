@@ -282,34 +282,84 @@ function aurora_ai_lower($value) {
     return function_exists('mb_strtolower') ? mb_strtolower((string)$value, 'UTF-8') : strtolower((string)$value);
 }
 
+function aurora_ai_search_text($value) {
+    $value=aurora_ai_lower($value);
+    $value=strtr($value,array(
+        'à'=>'a','á'=>'a','ạ'=>'a','ả'=>'a','ã'=>'a','â'=>'a','ầ'=>'a','ấ'=>'a','ậ'=>'a','ẩ'=>'a','ẫ'=>'a','ă'=>'a','ằ'=>'a','ắ'=>'a','ặ'=>'a','ẳ'=>'a','ẵ'=>'a',
+        'è'=>'e','é'=>'e','ẹ'=>'e','ẻ'=>'e','ẽ'=>'e','ê'=>'e','ề'=>'e','ế'=>'e','ệ'=>'e','ể'=>'e','ễ'=>'e',
+        'ì'=>'i','í'=>'i','ị'=>'i','ỉ'=>'i','ĩ'=>'i','ò'=>'o','ó'=>'o','ọ'=>'o','ỏ'=>'o','õ'=>'o','ô'=>'o','ồ'=>'o','ố'=>'o','ộ'=>'o','ổ'=>'o','ỗ'=>'o','ơ'=>'o','ờ'=>'o','ớ'=>'o','ợ'=>'o','ở'=>'o','ỡ'=>'o',
+        'ù'=>'u','ú'=>'u','ụ'=>'u','ủ'=>'u','ũ'=>'u','ư'=>'u','ừ'=>'u','ứ'=>'u','ự'=>'u','ử'=>'u','ữ'=>'u','ỳ'=>'y','ý'=>'y','ỵ'=>'y','ỷ'=>'y','ỹ'=>'y','đ'=>'d'
+    ));
+    $value=preg_replace('/[^a-z0-9]+/',' ',$value);
+    return trim(preg_replace('/\s+/',' ',$value));
+}
+
 function aurora_ai_has_any($text, $needles) {
     foreach ($needles as $needle) if (strpos($text, $needle) !== false) return true;
     return false;
 }
 
 function aurora_ai_detect($message) {
-    $text = aurora_ai_lower($message);
+    $text = aurora_ai_search_text($message);
     $genres = array(
-        'Hành động' => array('hành động','hanh dong','action','siêu anh hùng','sieu anh hung'),
-        'Kinh dị' => array('kinh dị','kinh di','horror','ma ','rùng rợn','rung ron'),
-        'Hoạt hình' => array('hoạt hình','hoat hinh','animation','anime','thiếu nhi','thieu nhi'),
-        'Hài' => array('phim hài','phim hai','comedy','vui nhộn','vui nhon'),
-        'Tình cảm' => array('tình cảm','tinh cam','romance','lãng mạn','lang man'),
-        'Gia đình' => array('gia đình','gia dinh','family'),
-        'Khoa học viễn tưởng' => array('viễn tưởng','vien tuong','sci-fi','khoa học','khoa hoc')
+        'Hành động' => array('hanh dong','action','sieu anh hung'),
+        'Kinh dị' => array('kinh di','horror','ma ','rung ron'),
+        'Hoạt hình' => array('hoat hinh','animation','anime','thieu nhi'),
+        'Hài' => array('phim hai','comedy','vui nhon'),
+        'Tình cảm' => array('tinh cam','romance','lang man'),
+        'Gia đình' => array('gia dinh','family'),
+        'Khoa học viễn tưởng' => array('vien tuong','sci fi','khoa hoc')
     );
     $genre = '';
     foreach ($genres as $name => $keywords) if (aurora_ai_has_any($text, $keywords)) { $genre = $name; break; }
-    if (aurora_ai_has_any($text, array('xin chào','xin chao','hello','hi ','chào bạn','chao ban'))) return array('intent'=>'GREETING','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('suất chiếu','suat chieu','lịch chiếu','lich chieu','showtime','mấy giờ','may gio'))) return array('intent'=>'SHOWTIME','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('giá vé','gia ve','ticket price','bao nhiêu tiền','bao nhieu tien'))) return array('intent'=>'TICKET_PRICE','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('ghế','ghe','seat','vị trí đẹp','vi tri dep'))) return array('intent'=>'SEAT','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('đặt vé','dat ve','booking','thanh toán','thanh toan'))) return array('intent'=>'BOOKING','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('ưu đãi','uu dai','khuyến mãi','khuyen mai','voucher','promotion'))) return array('intent'=>'PROMOTION','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('thành viên','thanh vien','điểm','diem','membership','tích điểm','tich diem'))) return array('intent'=>'MEMBERSHIP','genre'=>$genre);
-    if ($genre !== '' || aurora_ai_has_any($text, array('phim gì','phim gi','gợi ý phim','goi y phim','tư vấn phim','tu van phim','recommend','xem gì','xem gi'))) return array('intent'=>'MOVIE_RECOMMENDATION','genre'=>$genre);
-    if (aurora_ai_has_any($text, array('hỗ trợ','ho tro','liên hệ','lien he','khiếu nại','khieu nai'))) return array('intent'=>'SUPPORT','genre'=>$genre);
+    if (aurora_ai_has_any($text,array('ma ve','ma dat ve','trang thai don','don ve','booking code'))) return array('intent'=>'BOOKING_STATUS','genre'=>$genre);
+    if (aurora_ai_has_any($text,array('hoan tien','huy ve','doi ve','doi ghe','bi tru tien','chua co ve'))) return array('intent'=>'FAQ','genre'=>$genre);
+    if (strpos(' '.$text.' ',' rap ')!==false || aurora_ai_has_any($text,array('dia chi rap','rap o dau','cum rap','rap nao','theater','cinema'))) return array('intent'=>'THEATER','genre'=>$genre);
+    if (aurora_ai_has_any($text,array('gioi thieu phim','gioi thieu ve phim','noi dung phim','thong tin phim','phim nay','about movie'))) return array('intent'=>'MOVIE_INFO','genre'=>$genre);
+    if (preg_match('/^(xin chao|hello|hi|chao ban)(\s|$|[!,.])/',$text)) return array('intent'=>'GREETING','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('suat chieu','lich chieu','showtime','may gio','chieu luc'))) return array('intent'=>'SHOWTIME','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('gia ve','ticket price','bao nhieu tien','gia bao nhieu'))) return array('intent'=>'TICKET_PRICE','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('ghe','seat','vi tri dep'))) return array('intent'=>'SEAT','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('dat ve','booking','thanh toan','mua ve'))) return array('intent'=>'BOOKING','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('uu dai','khuyen mai','voucher','promotion','ma giam'))) return array('intent'=>'PROMOTION','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('thanh vien','diem','membership','tich diem','hang the'))) return array('intent'=>'MEMBERSHIP','genre'=>$genre);
+    if ($genre !== '' || aurora_ai_has_any($text, array('phim gi','goi y phim','tu van phim','recommend','xem gi','phim hay'))) return array('intent'=>'MOVIE_RECOMMENDATION','genre'=>$genre);
+    if (aurora_ai_has_any($text, array('ho tro','lien he','khieu nai','phan anh','nhan vien'))) return array('intent'=>'SUPPORT','genre'=>$genre);
     return array('intent'=>'FALLBACK','genre'=>$genre);
+}
+
+function aurora_ai_movie_showtimes($db,$movieId,$limit) {
+    $limit=max(1,min(8,(int)$limit));$now=$db->real_escape_string(aurora_vietnam_now());$items=array();
+    $result=$db->query("SELECT st.id,st.starts_at,st.ticket_price,sc.name screen_name,t.id theater_id,t.name theater_name,t.address theater_address FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id WHERE st.movie_id=".(int)$movieId." AND st.status='OPEN' AND st.starts_at>'{$now}' ORDER BY st.starts_at ASC LIMIT {$limit}");
+    if($result)while($row=$result->fetch_assoc())$items[]=array('id'=>(int)$row['id'],'startsAt'=>$row['starts_at'],'price'=>(float)$row['ticket_price'],'screenName'=>$row['screen_name'],'theaterId'=>(int)$row['theater_id'],'theaterName'=>$row['theater_name'],'theaterAddress'=>$row['theater_address']);
+    return $items;
+}
+
+function aurora_ai_find_movie($db,$message) {
+    $messageSearch=aurora_ai_search_text($message);if($messageSearch==='')return null;
+    $result=$db->query("SELECT id,title,description,duration_minutes,age_rating,format,genre,poster_url,status,release_date,is_hot FROM movies ORDER BY CHAR_LENGTH(title) DESC,id DESC");
+    $best=null;$bestScore=0;
+    if($result)while($row=$result->fetch_assoc()){
+        $title=aurora_ai_search_text($row['title']);$score=0;
+        if($title!==''&&strpos($messageSearch,$title)!==false)$score=100+strlen($title);
+        else { $tokens=explode(' ',$title);foreach($tokens as $token)if(strlen($token)>=4&&strpos(' '.$messageSearch.' ',' '.$token.' ')!==false)$score+=strlen($token); }
+        if($score>$bestScore&&$score>=8){$best=$row;$bestScore=$score;}
+    }
+    if(!$best)return null;
+    $now=$db->real_escape_string(aurora_vietnam_now());$id=(int)$best['id'];
+    $summary=$db->query("SELECT COUNT(*) upcoming_showtime_count,MIN(starts_at) next_showtime,MIN(ticket_price) min_ticket_price FROM showtimes WHERE movie_id={$id} AND status='OPEN' AND starts_at>'{$now}'");
+    $stats=$summary?$summary->fetch_assoc():array('upcoming_showtime_count'=>0,'next_showtime'=>null,'min_ticket_price'=>null);
+    $best['upcoming_showtime_count']=(int)$stats['upcoming_showtime_count'];$best['next_showtime']=$stats['next_showtime'];$best['min_ticket_price']=$stats['min_ticket_price'];
+    $theaterResult=$db->query("SELECT COUNT(DISTINCT sc.theater_id) total FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.movie_id={$id} AND st.status='OPEN' AND st.starts_at>'{$now}'");
+    $theaterStats=$theaterResult?$theaterResult->fetch_assoc():array('total'=>0);$best['theater_count']=(int)$theaterStats['total'];
+    $payload=aurora_ai_movie_payload($best);$payload['nextShowtimes']=aurora_ai_movie_showtimes($db,$id,4);return $payload;
+}
+
+function aurora_ai_faq_match($db,$message) {
+    $search=aurora_ai_search_text($message);$tokens=explode(' ',$search);$stop=array('toi','minh','ban','cho','hoi','cach','lam','the','nao','la','gi','duoc','khong','ve');$best=null;$bestScore=0;
+    $result=$db->query("SELECT category_code,question,answer_text FROM customer_support_faqs WHERE is_active=1 ORDER BY sort_order,id");
+    if($result)while($row=$result->fetch_assoc()){$candidate=aurora_ai_search_text($row['question'].' '.$row['answer_text']);$score=0;foreach($tokens as $token){if(strlen($token)<3||in_array($token,$stop,true))continue;if(strpos($candidate,$token)!==false)$score+=strlen($token)>=6?3:1;}if($score>$bestScore){$best=$row;$bestScore=$score;}}
+    return $bestScore>=2?$best:null;
 }
 
 function aurora_ai_movie_payload($row) {
@@ -343,12 +393,14 @@ function aurora_ai_recommendations($db, $genre, $userId) {
     // If a requested genre has no current movie, still offer the best live titles.
     if ((!$result || !$result->num_rows) && $genre !== '') return aurora_ai_recommendations($db, '', $userId);
     $items = array();
-    if ($result) while ($row=$result->fetch_assoc()) $items[] = aurora_ai_movie_payload($row);
+    if ($result) while ($row=$result->fetch_assoc()) { $item=aurora_ai_movie_payload($row);$item['nextShowtimes']=aurora_ai_movie_showtimes($db,$item['id'],3);$items[]=$item; }
     return $items;
 }
 
 function aurora_ai_reply($db, $message, $language, $userId) {
     $detected = aurora_ai_detect($message); $intent=$detected['intent']; $genre=$detected['genre'];
+    $matchedMovie=aurora_ai_find_movie($db,$message);
+    if($matchedMovie&&$intent==='FALLBACK')$intent='MOVIE_INFO';
     $vi = $language !== 'en'; $recommendations=array(); $actions=array(); $pose='advisor'; $motion='point';
     if ($intent === 'GREETING') {
         $pose='wave'; $motion='wave';
@@ -360,15 +412,22 @@ function aurora_ai_reply($db, $message, $language, $userId) {
         $actions[]=array('type'=>'OPEN_MOVIES','label'=>$vi?'Xem tất cả phim':'Browse all movies');
     } elseif ($intent === 'SHOWTIME') {
         $pose='notify'; $motion='announce';
-        $recommendations=aurora_ai_recommendations($db,$genre,$userId);
-        $reply=$recommendations?($vi?'Mình đã kiểm tra lịch chiếu đang mở bán. Chọn một phim bên dưới hoặc mở lịch theo rạp để xem giờ chiếu chính xác.':'I checked the showtimes currently on sale. Pick a movie below or open the cinema schedule for exact times.'):($vi?'Hiện chưa có suất chiếu nào đang mở bán. Bạn hãy mở lịch chiếu để kiểm tra lại theo ngày và rạp.':'There are no showtimes on sale right now. Open the schedule to check another date or cinema.');
+        $recommendations=$matchedMovie?array($matchedMovie):aurora_ai_recommendations($db,$genre,$userId);
+        if($matchedMovie&&count($matchedMovie['nextShowtimes']))$reply=$vi?'Mình đã tìm thấy '.count($matchedMovie['nextShowtimes']).' suất gần nhất của “'.$matchedMovie['title'].'”. Thời gian và giá bên dưới được đọc trực tiếp từ hệ thống mở bán.':'I found the next '.count($matchedMovie['nextShowtimes']).' sessions for “'.$matchedMovie['title'].'” from the live booking system.';
+        else $reply=$recommendations?($vi?'Mình đã kiểm tra lịch chiếu đang mở bán. Chọn một phim bên dưới hoặc mở lịch theo rạp để xem giờ chiếu chính xác.':'I checked the showtimes currently on sale. Pick a movie below or open the cinema schedule for exact times.'):($vi?'Hiện chưa có suất chiếu nào đang mở bán. Bạn hãy mở lịch chiếu để kiểm tra lại theo ngày và rạp.':'There are no showtimes on sale right now. Open the schedule to check another date or cinema.');
         $actions[]=array('type'=>'OPEN_SCHEDULE','label'=>$vi?'Mở lịch chiếu':'Open showtimes');
+    } elseif ($intent === 'MOVIE_INFO') {
+        $pose='intro';$motion='clap';
+        if(!$matchedMovie){$recommendations=aurora_ai_recommendations($db,$genre,$userId);$reply=$vi?'Bạn muốn tìm hiểu phim nào? Mình gợi ý một vài phim nổi bật đang có trong kho Aurora bên dưới. Hãy chọn phim hoặc nhập tên phim để xem nội dung, độ tuổi và lịch chiếu.':'Which movie would you like to know about? Choose a live title below or type its name.';}
+        else {$recommendations=array($matchedMovie);$price=$matchedMovie['minTicketPrice']!==null?number_format($matchedMovie['minTicketPrice'],0,',','.').'đ':'chưa mở bán';$reply=$vi?'“'.$matchedMovie['title'].'” — '.$matchedMovie['description'].' Thời lượng '.$matchedMovie['durationMinutes'].' phút, phân loại '.$matchedMovie['ageRating'].', định dạng '.$matchedMovie['format'].'. Giá suất gần nhất: '.$price.'.':'“'.$matchedMovie['title'].'” — '.$matchedMovie['description'].' Runtime: '.$matchedMovie['durationMinutes'].' minutes, rating '.$matchedMovie['ageRating'].', format '.$matchedMovie['format'].'.';}
+        $actions[]=array('type'=>'OPEN_MOVIES','label'=>$vi?'Khám phá phim':'Explore movies');
     } elseif ($intent === 'TICKET_PRICE') {
         $pose='advisor'; $motion='point';
         $now=$db->real_escape_string(aurora_vietnam_now()); $price=$db->query("SELECT MIN(ticket_price) min_price,MAX(ticket_price) max_price FROM showtimes WHERE status='OPEN' AND starts_at>'{$now}'"); $min=0;$max=0;
         if($price&&($row=$price->fetch_assoc())){$min=(float)$row['min_price'];$max=(float)$row['max_price'];}
+        if($min<=0){$ticketPrice=$db->query("SELECT MIN(price) min_price,MAX(price) max_price FROM ticket_types WHERE status='active' AND price>0 AND UPPER(code) NOT LIKE '%TEST%'");if($ticketPrice&&($ticketRow=$ticketPrice->fetch_assoc())){$min=(float)$ticketRow['min_price'];$max=(float)$ticketRow['max_price'];}}
         $range=$min>0?number_format($min,0,',','.').'đ'.($max>$min?' - '.number_format($max,0,',','.').'đ':''):'';
-        $reply=$vi?($range!==''?'Giá suất chiếu đang mở bán hiện từ '.$range.'. Giá cuối cùng phụ thuộc loại ghế, định dạng phim và khung giờ.':'Hiện chưa có suất mở bán để tổng hợp giá. Bạn có thể xem chính sách giá theo từng loại ghế và khung giờ.') : ($range!==''?'Current showtime prices range from '.$range.'. Final prices depend on seat type, format and session time.':'There are no on-sale sessions to summarize yet. You can still view pricing policies by seat type and time.');
+        $reply=$vi?($range!==''?'Mức giá vé đang áp dụng trong aurora_db từ '.$range.'. Giá cuối cùng phụ thuộc loại vé, ghế, định dạng phim, ngày và khung giờ.':'Hiện chưa có chính sách giá hoạt động. Bạn có thể mở bảng giá để kiểm tra lại.') : ($range!==''?'Active ticket prices in aurora_db range from '.$range.'. Final prices depend on ticket type, seat, format, date and time.':'There is no active pricing policy right now.');
         $actions[]=array('type'=>'OPEN_PRICES','label'=>$vi?'Xem bảng giá':'View ticket prices');
     } elseif ($intent === 'SEAT') {
         $pose='thinking'; $motion='think';
@@ -378,6 +437,12 @@ function aurora_ai_reply($db, $message, $language, $userId) {
         $pose='intro'; $motion='clap';
         $reply=$vi?'Bạn chọn Phim → suất chiếu → ghế → ưu đãi → phương thức thanh toán. Vé điện tử sẽ xuất hiện trong tài khoản sau khi thanh toán thành công.':'Choose Movie → showtime → seats → offer → payment. Your e-ticket appears in your account after successful payment.';
         $actions[]=array('type'=>'OPEN_MOVIES','label'=>$vi?'Đặt vé ngay':'Book now');
+    } elseif ($intent === 'BOOKING_STATUS') {
+        $pose='advisor';$motion='point';$code='';
+        if(preg_match('/\b(?:AUR|POS)-[A-Z0-9]{6,20}\b/i',$message,$matches))$code=strtoupper($matches[0]);
+        if($userId<=0){$reply=$vi?'Để bảo vệ thông tin đơn vé, bạn vui lòng đăng nhập rồi gửi mã đặt vé (ví dụ AUR-XXXXXXXXXX).':'Please sign in and send your booking code so I can securely check its status.';$actions[]=array('type'=>'OPEN_MEMBERSHIP','label'=>$vi?'Đăng nhập tài khoản':'Sign in');}
+        elseif($code===''){$reply=$vi?'Bạn hãy gửi mã đặt vé bắt đầu bằng AUR- hoặc POS-. Mình chỉ tra cứu đơn thuộc đúng tài khoản đang đăng nhập.':'Send the booking code beginning with AUR- or POS-. I only check bookings owned by your signed-in account.';$actions[]=array('type'=>'OPEN_BOOKINGS','label'=>$vi?'Xem vé của tôi':'My tickets');}
+        else {$safe=$db->real_escape_string($code);$result=$db->query("SELECT b.booking_code,b.status,b.total_amount,st.starts_at,m.title,t.name theater_name FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id WHERE b.booking_code='{$safe}' AND b.user_id=".(int)$userId.' LIMIT 1');$booking=$result?$result->fetch_assoc():null;if(!$booking)$reply=$vi?'Không tìm thấy mã '.$code.' trong tài khoản này. Vui lòng kiểm tra lại mã hoặc gửi yêu cầu hỗ trợ nếu giao dịch đã bị trừ tiền.':'I could not find '.$code.' in this account.';else{$labels=array('PENDING'=>'đang chờ thanh toán','PAID'=>'đã thanh toán','CANCELLED'=>'đã hủy','EXPIRED'=>'đã hết hạn');$status=isset($labels[$booking['status']])?$labels[$booking['status']]:$booking['status'];$reply=$vi?'Đơn '.$booking['booking_code'].' '.$status.'. Phim “'.$booking['title'].'”, rạp '.$booking['theater_name'].', giờ chiếu '.date('H:i d/m/Y',strtotime($booking['starts_at'])).', tổng tiền '.number_format((float)$booking['total_amount'],0,',','.').'đ.':'Booking '.$booking['booking_code'].' status: '.$booking['status'].'. “'.$booking['title'].'” at '.$booking['theater_name'].'.';}$actions[]=array('type'=>'OPEN_BOOKINGS','label'=>$vi?'Mở vé của tôi':'My tickets');}
     } elseif ($intent === 'PROMOTION') {
         $pose='notify'; $motion='announce';
         $now=$db->real_escape_string(aurora_vietnam_now());$offer=$db->query("SELECT code,name,discount_type,discount_value FROM vouchers WHERE status='active' AND starts_at<='{$now}' AND ends_at>='{$now}' AND (usage_limit=0 OR used_count<usage_limit) ORDER BY is_featured DESC,sort_order ASC,id DESC LIMIT 1");
@@ -388,13 +453,18 @@ function aurora_ai_reply($db, $message, $language, $userId) {
         $pose='thanks'; $motion='heart';
         $reply=$vi?'Thành viên Aurora được tích điểm từ đơn vé đã thanh toán, theo dõi hạng thẻ và đổi quyền lợi trong trang tài khoản.':'Aurora members earn points from paid bookings and can track tier benefits in their account.';
         $actions[]=array('type'=>'OPEN_MEMBERSHIP','label'=>$vi?'Quyền lợi thành viên':'Membership benefits');
+    } elseif ($intent === 'THEATER') {
+        $pose='notify';$motion='announce';$now=$db->real_escape_string(aurora_vietnam_now());$result=$db->query("SELECT t.id,t.name,t.address,t.city,(SELECT COUNT(*) FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE sc.theater_id=t.id AND st.status='OPEN' AND st.starts_at>'{$now}') upcoming FROM theaters t ORDER BY upcoming DESC,t.name LIMIT 5");$lines=array();if($result)while($row=$result->fetch_assoc())$lines[]=$row['name'].' — '.$row['address'].' ('.(int)$row['upcoming'].' suất sắp tới)';$reply=$vi?(count($lines)?"Các cụm rạp Aurora hiện có:\n• ".implode("\n• ",$lines):'Hiện chưa có dữ liệu cụm rạp.'):'Aurora cinemas: '.implode('; ',$lines);$actions[]=array('type'=>'OPEN_THEATERS','label'=>$vi?'Xem hệ thống rạp':'View cinemas');
+    } elseif ($intent === 'FAQ') {
+        $pose='advisor';$motion='point';$faq=aurora_ai_faq_match($db,$message);$reply=$faq?$faq['answer_text']:($vi?'Mình chưa tìm thấy câu trả lời chính xác trong trung tâm trợ giúp. Bạn có thể gửi yêu cầu để nhân viên Aurora kiểm tra trường hợp cụ thể.':'I could not find an exact answer in the help center. Please submit a support request.');$actions[]=array('type'=>$faq?'OPEN_SUPPORT':'OPEN_SUPPORT','label'=>$vi?'Xem trung tâm trợ giúp':'Open help center');
     } elseif ($intent === 'SUPPORT') {
         $pose='advisor'; $motion='point';
         $reply=$vi?'Mình có thể giải đáp nhanh tại đây. Với giao dịch cần kiểm tra, hãy mở Trung tâm hỗ trợ để gửi yêu cầu kèm thông tin đơn vé.':'I can answer quick questions here. For transaction checks, open Support and submit your booking details.';
         $actions[]=array('type'=>'OPEN_SUPPORT','label'=>$vi?'Mở trung tâm hỗ trợ':'Open support');
     } else {
-        $pose='thinking'; $motion='think';
-        $reply=$vi?'Mình chưa chắc đã hiểu đúng. Bạn có thể hỏi theo kiểu “gợi ý phim hành động”, “lịch chiếu hôm nay”, “giá vé” hoặc “cách đặt ghế”.':'I may not have understood. Try “recommend an action movie”, “showtimes today”, “ticket prices” or “how to book seats”.';
+        $faq=aurora_ai_faq_match($db,$message);
+        if($faq){$pose='advisor';$motion='point';$intent='FAQ';$reply=$faq['answer_text'];$actions[]=array('type'=>'OPEN_SUPPORT','label'=>$vi?'Xem thêm trợ giúp':'More help');}
+        else {$pose='thinking'; $motion='think';$reply=$vi?'Mình chưa xác định được nội dung bạn cần. Bạn có thể nhập tên phim, hỏi “lịch chiếu Hành Tinh Cuối Cùng”, “rạp gần đây”, “giá vé”, “đổi ghế” hoặc gửi mã đặt vé để kiểm tra.':'I could not determine what you need. Try a movie title, showtimes, cinemas, prices, seat changes or a booking code.';}
     }
     return array('reply'=>$reply,'intent'=>$intent,'pose'=>$pose,'motion'=>$motion,'recommendations'=>$recommendations,'actions'=>$actions);
 }
@@ -520,7 +590,7 @@ function aurora_ai_handle($db, $resource) {
         aurora_method('POST'); $body=aurora_body();
         if(!aurora_mascot_payload_is_valid($body))aurora_response(array('message'=>'Dữ liệu sự kiện linh vật vượt quá giới hạn cho phép.'),422);
         $eventType=isset($body['eventType'])?strtoupper(trim((string)$body['eventType'])):'';
-        $allowed=array('OPEN_CHAT','CLOSE_CHAT','RUN_ACTION','OPEN_MOVIE','POSE_VIEW');
+        $allowed=array('OPEN_CHAT','CLOSE_CHAT','RUN_ACTION','OPEN_MOVIE','POSE_VIEW','MESSAGE_HELPFUL','MESSAGE_UNHELPFUL');
         if(!in_array($eventType,$allowed,true))aurora_response(array('message'=>'Sự kiện linh vật không hợp lệ.'),422);
         $allowedExpressions=array('happy','excited','curious','wink','love','surprised','focused','thinking','sad','announce');
         $allowedPoses=array('idle','wave','point','clap','think','heart','announce','bow','jump','spin','advisor','thinking','intro','notify','thanks');
@@ -547,6 +617,7 @@ function aurora_ai_handle($db, $resource) {
         aurora_response(array('ok'=>true,'status'=>isset($status)?$status:$profile['status'],'step'=>$step),200);
     }
     if ($_SERVER['REQUEST_METHOD'] !== 'GET' && $_SERVER['REQUEST_METHOD'] !== 'POST') aurora_response(array('message'=>'Method Not Allowed'),405);
+    $postBody=$_SERVER['REQUEST_METHOD']==='POST'?aurora_body():array();
     $profile=aurora_ai_profile($db,$userId); $conversation=aurora_ai_conversation($db,$userId,$language,$_SERVER['REQUEST_METHOD']==='POST');
     if(!is_array($conversation)||($_SERVER['REQUEST_METHOD']==='POST'&&empty($conversation['id']))){aurora_ai_log_db_failure('assistant conversation preparation',$db);aurora_response(array('message'=>'Không thể chuẩn bị cuộc hội thoại lúc này.'),500);}
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
@@ -554,9 +625,16 @@ function aurora_ai_handle($db, $resource) {
         if((int)$conversation['id']>0&&!$rows){aurora_ai_log_db_failure('assistant history query',$db);aurora_response(array('message'=>'Không thể tải lịch sử trợ lý lúc này.'),500);}
         if($rows)while($row=$rows->fetch_assoc())$messages[]=aurora_ai_message_payload($row);
         $messages=array_reverse($messages);
-        aurora_response(array('conversationKey'=>$conversation['key'],'messages'=>$messages,'onboardingRequired'=>$profile!==null&&$profile['status']==='PENDING','onboardingStep'=>$profile!==null?(int)$profile['step']:0,'suggestions'=>$language==='en'?array('Recommend a movie','Showtimes today','Ticket prices','Member offers'):array('Tư vấn phim phù hợp','Lịch chiếu hôm nay','Giá vé hiện tại','Ưu đãi thành viên'),'source'=>'aurora_db'),200);
+        aurora_response(array('conversationKey'=>$conversation['key'],'messages'=>$messages,'onboardingRequired'=>$profile!==null&&$profile['status']==='PENDING','onboardingStep'=>$profile!==null?(int)$profile['step']:0,'suggestions'=>$language==='en'?array('Recommend a movie','Showtimes today','Nearby Aurora cinemas','Check booking code'):array('Giới thiệu phim đang hot','Lịch chiếu hôm nay','Rạp Aurora gần đây','Kiểm tra mã đặt vé'),'capabilities'=>array('movies','showtimes','theaters','prices','offers','membership','booking_status','support_faq'),'source'=>'aurora_db'),200);
     }
-    $body=aurora_body(); if(isset($body['language'])&&$body['language']==='en')$language='en'; $message=isset($body['message'])?aurora_ai_clean_text($body['message'],600):'';
+    $body=$postBody;
+    if(isset($body['operation'])&&strtoupper(trim((string)$body['operation']))==='RESET'){
+        $now=$db->real_escape_string(aurora_vietnam_now());
+        if(!$db->query("UPDATE customer_ai_conversations SET status='CLOSED',updated_at='{$now}' WHERE id=".(int)$conversation['id']." AND status='ACTIVE'")){aurora_ai_log_db_failure('assistant reset conversation',$db);aurora_response(array('message'=>'Không thể tạo cuộc trò chuyện mới lúc này.'),500);}
+        aurora_ai_log_event($db,$userId,'CONVERSATION_RESET','new_chat',array('conversationKey'=>$conversation['key']));
+        aurora_response(array('success'=>true,'source'=>'aurora_db'),200);
+    }
+    if(isset($body['language'])&&$body['language']==='en')$language='en'; $message=isset($body['message'])?aurora_ai_clean_text($body['message'],600):'';
     if($message==='')aurora_response(array('message'=>'Vui lòng nhập câu hỏi.'),422);
     $clientMessageId='';
     if(isset($body['clientMessageId'])&&trim((string)$body['clientMessageId'])!==''){

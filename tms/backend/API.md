@@ -172,7 +172,7 @@ Các resource `movies`, `screens`, `schedules`, `staff`, `ticket-types`, `produc
 - `GET ?action=movie-plans&lifecycle=active|history|all` — lọc kế hoạch theo ngày máy chủ của `aurora_db`.
 - `GET ?action=movie-allocations&theater_id={id}&lifecycle=active|history|all` — đọc phân bổ theo rạp; mỗi dòng trả thêm `server_date`, `lifecycle_status`, `remaining_days` và `schedule_count`.
 - Khi `expected_end_date` hoặc `allocated_end_date` đã qua, backend giữ nguyên bản ghi nhưng chuyển kế hoạch sang `completed` và phân bổ sang `expired`. Đây là nguồn dữ liệu cho màn “Lịch sử kế hoạch”.
-- `GET ?action=schedule-movies` chỉ trả kế hoạch đã xác nhận, chưa hết hạn và còn thuộc thời gian phân bổ. API tạo suất chiếu cũng kiểm tra lại điều kiện này để không thể lách bằng request thủ công.
+- `GET ?action=schedule-movies` trả toàn bộ kho phim dùng chung trực tiếp từ `aurora_db.movies` theo phạm vi rạp đang quản lý, kèm số suất/phòng và metadata phân bổ nếu có. Tạo suất thủ công ghi trực tiếp vào `aurora_db.showtimes` sau khi kiểm tra rạp, phòng và thời gian phát hành; xếp lịch tự động vẫn dùng chỉ tiêu phân bổ đã xác nhận.
 
 Migration chuẩn hóa dữ liệu hiện hữu nằm tại `database/movie_plan_lifecycle.sql`; ứng dụng cũng đồng bộ trạng thái theo cách idempotent khi khởi tạo module kế hoạch.
 
