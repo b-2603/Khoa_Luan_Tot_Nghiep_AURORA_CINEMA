@@ -47,17 +47,20 @@ class AdminController
         $this->db->query("INSERT IGNORE INTO system_configs (config_key,config_value,description,updated_at) VALUES
             ('schedule_same_screen_gap_minutes','15','Khoang dem sau khi phim ket thuc neu xep tiep cung phong',NOW()),
             ('schedule_cross_screen_stagger_minutes','5','Do lech gio bat dau giua cac phong trong cung dot tao lich',NOW()),
-            ('schedule_operating_start_time','09:00','Gio bat dau van hanh mac dinh cua lich chieu',NOW())");
+            ('schedule_operating_start_time','09:00','Gio bat dau van hanh mac dinh cua lich chieu',NOW()),
+            ('schedule_same_day_lead_minutes','120','Su dung gio aurora_db: suat tao trong ngay phai bat dau sau gio hien tai toi thieu 2 tieng',NOW())");
         $values = array(
             'same_screen_gap_minutes' => 15,
             'cross_screen_stagger_minutes' => 5,
-            'operating_start_time' => '09:00'
+            'operating_start_time' => '09:00',
+            'same_day_lead_minutes' => 120
         );
-        $rows = $this->rows("SELECT config_key,config_value FROM system_configs WHERE config_key IN ('schedule_same_screen_gap_minutes','schedule_cross_screen_stagger_minutes','schedule_operating_start_time')");
+        $rows = $this->rows("SELECT config_key,config_value FROM system_configs WHERE config_key IN ('schedule_same_screen_gap_minutes','schedule_cross_screen_stagger_minutes','schedule_operating_start_time','schedule_same_day_lead_minutes')");
         foreach ($rows as $row) {
             if ($row['config_key'] === 'schedule_same_screen_gap_minutes') $values['same_screen_gap_minutes'] = max(1, min(120, (int)$row['config_value']));
             if ($row['config_key'] === 'schedule_cross_screen_stagger_minutes') $values['cross_screen_stagger_minutes'] = max(1, min(60, (int)$row['config_value']));
             if ($row['config_key'] === 'schedule_operating_start_time' && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', trim($row['config_value']))) $values['operating_start_time'] = trim($row['config_value']);
+            if ($row['config_key'] === 'schedule_same_day_lead_minutes') $values['same_day_lead_minutes'] = max(120, min(720, (int)$row['config_value']));
         }
         return $values;
     }
@@ -569,6 +572,50 @@ class AdminController
             $theaterId = (int)$theater['id'];
             $count = (int)$this->scalar("SELECT COUNT(*) FROM screens WHERE theater_id={$theaterId}");
             $this->db->query("UPDATE theaters SET total_screens={$count} WHERE id={$theaterId}");
+        }
+    }
+
+    /** Keep the theater master profile compatible with existing aurora_db data. */
+    private function ensureTheaterProfileSchema()
+    {
+        $columns = array(
+            'theater_code' => 'VARCHAR(30) NULL',
+            'phone' => 'VARCHAR(20) NULL',
+            'status' => "VARCHAR(20) NOT NULL DEFAULT 'active'",
+            'ward' => 'VARCHAR(100) NULL',
+            'district' => 'VARCHAR(100) NULL',
+            'email' => 'VARCHAR(150) NULL',
+            'timezone' => "VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh'",
+            'opening_time' => "TIME NOT NULL DEFAULT '08:00:00'",
+            'closing_time' => "TIME NOT NULL DEFAULT '23:30:00'",
+            'latitude' => 'DECIMAL(10,7) NULL',
+            'longitude' => 'DECIMAL(10,7) NULL',
+            'description' => 'VARCHAR(500) NULL'
+        );
+        foreach ($columns as $column => $definition) {
+            $exists = $this->db->query("SHOW COLUMNS FROM theaters LIKE '{$column}'");
+            if (!$exists || $exists->num_rows === 0) {
+                if (!$this->db->query("ALTER TABLE theaters ADD COLUMN {$column} {$definition}")) {
+                    throw new Exception('Không thể nâng cấp hồ sơ rạp: '.$this->db->error);
+                }
+            }
+        }
+        // Some early aurora_db installations used VARCHAR(120). Only alter
+        // that legacy schema once; overview requests must remain read-fast.
+        $nameColumn = $this->db->query("SHOW COLUMNS FROM theaters LIKE 'name'");
+        $nameDefinition = $nameColumn && $nameColumn->num_rows ? $nameColumn->fetch_assoc() : null;
+        if ($nameDefinition && strtolower((string)$nameDefinition['Type']) !== 'varchar(150)'
+            && !$this->db->query('ALTER TABLE theaters MODIFY name VARCHAR(150) NOT NULL')) {
+            throw new Exception('Không thể chuẩn hóa tên rạp: '.$this->db->error);
+        }
+        if (!$this->db->query("UPDATE theaters SET theater_code=CONCAT('AUR-',LPAD(id,3,'0')) WHERE theater_code IS NULL OR theater_code=''")) {
+            throw new Exception('Không thể chuẩn hóa mã rạp hiện có: '.$this->db->error);
+        }
+        $index = $this->db->query("SHOW INDEX FROM theaters WHERE Key_name='uq_theaters_code'");
+        if (!$index || $index->num_rows === 0) {
+            if (!$this->db->query('CREATE UNIQUE INDEX uq_theaters_code ON theaters (theater_code)')) {
+                throw new Exception('Không thể tạo ràng buộc mã rạp: '.$this->db->error);
+            }
         }
     }
 
@@ -1996,6 +2043,10 @@ class AdminController
             if (!empty($_GET['theater_id'])) {
                 $where[] = "`theater_id` = " . (int)$_GET['theater_id'];
             }
+            // Admin Rạp only receives allocations produced by the Marketing
+            // approval workflow. Legacy/system backfills remain queryable in
+            // aurora_db for audit purposes, but are not operational plans.
+            $where[] = "EXISTS (SELECT 1 FROM movie_plans workflow_mp WHERE workflow_mp.id=movie_allocations.plan_id AND workflow_mp.marketing_owner_id IS NOT NULL AND workflow_mp.approval_status='approved')";
             $lifecycle = isset($_GET['lifecycle']) ? strtolower(trim((string)$_GET['lifecycle'])) : 'all';
             if ($lifecycle === 'active') {
                 $where[] = "allocated_end_date >= CURDATE() AND status NOT IN ('expired','completed','cancelled')
@@ -2215,7 +2266,10 @@ class AdminController
             }
             if ($id <= 0) jsonResponse(array('success' => false, 'message' => 'Thiếu mã phân bổ cần xác nhận.'), 400);
             $this->enforceMovieAllocationAccess($id);
-            $allocationRows = $this->rows("SELECT status FROM movie_allocations WHERE id={$id} LIMIT 1");
+            $allocationRows = $this->rows("SELECT ma.status FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.id={$id} AND mp.marketing_owner_id IS NOT NULL AND mp.approval_status='approved' LIMIT 1");
+            if (!$allocationRows) {
+                jsonResponse(array('success' => false, 'message' => 'Phân bổ không thuộc luồng kế hoạch Marketing đã được Admin Tổng duyệt.'), 409);
+            }
             $allocationStatus = !empty($allocationRows[0]['status']) ? strtolower(trim((string)$allocationRows[0]['status'])) : '';
             if ($allocationStatus !== 'pending') {
                 jsonResponse(array('success' => false, 'message' => 'Phân bổ này không còn ở trạng thái chờ xác nhận.'), 409);
@@ -2229,9 +2283,9 @@ class AdminController
                 jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền phân bổ kế hoạch cho rạp.'), 403);
             }
             $planId = isset($input['plan_id']) ? (int)$input['plan_id'] : 0;
-            $planRows = $planId > 0 ? $this->rows("SELECT movie_id, movie_title, format, expected_start_date, expected_end_date, status FROM movie_plans WHERE id = " . $planId) : array();
-            if (empty($planRows) || $planRows[0]['status'] !== 'published') {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ kế hoạch đã ban hành mới được phân bổ cho Admin Rạp.'), 422);
+            $planRows = $planId > 0 ? $this->rows("SELECT movie_id, movie_title, format, expected_start_date, expected_end_date, status, approval_status, marketing_owner_id FROM movie_plans WHERE id = " . $planId) : array();
+            if (empty($planRows) || $planRows[0]['status'] !== 'published' || $planRows[0]['approval_status'] !== 'approved' || empty($planRows[0]['marketing_owner_id'])) {
+                jsonResponse(array('success' => false, 'message' => 'Chỉ kế hoạch Marketing đã được Admin Tổng phê duyệt mới được phân bổ cho Admin Rạp.'), 422);
             }
             $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
             $theaterRows = $theaterId > 0 ? $this->rows("SELECT id, name FROM theaters WHERE id = " . $theaterId) : array();
@@ -2359,7 +2413,99 @@ class AdminController
         $this->db->query("UPDATE movie_plans SET status='completed', updated_at=NOW() WHERE expected_end_date < CURDATE() AND status IN ('published','in_progress')");
     }
 
-    private function listMovies()
+    /**
+     * Historical databases allowed showtimes to be created without a movie
+     * plan. Repair those records once, in-place, so every movie/theater pair
+     * used by scheduling has an approved plan and allocation in aurora_db.
+     * The deterministic plan code makes this safe to run on every deployment.
+     */
+    private function backfillScheduledMoviePlans()
+    {
+        $missing = $this->rows("SELECT m.id movie_id,m.title movie_title,m.format movie_format,sc.theater_id,t.name theater_name,
+                    DATE(MIN(st.starts_at)) first_show_date,DATE(MAX(st.ends_at)) last_show_date
+               FROM showtimes st
+               INNER JOIN screens sc ON sc.id=st.screen_id
+               INNER JOIN theaters t ON t.id=sc.theater_id
+               INNER JOIN movies m ON m.id=st.movie_id
+              WHERE st.status<>'CANCELLED'
+                AND NOT EXISTS (
+                    SELECT 1 FROM movie_allocations existing_ma
+                    INNER JOIN movie_plans existing_mp ON existing_mp.id=existing_ma.plan_id
+                    WHERE existing_ma.movie_id=st.movie_id
+                      AND existing_ma.theater_id=sc.theater_id
+                      AND existing_mp.status IN ('published','in_progress','completed')
+                )
+              GROUP BY m.id,m.title,m.format,sc.theater_id,t.name
+              ORDER BY m.id,sc.theater_id");
+        if (!$missing) return 0;
+
+        if (!$this->beginDbTransaction()) {
+            jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu đồng bộ kế hoạch cho lịch chiếu hiện hữu.'),500);
+        }
+        $createdAllocations = 0;
+        try {
+            foreach ($missing as $item) {
+                $movieId = (int)$item['movie_id'];
+                $theaterId = (int)$item['theater_id'];
+                $movieTitle = trim((string)$item['movie_title']);
+                $movieFormat = trim((string)$item['movie_format']);
+                if ($movieFormat === '') $movieFormat = '2D Digital';
+                $startDate = trim((string)$item['first_show_date']);
+                $endDate = trim((string)$item['last_show_date']);
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $startDate)) $startDate = date('Y-m-d');
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) || $endDate < $startDate) $endDate = $startDate;
+                $planCode = 'AUTO-SCHEDULE-M' . $movieId;
+                $planCodeEsc = $this->db->real_escape_string($planCode);
+                $titleEsc = $this->db->real_escape_string($movieTitle);
+                $formatEsc = $this->db->real_escape_string($movieFormat);
+                $startEsc = $this->db->real_escape_string($startDate);
+                $endEsc = $this->db->real_escape_string($endDate);
+                $planRows = $this->rows("SELECT id,expected_start_date,expected_end_date,status FROM movie_plans WHERE plan_code='{$planCodeEsc}' AND movie_id={$movieId} ORDER BY id DESC LIMIT 1 FOR UPDATE");
+                $dailyMinimum = max(1, (int)$this->scalar("SELECT MAX(daily_count) FROM (SELECT COUNT(*) daily_count FROM showtimes daily_st INNER JOIN screens daily_sc ON daily_sc.id=daily_st.screen_id WHERE daily_st.movie_id={$movieId} AND daily_sc.theater_id={$theaterId} AND daily_st.status<>'CANCELLED' GROUP BY DATE(daily_st.starts_at)) schedule_days"));
+                $planStatus = $endDate < date('Y-m-d') ? 'completed' : 'published';
+                if (!$planRows) {
+                    $planNameEsc = $this->db->real_escape_string('Kế hoạch khôi phục lịch hiện hữu - ' . $movieTitle);
+                    $noteEsc = $this->db->real_escape_string('Tự động tạo từ các suất chiếu đã tồn tại để chuẩn hóa dữ liệu kế hoạch. Không phải dữ liệu giả.');
+                    $month = (int)substr($startDate, 5, 2); $year = (int)substr($startDate, 0, 4);
+                    $statusEsc = $this->db->real_escape_string($planStatus);
+                    $insertPlan = "INSERT INTO movie_plans (plan_code,plan_name,plan_month,plan_year,movie_id,movie_title,format,expected_start_date,expected_end_date,target_revenue,target_screenings_per_day,priority_level,status,note,created_by,created_at,approved_by,approved_at,updated_by,updated_at)
+                        VALUES ('{$planCodeEsc}','{$planNameEsc}',{$month},{$year},{$movieId},'{$titleEsc}','{$formatEsc}','{$startEsc}','{$endEsc}',0,{$dailyMinimum},'medium','{$statusEsc}','{$noteEsc}','system_schedule_backfill',NOW(),'Admin Tổng - khôi phục lịch hiện hữu',NOW(),'system_schedule_backfill',NOW())";
+                    if (!$this->db->query($insertPlan)) throw new Exception('Không thể tạo kế hoạch cho phim '.$movieTitle.': '.$this->db->error);
+                    $planId = (int)$this->db->insert_id;
+                } else {
+                    $planId = (int)$planRows[0]['id'];
+                    $mergedStart = $startDate < $planRows[0]['expected_start_date'] ? $startDate : $planRows[0]['expected_start_date'];
+                    $mergedEnd = $endDate > $planRows[0]['expected_end_date'] ? $endDate : $planRows[0]['expected_end_date'];
+                    $mergedStatus = $mergedEnd < date('Y-m-d') ? 'completed' : 'published';
+                    $this->db->query("UPDATE movie_plans SET expected_start_date='".$this->db->real_escape_string($mergedStart)."',expected_end_date='".$this->db->real_escape_string($mergedEnd)."',target_screenings_per_day=GREATEST(target_screenings_per_day,{$dailyMinimum}),status='".$this->db->real_escape_string($mergedStatus)."',updated_by='system_schedule_backfill',updated_at=NOW() WHERE id={$planId}");
+                }
+                $allocationStatus = $endDate < date('Y-m-d') ? 'completed' : 'deploying';
+                $theaterEsc = $this->db->real_escape_string((string)$item['theater_name']);
+                $allocationStatusEsc = $this->db->real_escape_string($allocationStatus);
+                $insertAllocation = "INSERT INTO movie_allocations (plan_id,movie_id,movie_title,theater_id,theater_name,min_screenings_per_day,preferred_screen_types,allocated_start_date,allocated_end_date,status,confirmed_by,confirmed_at)
+                    VALUES ({$planId},{$movieId},'{$titleEsc}',{$theaterId},'{$theaterEsc}',{$dailyMinimum},'{$formatEsc}','{$startEsc}','{$endEsc}','{$allocationStatusEsc}','Admin Tổng - khôi phục lịch hiện hữu',NOW())
+                    ON DUPLICATE KEY UPDATE movie_id=VALUES(movie_id),movie_title=VALUES(movie_title),theater_name=VALUES(theater_name),min_screenings_per_day=GREATEST(min_screenings_per_day,VALUES(min_screenings_per_day)),preferred_screen_types=VALUES(preferred_screen_types),allocated_start_date=LEAST(allocated_start_date,VALUES(allocated_start_date)),allocated_end_date=GREATEST(allocated_end_date,VALUES(allocated_end_date)),status=VALUES(status),confirmed_by=VALUES(confirmed_by),confirmed_at=VALUES(confirmed_at)";
+                if (!$this->db->query($insertAllocation)) throw new Exception('Không thể tạo phân bổ cho phim '.$movieTitle.': '.$this->db->error);
+                $createdAllocations++;
+            }
+            if (!$this->commitDbTransaction()) throw new Exception('Không thể hoàn tất đồng bộ kế hoạch phim vào aurora_db.');
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            jsonResponse(array('success'=>false,'message'=>$error->getMessage()),500);
+        }
+        if ($createdAllocations > 0 && function_exists('writeTmsAuditLog')) {
+            writeTmsAuditLog($this->db,'SCHEDULE_PLAN_BACKFILLED','Đã tạo kế hoạch và phân bổ cho '.$createdAllocations.' phim-rạp có lịch chiếu hiện hữu.',array('module'=>'movies','entity_type'=>'movie_plan','entity_id'=>'schedule_backfill','severity'=>'success','metadata'=>array('created_allocations'=>$createdAllocations)));
+        }
+        return $createdAllocations;
+    }
+
+    /**
+     * Build one canonical movie-catalogue snapshot directly from
+     * aurora_db.movies.  Both the normal GET route and the explicit sync
+     * command use this method, so there is no second cache/table that can
+     * drift away from the database.
+     */
+    private function movieCatalogSnapshot()
     {
         $where = array('1=1');
         if (!empty($_GET['q'])) {
@@ -2377,7 +2523,71 @@ class AdminController
             unset($movie['normalized_status']);
         }
         unset($movie);
-        jsonResponse(array('success' => true, 'data' => $movies));
+        $versionParts = array();
+        $lastModifiedAt = null;
+        foreach ($movies as $movie) {
+            $updatedAt = isset($movie['updated_at']) ? (string)$movie['updated_at'] : '';
+            $versionParts[] = (int)$movie['id'] . ':' . $updatedAt . ':' . (string)$movie['status'];
+            if ($updatedAt !== '' && ($lastModifiedAt === null || $updatedAt > $lastModifiedAt)) $lastModifiedAt = $updatedAt;
+        }
+        $serverClock = $this->rows("SELECT DATE_FORMAT(NOW(),'%Y-%m-%d %H:%i:%s') server_time");
+        return array(
+            'data' => $movies,
+            'meta' => array(
+                'source' => 'aurora_db.movies',
+                'row_count' => count($movies),
+                'version' => sha1(implode('|', $versionParts)),
+                'last_modified_at' => $lastModifiedAt,
+                'server_time' => $serverClock ? (string)$serverClock[0]['server_time'] : ''
+            )
+        );
+    }
+
+    private function listMovies()
+    {
+        $snapshot = $this->movieCatalogSnapshot();
+        jsonResponse(array('success' => true, 'data' => $snapshot['data'], 'meta' => $snapshot['meta']));
+    }
+
+    /**
+     * Manual synchronization command used by the catalogue reload button.
+     * It reads a fresh snapshot in the same request and records the completed
+     * synchronization in aurora_db for traceability.
+     */
+    public function syncMovieCatalog($user)
+    {
+        $this->ensureMovieCatalogSchema();
+        $snapshot = $this->movieCatalogSnapshot();
+        $actor = !empty($user['username']) ? $user['username'] : (!empty($user['full_name']) ? $user['full_name'] : 'system');
+        $actorEsc = $this->db->real_escape_string($actor);
+        $versionEsc = $this->db->real_escape_string($snapshot['meta']['version']);
+        $rowCount = (int)$snapshot['meta']['row_count'];
+
+        if (!$this->db->query("CREATE TABLE IF NOT EXISTS tms_data_sync_state (
+            resource_key VARCHAR(80) NOT NULL PRIMARY KEY,
+            source_name VARCHAR(120) NOT NULL,
+            snapshot_version CHAR(40) NOT NULL,
+            row_count INT NOT NULL DEFAULT 0,
+            last_synced_by VARCHAR(120) NOT NULL,
+            last_synced_at DATETIME NOT NULL,
+            updated_at DATETIME NOT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8")) {
+            jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo trạng thái đồng bộ trong aurora_db: '.$this->db->error),500);
+        }
+        $syncSql = "INSERT INTO tms_data_sync_state (resource_key,source_name,snapshot_version,row_count,last_synced_by,last_synced_at,updated_at)
+            VALUES ('movie_catalog','aurora_db.movies','{$versionEsc}',{$rowCount},'{$actorEsc}',NOW(),NOW())
+            ON DUPLICATE KEY UPDATE source_name=VALUES(source_name),snapshot_version=VALUES(snapshot_version),row_count=VALUES(row_count),last_synced_by=VALUES(last_synced_by),last_synced_at=NOW(),updated_at=NOW()";
+        if (!$this->db->query($syncSql)) {
+            jsonResponse(array('success'=>false,'message'=>'Không thể ghi trạng thái đồng bộ vào aurora_db: '.$this->db->error),500);
+        }
+        $snapshot['meta']['manual_sync'] = true;
+        $snapshot['meta']['synced_by'] = $actor;
+        $syncClock = $this->rows("SELECT DATE_FORMAT(last_synced_at,'%Y-%m-%d %H:%i:%s') synced_at FROM tms_data_sync_state WHERE resource_key='movie_catalog' LIMIT 1");
+        $snapshot['meta']['synced_at'] = $syncClock ? (string)$syncClock[0]['synced_at'] : $snapshot['meta']['server_time'];
+        if (function_exists('writeTmsAuditLog')) {
+            writeTmsAuditLog($this->db, 'MOVIE_CATALOG_SYNCED', 'Đồng bộ lại danh sách phim trực tiếp từ aurora_db.movies.', array('module'=>'movies','entity_type'=>'movie_catalog','entity_id'=>'movie_catalog','severity'=>'info','metadata'=>array('row_count'=>$rowCount,'snapshot_version'=>$snapshot['meta']['version'])));
+        }
+        jsonResponse(array('success'=>true,'message'=>'Đã đồng bộ '.$rowCount.' phim mới nhất từ aurora_db.','data'=>$snapshot['data'],'meta'=>$snapshot['meta']));
     }
 
     /**
@@ -2493,8 +2703,10 @@ class AdminController
                          WHERE ma.theater_id=t.id
                            AND ma.status IN ('confirmed','deploying')
                            AND mp.status IN ('published','in_progress')
-                           AND ma.allocated_end_date >= CURDATE()
-                           AND mp.expected_end_date >= CURDATE()) allocated_movie_count,
+                           AND mp.approval_status='approved'
+                           AND mp.marketing_owner_id IS NOT NULL
+                           AND ma.allocated_start_date<=CURDATE() AND ma.allocated_end_date>=CURDATE()
+                           AND mp.expected_start_date<=CURDATE() AND mp.expected_end_date>=CURDATE()) allocated_movie_count,
                        (SELECT COUNT(*) FROM showtimes st
                           INNER JOIN screens active_sc ON active_sc.id=st.screen_id
                          WHERE active_sc.theater_id=t.id
@@ -2530,31 +2742,46 @@ class AdminController
                 jsonResponse(array('success' => false, 'message' => 'Tài khoản chưa được gán rạp phụ trách.'), 403);
             }
         }
-        // movies is the single catalogue source. Planning/allocation remains
-        // optional operational metadata and must never hide a movie that was
-        // created or edited by Admin Tong in the same aurora_db database.
+        // The scheduling catalogue follows the real workflow only:
+        // Marketing plan -> Admin Tổng approval/allocation -> Admin Rạp
+        // confirmation. Historical AUTO-SCHEDULE repair records stay in the
+        // database for audit/history but never become new scheduling input.
         $sql = "SELECT m.*,
-                       (SELECT MAX(ma.id) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE() AND mp.expected_end_date>=CURDATE()) allocation_id,
+                       MAX(ma.id) allocation_id,
                        {$theaterId} theater_id,
                        (SELECT name FROM theaters WHERE id={$theaterId} LIMIT 1) theater_name,
-                       (SELECT MIN(ma.allocated_start_date) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocated_start_date,
-                       (SELECT MAX(ma.allocated_end_date) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocated_end_date,
-                       (SELECT MAX(ma.min_screenings_per_day) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) min_screenings_per_day,
-                       (SELECT MAX(ma.preferred_screen_types) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) preferred_screen_types,
-                       (SELECT MAX(ma.status) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) allocation_status,
-                       (SELECT MAX(mp.id) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_id,
-                       (SELECT MAX(mp.plan_code) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_code,
-                       (SELECT MAX(mp.plan_name) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_name,
-                       (SELECT MAX(mp.status) FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.movie_id=m.id AND ma.theater_id={$theaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE()) plan_status,
+                       MIN(ma.allocated_start_date) allocated_start_date,
+                       MAX(ma.allocated_end_date) allocated_end_date,
+                       MAX(ma.min_screenings_per_day) min_screenings_per_day,
+                       MAX(ma.preferred_screen_types) preferred_screen_types,
+                       MAX(ma.status) allocation_status,
+                       MAX(mp.id) plan_id,
+                       MAX(mp.plan_code) plan_code,
+                       MAX(mp.plan_name) plan_name,
+                       MAX(mp.status) plan_status,
                        (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status<>'CANCELLED') schedule_count,
                        (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_schedule_count,
                        (SELECT MIN(st.starts_at) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.starts_at>=NOW()) next_showtime_at,
                        (SELECT COUNT(DISTINCT st.screen_id) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_screen_count,
-                       CASE WHEN LOWER(m.status)='ended' THEN 0 WHEN m.expected_end_date IS NOT NULL AND m.expected_end_date<CURDATE() THEN 0 ELSE 1 END is_schedulable
+                       CASE WHEN LOWER(m.status)='ended' OR (m.expected_end_date IS NOT NULL AND m.expected_end_date<CURDATE()) THEN 0
+                            WHEN MAX(CASE WHEN ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE() AND mp.expected_end_date>=CURDATE() THEN 1 ELSE 0 END)=1 THEN 1 ELSE 0 END is_schedulable
                   FROM movies m
+                  INNER JOIN movie_allocations ma ON ma.movie_id=m.id AND ma.theater_id={$theaterId}
+                  INNER JOIN movie_plans mp ON mp.id=ma.plan_id
+                 WHERE ma.status IN ('confirmed','deploying')
+                   AND mp.status IN ('published','in_progress')
+                   AND mp.approval_status='approved'
+                   AND mp.marketing_owner_id IS NOT NULL
+                   AND ma.allocated_start_date<=CURDATE() AND ma.allocated_end_date>=CURDATE()
+                   AND mp.expected_start_date<=CURDATE() AND mp.expected_end_date>=CURDATE()
+                 GROUP BY m.id
                  ORDER BY CASE WHEN LOWER(m.status) IN ('now_showing','special_showing') THEN 0 WHEN LOWER(m.status)='coming_soon' THEN 1 ELSE 2 END, m.release_date ASC, m.title ASC";
         $rows = $this->rows($sql);
-        jsonResponse(array('success' => true, 'data' => $rows, 'meta' => array('source' => 'aurora_db.movies', 'theater_id' => $theaterId, 'total' => count($rows))));
+        foreach ($rows as &$row) {
+            foreach (array('id','allocation_id','theater_id','plan_id','min_screenings_per_day','schedule_count','active_schedule_count','active_screen_count','is_schedulable') as $numericField) $row[$numericField]=(int)$row[$numericField];
+        }
+        unset($row);
+        jsonResponse(array('success' => true, 'data' => $rows, 'meta' => array('source' => 'aurora_db.movie_plans+movie_allocations', 'theater_id' => $theaterId, 'total' => count($rows), 'workflow' => 'marketing_approved_confirmed', 'plan_required' => true)));
     }
 
     private function saveMovie()
@@ -2700,17 +2927,29 @@ class AdminController
         if ($movieReleaseDate !== '' && $showDate < $movieReleaseDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu không được trước ngày khởi chiếu của phim trong aurora_db.'),422);
         if ($movieEndDate !== '' && $showDate > $movieEndDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu vượt quá ngày kết thúc phát hành của phim trong aurora_db.'),422);
         $this->ensurePlanningSchema();
+        if (!$wasUpdate) {
+            $approvedAllocation = $this->rows("SELECT ma.id,mp.plan_code FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id
+                WHERE ma.movie_id={$movieId} AND ma.theater_id={$selectedTheaterId}
+                  AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress')
+                  AND mp.approval_status='approved' AND mp.marketing_owner_id IS NOT NULL
+                  AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date
+                  AND '{$dateEsc}' BETWEEN mp.expected_start_date AND mp.expected_end_date
+                ORDER BY ma.id DESC LIMIT 1");
+            if (!$approvedAllocation) {
+                jsonResponse(array('success'=>false,'message'=>'Phim chưa có kế hoạch đã được Admin Tổng duyệt, phân bổ và Admin Rạp xác nhận cho ngày chiếu này.'),409);
+            }
+        }
         $autoSchedule = isset($input['auto_schedule']) && is_array($input['auto_schedule']) ? $input['auto_schedule'] : array();
         if ($autoSchedule) {
             if ($wasUpdate) jsonResponse(array('success'=>false,'message'=>'Lịch tự động chỉ áp dụng khi tạo suất chiếu mới.'),422);
             $autoAllocationId = isset($autoSchedule['allocation_id']) ? (int)$autoSchedule['allocation_id'] : 0;
             $autoExpectedCount = isset($autoSchedule['expected_count']) ? (int)$autoSchedule['expected_count'] : 0;
             $autoExpectedNewCount = isset($autoSchedule['expected_new_count']) ? (int)$autoSchedule['expected_new_count'] : 0;
-            $autoAllocation = $autoAllocationId > 0 ? $this->row("SELECT ma.min_screenings_per_day FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.id={$autoAllocationId} AND ma.movie_id={$movieId} AND ma.theater_id={$selectedTheaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date LIMIT 1") : null;
-            if (!$autoAllocation) jsonResponse(array('success'=>false,'message'=>'Phân bổ dùng để xếp lịch không còn hiệu lực cho phim, rạp hoặc ngày đã chọn. Hãy tạo lại bản nháp tự động.'),409);
+            $autoAllocation = $autoAllocationId > 0 ? $this->row("SELECT ma.min_screenings_per_day FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.id={$autoAllocationId} AND ma.movie_id={$movieId} AND ma.theater_id={$selectedTheaterId} AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND mp.approval_status='approved' AND mp.marketing_owner_id IS NOT NULL AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date LIMIT 1") : null;
+            if (!$autoAllocation) jsonResponse(array('success'=>false,'message'=>'Phân bổ dùng để xếp lịch không còn hiệu lực cho phim, rạp hoặc ngày đã chọn. Hãy thực hiện lại xếp lịch tự động.'),409);
             $existingAutoShowtimes = (int)$this->scalar("SELECT COUNT(*) FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.movie_id={$movieId} AND sc.theater_id={$selectedTheaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status<>'CANCELLED'");
             $minimumAutoCount = max(1, (int)$autoAllocation['min_screenings_per_day']);
-            if ($autoExpectedCount < $minimumAutoCount || $autoExpectedCount > 120 || $autoExpectedNewCount !== count($rawSlots) || $existingAutoShowtimes + count($rawSlots) !== $autoExpectedCount) jsonResponse(array('success'=>false,'message'=>'Tổng số suất sau khi tạo phải ít nhất '.$minimumAutoCount.' suất/ngày theo kế hoạch và khớp với số lượng đã xác nhận. Hãy tạo lại bản nháp tự động.'),422);
+            if ($autoExpectedCount < $minimumAutoCount || $autoExpectedCount > 120 || $autoExpectedNewCount !== count($rawSlots) || $existingAutoShowtimes + count($rawSlots) !== $autoExpectedCount) jsonResponse(array('success'=>false,'message'=>'Tổng số suất sau khi tạo phải ít nhất '.$minimumAutoCount.' suất/ngày theo kế hoạch và khớp với số lượng đã xác nhận. Hãy thực hiện lại xếp lịch tự động.'),422);
         }
         $duration = (int)$movie[0]['duration_minutes'];
         $scheduleRules = $this->getScheduleAutomationRules();
@@ -2724,9 +2963,14 @@ class AdminController
         foreach ($rawSlots as $rawSlot) {
             $slotScreenId = is_array($rawSlot) && isset($rawSlot['screen_id']) ? (int)$rawSlot['screen_id'] : (count($legacyScreenIds) === 1 ? (int)$legacyScreenIds[0] : 0);
             if ($slotScreenId < 1 || !isset($screenMap[$slotScreenId])) jsonResponse(array('success'=>false,'message'=>'Mỗi khung giờ phải chọn một phòng chiếu hợp lệ.'),400);
-            $start = trim((string)(is_array($rawSlot) && isset($rawSlot['start_time']) ? $rawSlot['start_time'] : ''));
+            $rawStart = trim((string)(is_array($rawSlot) && isset($rawSlot['start_time']) ? $rawSlot['start_time'] : ''));
+            if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $rawStart)) jsonResponse(array('success'=>false,'message'=>'Giờ bắt đầu phải đúng định dạng HH:mm hoặc HH:mm:ss.'),400);
+            // All following SQL statements append seconds themselves. Keeping
+            // an incoming HH:mm:ss value would produce HH:mm:ss:00, which
+            // MySQL treats as an invalid/past datetime.
+            $start = substr($rawStart, 0, 5);
             $slotKey = $slotScreenId.'|'.$start;
-            if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $start) || isset($seenSlots[$slotKey])) jsonResponse(array('success'=>false,'message'=>'Cùng một phòng không thể có hai suất bắt đầu trùng giờ.'),400);
+            if (isset($seenSlots[$slotKey])) jsonResponse(array('success'=>false,'message'=>'Cùng một phòng không thể có hai suất bắt đầu trùng giờ.'),400);
             $startTimestamp = strtotime('2000-01-01 '.substr($start, 0, 5).':00'); if ($startTimestamp === false) jsonResponse(array('success'=>false,'message'=>'Giờ bắt đầu không hợp lệ.'),400);
             $endTimestamp = $startTimestamp + ($duration * 60);
             if (date('Y-m-d', $endTimestamp) !== date('Y-m-d', $startTimestamp)) jsonResponse(array('success'=>false,'message'=>'Khung giờ không được vượt qua 24:00.'),400);
@@ -2738,10 +2982,13 @@ class AdminController
             $slots[] = array('screen_id'=>$slotScreenId, 'start'=>$start, 'end'=>$end, 'price'=>min($values), 'types'=>$types);
         }
         usort($slots, array('AdminController', 'compareScheduleSlots'));
+        $sameDayLeadMinutes = (int)$scheduleRules['same_day_lead_minutes'];
+        $isSameDayCreate = !$wasUpdate && (int)$this->scalar("SELECT '{$dateEsc}' = CURDATE()") === 1;
         foreach ($slots as $statusSlot) {
             $statusStartEsc = $this->db->real_escape_string($showDate.' '.$statusSlot['start'].':00');
             $statusEndEsc = $this->db->real_escape_string($showDate.' '.$statusSlot['end'].':00');
-            if ($status === 'scheduled' && !(int)$this->scalar("SELECT '{$statusStartEsc}' > NOW()")) jsonResponse(array('success'=>false,'message'=>'Chỉ suất chưa bắt đầu mới có thể ở trạng thái Sắp chiếu · Mở bán.'),422);
+            if ($status === 'scheduled' && $isSameDayCreate && !(int)$this->scalar("SELECT '{$statusStartEsc}' >= DATE_ADD(NOW(),INTERVAL {$sameDayLeadMinutes} MINUTE)")) jsonResponse(array('success'=>false,'message'=>'Suất chiếu mới trong ngày phải bắt đầu cách giờ thực tế của aurora_db ít nhất 2 tiếng.'),422);
+            if ($status === 'scheduled' && !$isSameDayCreate && !(int)$this->scalar("SELECT '{$statusStartEsc}' > NOW()")) jsonResponse(array('success'=>false,'message'=>'Chỉ suất chưa bắt đầu mới có thể ở trạng thái Sắp chiếu · Mở bán.'),422);
             if ($status === 'running' && !(int)$this->scalar("SELECT NOW() BETWEEN '{$statusStartEsc}' AND '{$statusEndEsc}'")) jsonResponse(array('success'=>false,'message'=>'Trạng thái Đang chiếu được hệ thống xác định tự động theo khung giờ, không thể đặt thủ công.'),422);
             if ($status === 'finished' && !(int)$this->scalar("SELECT '{$statusEndEsc}' < NOW()")) jsonResponse(array('success'=>false,'message'=>'Trạng thái Đã kết thúc được hệ thống xác định tự động sau giờ kết thúc.'),422);
         }
@@ -2806,14 +3053,18 @@ class AdminController
         foreach ($allocations as $allocation) $this->syncMovieAllocationTasks($allocation, $allocation);
         $actor = !empty($_SESSION['tms_user']['full_name']) ? $this->db->real_escape_string($_SESSION['tms_user']['full_name']) : 'Admin Rạp';
         $createdIds=array(); foreach($created as $item) { $createdId=(int)$item['id']; $createdIds[]=$createdId; $this->db->query("INSERT INTO schedule_operation_logs (showtime_id, action_name, performed_by, created_at) VALUES ({$createdId}, '".($wasUpdate ? 'updated' : 'created')."', '{$actor}', NOW())"); }
-        jsonResponse(array('success' => true, 'message' => count($createdIds) > 1 ? 'Đã tạo '.count($createdIds).' suất chiếu, mỗi khung giờ đúng phòng đã chọn trong aurora_db.' : 'Đã lưu suất chiếu vào aurora_db.', 'data' => array('id' => $id, 'ids' => $createdIds, 'show_date' => $showDate, 'display_date' => date('d/m/Y', strtotime($showDate)))), $wasUpdate ? 200 : 201);
+        $successMessage = $autoSchedule
+            ? 'Đã tự động xếp và lưu '.count($createdIds).' suất chiếu vào aurora_db. Lịch customer sử dụng trực tiếp các suất này.'
+            : (count($createdIds) > 1 ? 'Đã tạo '.count($createdIds).' suất chiếu, mỗi khung giờ đúng phòng đã chọn trong aurora_db.' : 'Đã lưu suất chiếu vào aurora_db.');
+        jsonResponse(array('success' => true, 'message' => $successMessage, 'data' => array('id' => $id, 'ids' => $createdIds, 'show_date' => $showDate, 'display_date' => date('d/m/Y', strtotime($showDate)), 'persisted' => true)), $wasUpdate ? 200 : 201);
     }
 
     /**
-     * Suggest free start times for a room. This is deliberately read-only:
-     * saveSchedule remains the final transactional guard against collisions.
+     * Calculate automatic showtime suggestions without writing them. The
+     * operator reviews the returned slots in the editor and saveSchedule()
+     * remains the only endpoint that commits showtimes to aurora_db.
      */
-    public function scheduleAutoDraft()
+    public function scheduleAuto()
     {
         requireAdmin();
         $role = $this->getCurrentRole();
@@ -2825,7 +3076,7 @@ class AdminController
         $showDate = isset($input['show_date']) ? trim((string)$input['show_date']) : '';
         $ticketTypeIds = isset($input['ticket_type_ids']) && is_array($input['ticket_type_ids']) ? array_values(array_unique(array_filter(array_map('intval',$input['ticket_type_ids'])))) : array();
         $previewOnly = !empty($input['preview_only']);
-        $requestedCount = isset($input['requested_count']) ? (int)$input['requested_count'] : 0;
+        $additionalCount = isset($input['additional_count']) ? (int)$input['additional_count'] : 0;
         if ($theaterId < 1 || $movieId < 1 || !$ticketTypeIds || !preg_match('/^\d{4}-\d{2}-\d{2}$/',$showDate)) jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn rạp, phim, ngày chiếu và ít nhất một loại vé.'),422);
         $dateParts = explode('-',$showDate);
         if (!checkdate((int)$dateParts[1],(int)$dateParts[2],(int)$dateParts[0])) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu không hợp lệ.'),422);
@@ -2837,6 +3088,7 @@ class AdminController
             FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id INNER JOIN movies m ON m.id=ma.movie_id
             WHERE ma.movie_id={$movieId} AND ma.theater_id={$theaterId}{$allocationWhere}
               AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress')
+              AND mp.approval_status='approved' AND mp.marketing_owner_id IS NOT NULL
               AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date
             ORDER BY ma.id DESC LIMIT 1");
         if (!$allocationRows) jsonResponse(array('success'=>false,'message'=>'Phim chưa có phân bổ đang hiệu lực cho rạp và ngày đã chọn.'),409);
@@ -2845,6 +3097,9 @@ class AdminController
         $duration = (int)$allocation['duration_minutes'];
         if ($minimumCount < 1 || $minimumCount > 120) jsonResponse(array('success'=>false,'message'=>'Chỉ tiêu suất/ngày của phân bổ phải nằm trong khoảng 1 đến 120.'),422);
         $existingCount = (int)$this->scalar("SELECT COUNT(*) FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.movie_id={$movieId} AND sc.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status<>'CANCELLED'");
+        $minimumAdditionalCount = max(1, $minimumCount - $existingCount);
+        $maximumAdditionalCount = max(0, 120 - $existingCount);
+        if ($maximumAdditionalCount < 1) jsonResponse(array('success'=>false,'message'=>'Ngày này đã đạt giới hạn 120 suất cho phim, không thể xếp thêm.'),409);
         if ($previewOnly) {
             jsonResponse(array('success'=>true,'data'=>array(
                 'allocation_id'=>(int)$allocation['allocation_id'],
@@ -2852,14 +3107,14 @@ class AdminController
                 'plan_name'=>$allocation['plan_name'],
                 'minimum_count'=>$minimumCount,
                 'existing_count'=>$existingCount,
-                'minimum_selectable_count'=>max($minimumCount,$existingCount+1),
-                'maximum_count'=>120
+                'minimum_additional_count'=>$minimumAdditionalCount,
+                'maximum_additional_count'=>$maximumAdditionalCount
             )));
         }
-        if ($requestedCount < $minimumCount) jsonResponse(array('success'=>false,'message'=>'Số suất muốn xếp phải tối thiểu '.$minimumCount.' suất/ngày theo kế hoạch '.$allocation['plan_code'].'.'),422);
-        if ($requestedCount > 120) jsonResponse(array('success'=>false,'message'=>'Mỗi phim chỉ được xếp tối đa 120 suất trong một ngày.'),422);
-        if ($requestedCount <= $existingCount) jsonResponse(array('success'=>false,'message'=>'Ngày này đã có '.$existingCount.' suất. Hãy chọn tổng số suất lớn hơn '.$existingCount.' để tạo thêm.'),409);
-        $missingCount = $requestedCount - $existingCount;
+        if ($additionalCount < $minimumAdditionalCount) jsonResponse(array('success'=>false,'message'=>'Cần thêm tối thiểu '.$minimumAdditionalCount.' suất để đáp ứng chỉ tiêu '.$minimumCount.' suất/ngày của kế hoạch '.$allocation['plan_code'].'.'),422);
+        if ($additionalCount > $maximumAdditionalCount) jsonResponse(array('success'=>false,'message'=>'Ngày này đã có '.$existingCount.' suất; chỉ có thể thêm tối đa '.$maximumAdditionalCount.' suất để không vượt 120 suất/ngày.'),422);
+        $missingCount = $additionalCount;
+        $targetCount = $existingCount + $additionalCount;
         if ($duration < 1 || $duration > 600) jsonResponse(array('success'=>false,'message'=>'Thời lượng phim trong aurora_db không hợp lệ.'),422);
         $screens = $this->rows("SELECT id,name,screen_type FROM screens WHERE theater_id={$theaterId} AND status='active' ORDER BY id");
         if (!$screens) jsonResponse(array('success'=>false,'message'=>'Rạp chưa có phòng chiếu đang hoạt động để xếp lịch.'),409);
@@ -2893,12 +3148,19 @@ class AdminController
         $operatingStart = ((int)substr($rules['operating_start_time'],0,2))*60+(int)substr($rules['operating_start_time'],3,2);
         $turnaround = (int)$rules['same_screen_gap_minutes'];
         $stagger = (int)$rules['cross_screen_stagger_minutes'];
-        if ($showDate === (string)$this->scalar('SELECT CURDATE()')) {
-            $currentTime = (string)$this->scalar("SELECT DATE_FORMAT(DATE_ADD(NOW(),INTERVAL 5 MINUTE),'%H:%i')");
-            $currentMinute = ((int)substr($currentTime,0,2))*60+(int)substr($currentTime,3,2);
-            $roundedMinute = (int)(ceil($currentMinute/5)*5);
-            if ($roundedMinute > $operatingStart) $operatingStart = $roundedMinute;
+        $sameDayLeadMinutes = (int)$rules['same_day_lead_minutes'];
+        // Let Aurora DB decide whether the selected date is today. Comparing
+        // PHP strings here was vulnerable to timezone/format drift and could
+        // generate an already-expired schedule before the final save check.
+        $isToday = (int)$this->scalar("SELECT '{$dateEsc}' = CURDATE()");
+        $minimumStartMinute = $operatingStart;
+        if ($isToday === 1) {
+            $leadMinute = (int)$this->scalar("SELECT TIMESTAMPDIFF(MINUTE,CONCAT(CURDATE(),' 00:00:00'),DATE_ADD(NOW(),INTERVAL {$sameDayLeadMinutes} MINUTE))");
+            $roundedMinute = (int)(ceil($leadMinute/5)*5);
+            if ($roundedMinute > $minimumStartMinute) $minimumStartMinute = $roundedMinute;
         }
+        if ($minimumStartMinute + $duration > 1440) jsonResponse(array('success'=>false,'message'=>'Hôm nay không còn khung giờ đủ điều kiện bắt đầu sau giờ thực tế 2 tiếng và kết thúc trước 24:00. Vui lòng chọn ngày khác.'),409);
+        $operatingStart = $minimumStartMinute;
         $slots = array();
         $batchStart = null;
         $usedScreens = array();
@@ -2942,7 +3204,7 @@ class AdminController
             $occupiedByScreen[(int)$best['screen_id']][]=array('start'=>(int)$best['start_minute'],'end'=>(int)$best['end_minute']);
             $slots[]=array('screen_id'=>(int)$best['screen_id'],'screen_name'=>$best['screen_name'],'start_time'=>sprintf('%02d:%02d',(int)floor($best['start_minute']/60),$best['start_minute']%60),'end_time'=>sprintf('%02d:%02d',(int)floor($best['end_minute']/60),$best['end_minute']%60),'price'=>(float)$best['price']);
         }
-        jsonResponse(array('success'=>true,'data'=>array('allocation_id'=>(int)$allocation['allocation_id'],'plan_code'=>$allocation['plan_code'],'plan_name'=>$allocation['plan_name'],'minimum_count'=>$minimumCount,'target_count'=>$requestedCount,'existing_count'=>$existingCount,'required_count'=>$missingCount,'duration_minutes'=>$duration,'turnaround_minutes'=>$turnaround,'slots'=>$slots)));
+        jsonResponse(array('success'=>true,'message'=>'Đã xếp '.$additionalCount.' suất vào bản xem trước. Chưa có dữ liệu nào được ghi vào aurora_db.','data'=>array('allocation_id'=>(int)$allocation['allocation_id'],'plan_code'=>$allocation['plan_code'],'plan_name'=>$allocation['plan_name'],'minimum_count'=>$minimumCount,'additional_count'=>$additionalCount,'target_count'=>$targetCount,'existing_count'=>$existingCount,'required_count'=>$missingCount,'duration_minutes'=>$duration,'turnaround_minutes'=>$turnaround,'same_day_lead_minutes'=>$sameDayLeadMinutes,'minimum_start_time'=>sprintf('%02d:%02d',(int)floor($minimumStartMinute/60),$minimumStartMinute%60),'slots'=>$slots)));
     }
 
     public function scheduleAvailability()
@@ -2987,8 +3249,17 @@ class AdminController
         $scheduleRules = $this->getScheduleAutomationRules();
         $turnaroundMinutes = (int)$scheduleRules['same_screen_gap_minutes'];
         $staggerMinutes = (int)$scheduleRules['cross_screen_stagger_minutes'];
+        $sameDayLeadMinutes = (int)$scheduleRules['same_day_lead_minutes'];
         $operatingStart = $scheduleRules['operating_start_time'];
         $operatingStartMinute = ((int)substr($operatingStart,0,2))*60 + (int)substr($operatingStart,3,2);
+        $dateEsc = $this->db->real_escape_string($date);
+        $isToday = (int)$this->scalar("SELECT '{$dateEsc}' = CURDATE()");
+        $serverNow = (string)$this->scalar("SELECT DATE_FORMAT(NOW(),'%Y-%m-%d %H:%i:%s')");
+        $minimumStartMinute = $operatingStartMinute;
+        if ($isToday === 1) {
+            $minimumMinute = (int)$this->scalar("SELECT TIMESTAMPDIFF(MINUTE,CONCAT(CURDATE(),' 00:00:00'),DATE_ADD(NOW(),INTERVAL {$sameDayLeadMinutes} MINUTE))");
+            $minimumStartMinute = max($minimumStartMinute,(int)(ceil($minimumMinute/5)*5));
+        }
         $requested = null;
         if (preg_match('/^\d{2}:\d{2}$/', $requestedStart)) {
             $requestedHour = (int)substr($requestedStart, 0, 2);
@@ -2996,8 +3267,11 @@ class AdminController
             if ($requestedHour <= 23 && $requestedMinutePart <= 59) {
             $requestedMinute = $requestedHour * 60 + $requestedMinutePart;
             $requestedEndMinute = $requestedMinute + $duration;
-            $requestedAvailable = $requestedMinute >= 0 && $requestedEndMinute <= 1440;
+            $requestedAvailable = $requestedMinute >= $minimumStartMinute && $requestedEndMinute <= 1440;
             $requestedConflict = null;
+            if ($requestedMinute < $minimumStartMinute) {
+                $requestedConflict = array('source'=>'past_or_too_close','id'=>0,'start'=>$requestedStart,'end'=>$requestedEndMinute <= 1440 ? sprintf('%02d:%02d',(int)floor($requestedEndMinute/60),$requestedEndMinute%60) : '');
+            }
             foreach ($occupied as $busy) {
                 $busyStart = ((int)substr($busy['start'],0,2))*60 + (int)substr($busy['start'],3,2);
                 $busyEnd = ((int)substr($busy['end'],0,2))*60 + (int)substr($busy['end'],3,2);
@@ -3062,7 +3336,11 @@ class AdminController
                 $automaticMessage = 'Phòng mới: lệch +'.$automaticOffset.' phút so với giờ bắt đầu sớm nhất để nhân viên tắt đèn và bàn giao phòng.';
             }
         }
-        if ($automaticMinute < $operatingStartMinute) $automaticMinute = $operatingStartMinute;
+        if ($automaticMinute < $minimumStartMinute) {
+            $automaticMinute = $minimumStartMinute;
+            $automaticStrategy = 'future_time_guard';
+            $automaticMessage = 'Ngày hiện tại: suất mới phải bắt đầu sau giờ thực tế của aurora_db tối thiểu 2 tiếng.';
+        }
 
         $suggestions = array();
         // Search forward from the rule-derived target in five-minute steps.
@@ -3097,7 +3375,10 @@ class AdminController
             'duration_minutes'=>$duration,
             'turnaround_minutes'=>$turnaroundMinutes,
             'stagger_minutes'=>$staggerMinutes,
+            'same_day_lead_minutes'=>$sameDayLeadMinutes,
             'operating_start_time'=>$operatingStart,
+            'minimum_start_time'=>$minimumStartMinute >= 1440 ? '24:00' : sprintf('%02d:%02d',(int)floor($minimumStartMinute/60),$minimumStartMinute%60),
+            'server_now'=>$serverNow,
             'requested'=>$requested,
             'occupied'=>$occupied,
             'suggestions'=>$suggestions,
@@ -4773,6 +5054,7 @@ class AdminController
             jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem trung tâm Hệ thống rạp.'),403);
         }
         $this->ensureCinemaOwnershipSchema();
+        $this->ensureTheaterProfileSchema();
         $this->ensureShowtimeSeatLockSchema();
         $date = isset($_GET['date']) ? trim((string)$_GET['date']) : date('Y-m-d');
         $theaterId = isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0;
@@ -4781,7 +5063,8 @@ class AdminController
             jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại trong aurora_db.'),404);
         }
         $dateEsc = $this->db->real_escape_string($date);
-        $theaters = $this->rows("SELECT th.id,th.name,th.address,th.city,'' phone,'active' status,
+        $theaters = $this->rows("SELECT th.id,th.theater_code,th.name,th.address,th.ward,th.district,th.city,th.phone,th.email,
+            th.timezone,th.opening_time,th.closing_time,th.latitude,th.longitude,th.description,th.status,
             COUNT(DISTINCT sc.id) total_screens,COALESCE(SUM(sc.total_seats),0) total_seats,
             COALESCE(SUM(CASE WHEN sc.status='active' THEN 1 ELSE 0 END),0) active_screens,
             COALESCE((SELECT u.full_name FROM users u WHERE u.theater_id=th.id AND u.role='cinema_admin' AND u.status='active'
@@ -4791,7 +5074,10 @@ class AdminController
             (SELECT COUNT(*) FROM showtimes st INNER JOIN screens run_sc ON run_sc.id=st.screen_id WHERE run_sc.theater_id=th.id AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND NOW() BETWEEN st.starts_at AND st.ends_at) running_showtimes,
             (SELECT COUNT(*) FROM booking_seats bs INNER JOIN bookings b ON b.id=bs.booking_id INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens book_sc ON book_sc.id=st.screen_id WHERE book_sc.theater_id=th.id AND DATE(st.starts_at)='{$dateEsc}' AND b.status NOT IN ('CANCELLED','EXPIRED')) booked_seats,
             (SELECT COUNT(*) FROM tms_showtime_seat_locks sl INNER JOIN showtimes st ON st.id=sl.showtime_id INNER JOIN screens lock_sc ON lock_sc.id=st.screen_id WHERE lock_sc.theater_id=th.id AND DATE(st.starts_at)='{$dateEsc}') locked_seats
-            FROM theaters th LEFT JOIN screens sc ON sc.theater_id=th.id GROUP BY th.id,th.name,th.address,th.city ORDER BY th.name");
+            FROM theaters th LEFT JOIN screens sc ON sc.theater_id=th.id
+            GROUP BY th.id,th.theater_code,th.name,th.address,th.ward,th.district,th.city,th.phone,th.email,
+                th.timezone,th.opening_time,th.closing_time,th.latitude,th.longitude,th.description,th.status
+            ORDER BY th.name");
         $screens = array();
         if ($theaterId > 0) {
             $screens = $this->rows("SELECT sc.id,sc.theater_id,sc.screen_code,sc.name,sc.screen_type,sc.total_seats,sc.status,
@@ -4808,6 +5094,139 @@ class AdminController
             $summary['booked_seats'] += (int)$theater['booked_seats']; $summary['locked_seats'] += (int)$theater['locked_seats'];
         }
         jsonResponse(array('success'=>true,'data'=>array('date'=>$date,'selected_theater_id'=>$theaterId,'summary'=>$summary,'theaters'=>$theaters,'screens'=>$screens)));
+    }
+
+    public function cinemaAddressCatalog()
+    {
+        requireAdmin();
+        if ($this->getCurrentRole() !== 'super_admin') {
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tải danh mục địa chỉ tạo rạp.'),403);
+        }
+        $level = isset($_GET['level']) ? strtolower(trim((string)$_GET['level'])) : 'province';
+        if ($level === 'province') {
+            $items = $this->requiredRows("SELECT code,name,full_name FROM administrative_provinces WHERE is_active=1 ORDER BY sort_order,name", 'Không thể tải danh mục tỉnh/thành từ aurora_db.');
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db')));
+        }
+        $provinceCode = isset($_GET['province_code']) ? trim((string)$_GET['province_code']) : '';
+        if (!preg_match('/^\d{2}$/', $provinceCode)) jsonResponse(array('success'=>false,'message'=>'Mã tỉnh/thành không hợp lệ.'),422);
+        $provinceEsc = $this->db->real_escape_string($provinceCode);
+        if ($level === 'district') {
+            $items = $this->requiredRows("SELECT code,name,full_name FROM administrative_districts WHERE province_code='{$provinceEsc}' AND is_active=1 ORDER BY sort_order,name", 'Không thể tải danh mục quận/huyện từ aurora_db.');
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db')));
+        }
+        if ($level === 'ward') {
+            $districtCode = isset($_GET['district_code']) ? trim((string)$_GET['district_code']) : '';
+            if (!preg_match('/^\d{3}$/', $districtCode)) jsonResponse(array('success'=>false,'message'=>'Mã quận/huyện không hợp lệ.'),422);
+            $districtEsc = $this->db->real_escape_string($districtCode);
+            $districtRows = $this->requiredRows("SELECT d.name district_name,d.full_name district_full_name,p.name province_name,p.full_name province_full_name FROM administrative_districts d INNER JOIN administrative_provinces p ON p.code=d.province_code WHERE d.code='{$districtEsc}' AND d.province_code='{$provinceEsc}' AND d.is_active=1 AND p.is_active=1 LIMIT 1", 'Không thể đối chiếu địa chỉ trong aurora_db.');
+            if (empty($districtRows)) jsonResponse(array('success'=>false,'message'=>'Quận/huyện không thuộc tỉnh/thành đã chọn.'),422);
+            $districtNames = array($districtRows[0]['district_name'],$districtRows[0]['district_full_name']);
+            $districtSql = array();
+            foreach ($districtNames as $districtName) $districtSql[] = "'".$this->db->real_escape_string($districtName)."'";
+            $provinceName = $districtRows[0]['province_name'];
+            $cityNames = array($provinceName,$districtRows[0]['province_full_name']);
+            if ($provinceName === 'Hồ Chí Minh') $cityNames[] = 'TP. Hồ Chí Minh';
+            $citySql = array();
+            foreach ($cityNames as $cityName) $citySql[] = "'".$this->db->real_escape_string($cityName)."'";
+            $items = $this->requiredRows("SELECT DISTINCT ward name FROM theaters WHERE ward IS NOT NULL AND TRIM(ward)<>'' AND district IN (".implode(',',$districtSql).") AND city IN (".implode(',',$citySql).") ORDER BY ward", 'Không thể tải danh mục phường/xã từ aurora_db.');
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db','allows_custom'=>true)));
+        }
+        jsonResponse(array('success'=>false,'message'=>'Cấp địa chỉ không được hỗ trợ.'),422);
+    }
+
+    public function createCinemaTheater()
+    {
+        requireAdmin();
+        if ($this->getCurrentRole() !== 'super_admin') {
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được thêm rạp mới.'),403);
+        }
+        try {
+            $this->ensureCinemaOwnershipSchema();
+            $this->ensureTheaterProfileSchema();
+        } catch (Exception $error) {
+            jsonResponse(array('success'=>false,'message'=>$error->getMessage()),500);
+        }
+
+        $input = requestJson();
+        $code = strtoupper(trim(isset($input['theater_code']) ? (string)$input['theater_code'] : ''));
+        $name = trim(isset($input['name']) ? (string)$input['name'] : '');
+        $address = trim(isset($input['address']) ? (string)$input['address'] : '');
+        $ward = trim(isset($input['ward']) ? (string)$input['ward'] : '');
+        $district = trim(isset($input['district']) ? (string)$input['district'] : '');
+        $city = trim(isset($input['city']) ? (string)$input['city'] : '');
+        $provinceCode = trim(isset($input['province_code']) ? (string)$input['province_code'] : '');
+        $districtCode = trim(isset($input['district_code']) ? (string)$input['district_code'] : '');
+        $phone = trim(isset($input['phone']) ? (string)$input['phone'] : '');
+        $email = strtolower(trim(isset($input['email']) ? (string)$input['email'] : ''));
+        $timezone = trim(isset($input['timezone']) ? (string)$input['timezone'] : 'Asia/Ho_Chi_Minh');
+        $openingTime = trim(isset($input['opening_time']) ? (string)$input['opening_time'] : '08:00');
+        $closingTime = trim(isset($input['closing_time']) ? (string)$input['closing_time'] : '23:30');
+        $description = trim(isset($input['description']) ? (string)$input['description'] : '');
+        $status = strtolower(trim(isset($input['status']) ? (string)$input['status'] : 'inactive'));
+        $latitude = isset($input['latitude']) && $input['latitude'] !== '' ? (float)$input['latitude'] : null;
+        $longitude = isset($input['longitude']) && $input['longitude'] !== '' ? (float)$input['longitude'] : null;
+
+        $errors = array();
+        if (!preg_match('/^AUR-[A-Z0-9][A-Z0-9-]{1,16}$/', $code)) $errors['theater_code'] = 'Mã rạp phải bắt đầu bằng AUR- và chỉ gồm chữ in hoa, số, dấu gạch.';
+        if (mb_strlen($name, 'UTF-8') < 4 || mb_strlen($name, 'UTF-8') > 150) $errors['name'] = 'Tên rạp phải có từ 4 đến 150 ký tự.';
+        if (mb_strlen($address, 'UTF-8') < 8 || mb_strlen($address, 'UTF-8') > 255) $errors['address'] = 'Địa chỉ chi tiết phải có từ 8 đến 255 ký tự.';
+        if (!preg_match('/^\d{2}$/', $provinceCode)) $errors['city'] = 'Vui lòng chọn tỉnh/thành phố trong danh sách.';
+        if (!preg_match('/^\d{3}$/', $districtCode)) $errors['district'] = 'Vui lòng chọn quận/huyện trong danh sách.';
+        if (!isset($errors['city']) && !isset($errors['district'])) {
+            $provinceEsc = $this->db->real_escape_string($provinceCode);
+            $districtEsc = $this->db->real_escape_string($districtCode);
+            $locationRows = $this->requiredRows("SELECT p.name province_name,d.name district_name FROM administrative_provinces p INNER JOIN administrative_districts d ON d.province_code=p.code WHERE p.code='{$provinceEsc}' AND d.code='{$districtEsc}' AND p.is_active=1 AND d.is_active=1 LIMIT 1", 'Không thể đối chiếu địa chỉ trong aurora_db.');
+            if (empty($locationRows)) {
+                $errors['district'] = 'Quận/huyện không thuộc tỉnh/thành phố đã chọn.';
+            } else {
+                $city = $locationRows[0]['province_name'] === 'Hồ Chí Minh' ? 'TP. Hồ Chí Minh' : $locationRows[0]['province_name'];
+                $district = $locationRows[0]['district_name'];
+            }
+        }
+        if ($ward !== '' && mb_strlen($ward, 'UTF-8') > 100) $errors['ward'] = 'Phường/xã không được quá 100 ký tự.';
+        if (!preg_match('/^[0-9+().\-\s]{8,20}$/', $phone)) $errors['phone'] = 'Vui lòng nhập số điện thoại rạp hợp lệ.';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Vui lòng nhập email liên hệ hợp lệ.';
+        if (!in_array($timezone, array('Asia/Ho_Chi_Minh'), true)) $errors['timezone'] = 'Múi giờ vận hành không được hỗ trợ.';
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $openingTime)) $errors['opening_time'] = 'Giờ mở cửa không hợp lệ.';
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $closingTime)) $errors['closing_time'] = 'Giờ đóng cửa không hợp lệ.';
+        if ($openingTime === $closingTime) $errors['closing_time'] = 'Giờ đóng cửa phải khác giờ mở cửa.';
+        if ($latitude !== null && ($latitude < -90 || $latitude > 90)) $errors['latitude'] = 'Vĩ độ phải nằm trong khoảng -90 đến 90.';
+        if ($longitude !== null && ($longitude < -180 || $longitude > 180)) $errors['longitude'] = 'Kinh độ phải nằm trong khoảng -180 đến 180.';
+        if (mb_strlen($description, 'UTF-8') > 500) $errors['description'] = 'Mô tả không được quá 500 ký tự.';
+        if (!in_array($status, array('active','inactive','maintenance'), true)) $errors['status'] = 'Trạng thái rạp không hợp lệ.';
+        if (!empty($errors)) jsonResponse(array('success'=>false,'message'=>'Vui lòng kiểm tra lại thông tin rạp.','errors'=>$errors),422);
+
+        $codeEsc = $this->db->real_escape_string($code);
+        $nameEsc = $this->db->real_escape_string($name);
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE theater_code='{$codeEsc}'") > 0) {
+            jsonResponse(array('success'=>false,'message'=>'Mã rạp đã tồn tại trong aurora_db.','errors'=>array('theater_code'=>'Mã rạp này đã được sử dụng.')),409);
+        }
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE LOWER(name)=LOWER('{$nameEsc}') AND LOWER(city)=LOWER('".$this->db->real_escape_string($city)."')") > 0) {
+            jsonResponse(array('success'=>false,'message'=>'Rạp cùng tên trong thành phố này đã tồn tại.','errors'=>array('name'=>'Tên rạp bị trùng.')),409);
+        }
+
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu giao dịch tạo rạp.'),500);
+        try {
+            $stmt = $this->db->prepare("INSERT INTO theaters
+                (theater_code,name,address,ward,district,city,phone,email,timezone,opening_time,closing_time,latitude,longitude,description,total_screens,status,created_at,updated_at)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,NOW(),NOW())");
+            if (!$stmt) throw new Exception($this->db->error);
+            $stmt->bind_param('sssssssssssddss',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$status);
+            if (!$stmt->execute()) throw new Exception($stmt->error);
+            $theaterId = (int)$stmt->insert_id;
+            $stmt->close();
+            $actor = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'admin';
+            $detail = 'Tạo rạp '.$code.' - '.$name.' tại '.$city.'; trạng thái '.$status.'.';
+            $actorEsc = $this->db->real_escape_string($actor);
+            $detailEsc = $this->db->real_escape_string($detail);
+            if (!$this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username,action_name,theater_id,screen_id,detail,created_at) VALUES ('{$actorEsc}','THEATER_CREATED',{$theaterId},NULL,'{$detailEsc}',NOW())")) throw new Exception($this->db->error);
+            if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            jsonResponse(array('success'=>false,'message'=>'Không thể tạo rạp trong aurora_db: '.$error->getMessage()),500);
+        }
+
+        jsonResponse(array('success'=>true,'message'=>'Đã tạo rạp '.$name.' trong aurora_db.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status)),201);
     }
 
     public function updateShowtimeSeatLocks()

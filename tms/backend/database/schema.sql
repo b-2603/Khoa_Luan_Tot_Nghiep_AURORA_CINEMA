@@ -31,14 +31,25 @@ CREATE TABLE IF NOT EXISTS `users` (
 -- 2. Rạp
 CREATE TABLE IF NOT EXISTS `theaters` (
   `id` BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  `theater_code` VARCHAR(30) NULL,
   `name` VARCHAR(150) NOT NULL,
   `address` VARCHAR(255) NULL,
+  `ward` VARCHAR(100) NULL,
+  `district` VARCHAR(100) NULL,
   `city` VARCHAR(100) NULL,
   `phone` VARCHAR(20) NULL,
+  `email` VARCHAR(150) NULL,
+  `timezone` VARCHAR(50) NOT NULL DEFAULT 'Asia/Ho_Chi_Minh',
+  `opening_time` TIME NOT NULL DEFAULT '08:00:00',
+  `closing_time` TIME NOT NULL DEFAULT '23:30:00',
+  `latitude` DECIMAL(10,7) NULL,
+  `longitude` DECIMAL(10,7) NULL,
+  `description` VARCHAR(500) NULL,
   `total_screens` INT UNSIGNED NOT NULL DEFAULT 0,
   `status` ENUM('active','inactive','maintenance') NOT NULL DEFAULT 'active',
   `created_at` TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` DATETIME NULL DEFAULT NULL
+  `updated_at` DATETIME NULL DEFAULT NULL,
+  UNIQUE KEY `uq_theaters_code` (`theater_code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci;
 
 -- 3. Phòng chiếu

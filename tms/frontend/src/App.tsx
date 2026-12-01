@@ -26,6 +26,7 @@ import TransactionApprovalCenter from './components/TransactionApprovalCenter';
 import AccountingInvoices from './components/AccountingInvoices';
 import AccountingDashboard from './components/AccountingDashboard';
 import AccountingReconciliation from './components/AccountingReconciliation';
+import CinemaCreateModal from './components/CinemaCreateModal';
 import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf';
 import './components/PosSessionReport.css';
 import './components/MarketingWorkspace.css';
@@ -338,7 +339,7 @@ interface RoomSeatMapData {
   seats: RoomSeat[];
   summary: { available: number; booked: number; locked: number; held: number };
 }
-interface CinemaSystemTheater extends TheaterItem { phone?: string; status: string; total_screens: number; active_screens: number; total_seats: number; admin_name: string; showtimes: number; running_showtimes: number; booked_seats: number; locked_seats: number; }
+interface CinemaSystemTheater extends TheaterItem { theater_code?:string; ward?:string; district?:string; phone?:string; email?:string; timezone?:string; opening_time?:string; closing_time?:string; latitude?:string|null; longitude?:string|null; description?:string; status:string; total_screens:number; active_screens:number; total_seats:number; admin_name:string; showtimes:number; running_showtimes:number; booked_seats:number; locked_seats:number; }
 interface CinemaSystemScreen extends ScreenData { showtimes: number; booked_seats: number; first_showtime?: string; first_movie: string; }
 interface CinemaSystemOverview { date: string; selected_theater_id: number; summary: { theaters:number; screens:number; active_screens:number; seats:number; showtimes:number; booked_seats:number; locked_seats:number }; theaters:CinemaSystemTheater[]; screens:CinemaSystemScreen[]; }
 interface PosStaffItem {
@@ -382,7 +383,7 @@ interface ScheduleItem { id: number; screen_id: number; movie_id: number; theate
 type ScheduleView = 'active' | 'upcoming' | 'history' | 'all';
 interface ScheduleMeta { page: number; per_page: number; total: number; total_pages: number; view: ScheduleView; theater_id?: number; summary: { scheduled: number; running: number; finished: number; active_rooms: number; booked_seats: number; theaters: number; }; }
 interface ScheduleDeleteError extends Error { blockedIds?: number[]; }
-interface ScheduleSlotAvailability { screen?: { id:number; name:string }; requested?: { start:string; end:string; available:boolean; conflict?: { source:'saved'|'draft'; id:number; start:string; end:string } | null } | null; occupied: Array<{ source:'saved'|'draft'; id:number; start:string; end:string }>; suggestions: Array<{ start:string; end:string }>; suggested?: { start:string; end:string } | null; automatic?: { start:string; end:string; target_start:string; strategy:'operating_start'|'same_screen_turnaround'|'cross_screen_stagger'|'manual_edit'; offset_minutes:number; adjusted_for_conflict:boolean; message:string } | null; duration_minutes?: number; turnaround_minutes?: number; stagger_minutes?: number; operating_start_time?: string; }
+interface ScheduleSlotAvailability { screen?: { id:number; name:string }; requested?: { start:string; end:string; available:boolean; conflict?: { source:'saved'|'draft'|'past_or_too_close'; id:number; start:string; end:string } | null } | null; occupied: Array<{ source:'saved'|'draft'; id:number; start:string; end:string }>; suggestions: Array<{ start:string; end:string }>; suggested?: { start:string; end:string } | null; automatic?: { start:string; end:string; target_start:string; strategy:'operating_start'|'same_screen_turnaround'|'cross_screen_stagger'|'manual_edit'|'future_time_guard'; offset_minutes:number; adjusted_for_conflict:boolean; message:string } | null; duration_minutes?: number; turnaround_minutes?: number; stagger_minutes?: number; same_day_lead_minutes?:number; operating_start_time?: string; minimum_start_time?:string; server_now?:string; }
 const canDeleteSchedule = (schedule: ScheduleItem) => Number(schedule.can_delete) === 1;
 const scheduleDeleteBlockLabel = (schedule: ScheduleItem) => schedule.delete_block_reason === 'has_booking_history'
   ? 'Suất chiếu đã có lịch sử đặt vé'
@@ -547,6 +548,16 @@ export interface MovieItem {
   status: string;
 }
 
+interface MovieSyncMeta {
+  source: string;
+  row_count: number;
+  version: string;
+  last_modified_at?: string | null;
+  server_time: string;
+  synced_at?: string;
+  synced_by?: string;
+}
+
 interface ScheduleMovieItem extends MovieItem {
   allocation_id?: number | null;
   theater_id: number;
@@ -555,11 +566,11 @@ interface ScheduleMovieItem extends MovieItem {
   allocated_end_date?: string | null;
   min_screenings_per_day?: number | null;
   preferred_screen_types?: string | null;
-  allocation_status?: 'confirmed' | 'deploying' | null;
+  allocation_status?: 'pending' | 'confirmed' | 'deploying' | 'completed' | 'expired' | null;
   plan_id?: number | null;
   plan_code?: string | null;
   plan_name?: string | null;
-  plan_status?: 'published' | 'in_progress' | null;
+  plan_status?: 'published' | 'in_progress' | 'completed' | null;
   is_schedulable?: number;
   schedule_count?: number;
   active_schedule_count?: number;
@@ -610,6 +621,20 @@ function localIsoDate(offsetDays = 0) {
   const month = String(value.getMonth() + 1).padStart(2, '0');
   const day = String(value.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+const SAME_DAY_SCHEDULE_LEAD_MINUTES = 120;
+
+function minimumScheduleStart(showDate: string) {
+  if (showDate !== localIsoDate()) return '09:00';
+  const now = new Date();
+  const minuteOfDay = now.getHours() * 60 + now.getMinutes() + SAME_DAY_SCHEDULE_LEAD_MINUTES;
+  const rounded = Math.min(1439, Math.max(9 * 60, Math.ceil(minuteOfDay / 5) * 5));
+  return `${String(Math.floor(rounded / 60)).padStart(2, '0')}:${String(rounded % 60).padStart(2, '0')}`;
+}
+
+function defaultOperationalTicket(tickets: TicketType[]) {
+  return tickets.find(ticket => !/TEST|DEMO|SAMPLE/i.test(`${ticket.code || ''} ${ticket.name || ''}`)) || tickets[0];
 }
 
 function shiftLocalIsoDate(isoDate: string, offsetDays: number) {
@@ -684,6 +709,7 @@ export default function App() {
   const [cinemaSystemData, setCinemaSystemData] = useState<CinemaSystemOverview | null>(null);
   const [cinemaSystemLoading, setCinemaSystemLoading] = useState(false);
   const [cinemaSystemError, setCinemaSystemError] = useState('');
+  const [showCinemaCreate, setShowCinemaCreate] = useState(false);
   const [screenPreparation, setScreenPreparation] = useState<any | null>(null);
   const [screenPreparationLoading, setScreenPreparationLoading] = useState(false);
   const [screenPreparationSaving, setScreenPreparationSaving] = useState(false);
@@ -725,6 +751,10 @@ export default function App() {
   const [moviesList, setMoviesList] = useState<MovieItem[]>([]);
   const [movieCatalogSearch, setMovieCatalogSearch] = useState('');
   const [movieCatalogStatus, setMovieCatalogStatus] = useState('all');
+  const [movieCatalogSyncing, setMovieCatalogSyncing] = useState(false);
+  const [movieSyncMeta, setMovieSyncMeta] = useState<MovieSyncMeta | null>(null);
+  const movieLoadSequence = useRef(0);
+  const movieManualSyncInFlight = useRef(false);
   const [scheduleMoviesList, setScheduleMoviesList] = useState<ScheduleMovieItem[]>([]);
   const [scheduleTheatersList, setScheduleTheatersList] = useState<ScheduleTheaterItem[]>([]);
   const [scheduleTheatersLoading, setScheduleTheatersLoading] = useState(false);
@@ -787,8 +817,8 @@ export default function App() {
   const [selectedScheduleIds, setSelectedScheduleIds] = useState<number[]>([]);
   const [scheduleBulkDeleting, setScheduleBulkDeleting] = useState(false);
   const [scheduleAutoGenerating, setScheduleAutoGenerating] = useState(false);
-  const [scheduleAutoPlan, setScheduleAutoPlan] = useState<{allocation_id:number;expected_count:number;target_count:number;existing_count:number;movie_id:number;show_date:string;plan_code:string}|null>(null);
-  const [scheduleAutoRequest, setScheduleAutoRequest] = useState<{allocation_id:number;movie_id:number;movie_title:string;plan_code:string;plan_name:string;minimum_count:number;existing_count:number;minimum_selectable_count:number;maximum_count:number;requested_count:number}|null>(null);
+  const [scheduleAutoRequest, setScheduleAutoRequest] = useState<{allocation_id:number;movie_id:number;movie_title:string;plan_code:string;plan_name:string;minimum_count:number;existing_count:number;minimum_additional_count:number;maximum_additional_count:number;additional_count:number}|null>(null);
+  const [scheduleAutoPlan, setScheduleAutoPlan] = useState<{allocation_id:number;movie_id:number;show_date:string;plan_code:string;existing_count:number;expected_new_count:number;target_count:number}|null>(null);
   const [scheduleSlotAvailability, setScheduleSlotAvailability] = useState<Record<string, ScheduleSlotAvailability>>({});
   // Only a time explicitly changed by the operator is protected from automatic
   // suggestions. A server suggestion must never mark a conflicting default as
@@ -802,7 +832,7 @@ export default function App() {
     if (open && currentUser?.role === 'supervisor') { setActive('showtimes'); return; }
     setShowScheduleModalState(open);
   };
-  const [scheduleForm, setScheduleForm] = useState({ id: 0, movie_id: 0, screen_ids: [] as number[], ticket_type_ids: [] as number[], show_date: localIsoDate(1), start_time: '09:00', end_time: '11:00', time_slots: [{ key: 'slot-1', screen_id: 0, start_time: '09:00', end_time: '11:00' }], ticket_price: 0, operational_note: '', status: 'scheduled' });
+  const [scheduleForm, setScheduleForm] = useState({ id: 0, movie_id: 0, screen_ids: [] as number[], ticket_type_ids: [] as number[], show_date: localIsoDate(), start_time: '09:00', end_time: '11:00', time_slots: [{ key: 'slot-1', screen_id: 0, start_time: '09:00', end_time: '11:00' }], ticket_price: 0, operational_note: '', status: 'scheduled' });
   const [showDeploymentDetailModal, setShowDeploymentDetailModal] = useState(false);
   const [deploymentDetail, setDeploymentDetail] = useState<any>(null);
   const [deploymentDetailLoading, setDeploymentDetailLoading] = useState(false);
@@ -1068,21 +1098,50 @@ export default function App() {
     }
   };
 
-  const loadMovies = async () => {
+  const applyMovieSnapshot = (data: MovieItem[], meta?: Partial<MovieSyncMeta>) => {
+    setMoviesList(data.map((movie: MovieItem) => ({
+      ...movie,
+      id: Number(movie.id),
+      duration_minutes: Number(movie.duration_minutes || 0),
+      status: normalizeMovieStatus(movie.status) || String(movie.status || '').toLowerCase()
+    })));
+    if (meta?.source && meta?.version) setMovieSyncMeta(meta as MovieSyncMeta);
+  };
+
+  const loadMovies = async (options: { silent?: boolean } = {}) => {
+    if (movieManualSyncInFlight.current) return;
+    const requestId = ++movieLoadSequence.current;
     try {
       const res = await fetch(`${API_BASE}?action=movies`, { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải kho phim từ aurora_db.');
-      setMoviesList(data.data.map((movie: MovieItem) => ({
-        ...movie,
-        id: Number(movie.id),
-        duration_minutes: Number(movie.duration_minutes || 0),
-        status: normalizeMovieStatus(movie.status) || String(movie.status || '').toLowerCase()
-      })));
+      if (requestId !== movieLoadSequence.current) return;
+      applyMovieSnapshot(data.data, data.meta);
     } catch (error) {
-      setMoviesList([]);
+      if (requestId !== movieLoadSequence.current) return;
       console.error('Error loading movies:', error);
-      setSystemNotice({ message:error instanceof Error ? error.message : 'Không thể tải kho phim từ aurora_db.', type:'error' });
+      if (!options.silent) setSystemNotice({ message:error instanceof Error ? error.message : 'Không thể tải kho phim từ aurora_db.', type:'error' });
+    }
+  };
+
+  const syncMovieCatalog = async () => {
+    if (movieManualSyncInFlight.current) return;
+    movieManualSyncInFlight.current = true;
+    const requestId = ++movieLoadSequence.current;
+    setMovieCatalogSyncing(true);
+    try {
+      const response = await fetch(`${API_BASE}?action=movies-sync`, { method:'POST', credentials:'include', cache:'no-store' });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error(result.message || 'Không thể đồng bộ danh sách phim từ aurora_db.');
+      if (requestId !== movieLoadSequence.current) return;
+      applyMovieSnapshot(result.data, result.meta);
+      setSystemNotice({ message:result.message || 'Đã đồng bộ danh sách phim từ aurora_db.', type:'success' });
+    } catch (error) {
+      if (requestId !== movieLoadSequence.current) return;
+      setSystemNotice({ message:error instanceof Error ? error.message : 'Không thể đồng bộ danh sách phim từ aurora_db.', type:'error' });
+    } finally {
+      movieManualSyncInFlight.current = false;
+      setMovieCatalogSyncing(false);
     }
   };
 
@@ -1100,6 +1159,12 @@ export default function App() {
   };
 
   const loadScheduleMovies = async (theaterId = scheduleTheaterFilter) => {
+    // Kho phim lập lịch là nghiệp vụ vận hành. Không gọi API này từ
+    // các phiên Kế toán/Marketing vì backend phải tiếp tục bảo vệ RBAC.
+    if (!['super_admin', 'cinema_admin', 'supervisor'].includes(currentUser?.role || '')) {
+      setScheduleMoviesList([]);
+      return;
+    }
     if (currentUser?.role === 'super_admin' && theaterId <= 0) { setScheduleMoviesList([]); return; }
     try {
       const params = new URLSearchParams({ action:'schedule-movies' });
@@ -1107,7 +1172,9 @@ export default function App() {
       const res = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tải phim đã phân bổ.');
-      setScheduleMoviesList(Array.isArray(data.data) ? data.data : []);
+      const plannedMovies = Array.isArray(data.data) ? data.data : [];
+      setScheduleMoviesList(plannedMovies);
+      setScheduleMovieId(current => current > 0 && !plannedMovies.some((movie: ScheduleMovieItem) => Number(movie.id) === Number(current)) ? 0 : current);
     } catch (error) {
       setScheduleMoviesList([]);
       console.error('Error loading allocated schedule movies:', error);
@@ -1609,7 +1676,7 @@ export default function App() {
       loadMovieAllocations();
       loadMovies();
       if (currentUser.role === 'super_admin') loadScheduleTheaters();
-      else loadScheduleMovies();
+      else if (['cinema_admin', 'supervisor'].includes(currentUser.role)) loadScheduleMovies();
       loadTheaters();
       loadTicketTypes();
       loadPricingPolicies();
@@ -1626,17 +1693,18 @@ export default function App() {
     const scheduleViews = ['schedules', 'showtimes', 'Lịch chiếu', 'Theo dõi suất chiếu'];
     if (!movieViews.includes(active) && !scheduleViews.includes(active)) return;
     const refreshSharedMovieData = () => {
-      if (movieViews.includes(active)) void loadMovies();
+      if (movieViews.includes(active)) void loadMovies({ silent:true });
       if (scheduleViews.includes(active) && (currentUser.role !== 'super_admin' || scheduleTheaterFilter > 0)) {
         void loadScheduleMovies(scheduleTheaterFilter);
         if (scheduleMovieId > 0) void loadSchedules({ showError:false });
       }
     };
     refreshSharedMovieData();
-    const timer = window.setInterval(refreshSharedMovieData, 15000);
+    const timer = window.setInterval(refreshSharedMovieData, 10000);
     const onVisibility = () => { if (document.visibilityState === 'visible') refreshSharedMovieData(); };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); };
+    window.addEventListener('focus', refreshSharedMovieData);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('focus', refreshSharedMovieData); };
   }, [isLoggedIn, currentUser?.id, currentUser?.role, active, scheduleTheaterFilter, scheduleMovieId, scheduleView, schedulePage, scheduleDateFilter, scheduleStatusFilter, scheduleSearch]);
 
   // Kế hoạch có thể được Admin Tổng duyệt ở một tab/thiết bị khác. Giữ màn
@@ -1978,7 +2046,7 @@ export default function App() {
   };
 
   const calculateScheduleEndTime = (startTime: string, movieId: number) => {
-    const movie = scheduleMoviesList.find(item => Number(item.id) === Number(movieId)) || moviesList.find(item => Number(item.id) === Number(movieId));
+    const movie = scheduleMoviesList.find(item => Number(item.id) === Number(movieId));
     const duration = Math.max(1, Number(movie?.duration_minutes || 120));
     const date = new Date(`2000-01-01T${startTime}:00`);
     date.setMinutes(date.getMinutes() + duration);
@@ -2001,7 +2069,7 @@ export default function App() {
     const usedRoomIds = new Set(currentSlots.map(slot => Number(slot.screen_id)).filter(Boolean));
     const nextUnusedRoom = rooms.find(room => !usedRoomIds.has(Number(room.id)));
     let screenId = Number(nextUnusedRoom?.id || currentSlots[currentSlots.length - 1]?.screen_id || rooms[0]?.id || 0);
-    let startMinutes = 9 * 60;
+    let startMinutes = scheduleTimeToMinutes(minimumScheduleStart(scheduleForm.show_date));
     if (nextUnusedRoom && currentSlots.length) {
       const earliestStart = Math.min(...currentSlots.map(slot => scheduleTimeToMinutes(slot.start_time)));
       startMinutes = earliestStart + usedRoomIds.size * 5;
@@ -2023,7 +2091,10 @@ export default function App() {
       const status = normalizeMovieStatus(movie.status);
       const startsInCatalogWindow = !showDate || !movie.release_date || showDate >= movie.release_date;
       const endsInCatalogWindow = !showDate || !movie.expected_end_date || showDate <= movie.expected_end_date;
-      if (status !== 'ended' && startsInCatalogWindow && endsInCatalogWindow) {
+      const startsInPlanWindow = !showDate || !movie.allocated_start_date || showDate >= movie.allocated_start_date;
+      const endsInPlanWindow = !showDate || !movie.allocated_end_date || showDate <= movie.allocated_end_date;
+      const hasConfirmedPlan = Number(movie.allocation_id || 0) > 0 && Number(movie.plan_id || 0) > 0 && Number(movie.is_schedulable || 0) === 1;
+      if (hasConfirmedPlan && status !== 'ended' && startsInCatalogWindow && endsInCatalogWindow && startsInPlanWindow && endsInPlanWindow) {
         if (!unique.has(Number(movie.id))) unique.set(Number(movie.id), movie);
       }
     });
@@ -2035,11 +2106,17 @@ export default function App() {
     : screensList;
 
   const applyScheduleDate = (showDate: string) => {
+    setScheduleAutoPlan(null);
+    setScheduleAutoRequest(null);
     setScheduleForm(previous => {
       const options = getScheduleMovieOptions(showDate);
       const currentAllowed = options.some(movie => Number(movie.id) === Number(previous.movie_id));
       const movieId = currentAllowed ? previous.movie_id : Number(options[0]?.id || 0);
-      const slots = previous.time_slots.map(slot => ({ ...slot, end_time: calculateScheduleEndTime(slot.start_time, movieId) }));
+      const minimumStart = minimumScheduleStart(showDate);
+      const slots = previous.time_slots.map(slot => {
+        const startTime = slot.start_time < minimumStart ? minimumStart : slot.start_time;
+        return { ...slot, start_time:startTime, end_time:calculateScheduleEndTime(startTime,movieId) };
+      });
       return { ...previous, show_date: showDate, movie_id: movieId, time_slots: slots, start_time: slots[0]?.start_time || '09:00', end_time: slots[0]?.end_time || '11:00' };
     });
   };
@@ -2102,7 +2179,7 @@ export default function App() {
     } catch { /* saveSchedule remains the server-side guard if the check is temporarily unavailable */ }
   };
 
-  const scheduleFormMovie = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id)) || moviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id));
+  const scheduleFormMovie = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id));
   const scheduleSlotSignature = scheduleForm.time_slots.map(slot => `${slot.key}:${slot.screen_id}:${slot.start_time}`).join('|');
   const scheduleAvailabilityPending = showScheduleModal && scheduleForm.time_slots.some(slot => {
     const availability = scheduleSlotAvailability[slot.key];
@@ -2112,7 +2189,6 @@ export default function App() {
     const availability = scheduleSlotAvailability[slot.key];
     return availability?.requested?.start === slot.start_time && Number(availability.screen?.id || 0) === Number(slot.screen_id) && !availability.requested.available;
   });
-  const matchingScheduleAutoPlan = scheduleAutoPlan && scheduleAutoPlan.movie_id === Number(scheduleForm.movie_id) && scheduleAutoPlan.show_date === scheduleForm.show_date ? scheduleAutoPlan : null;
   const openAutomaticScheduleRequest = async () => {
     if (scheduleForm.id || scheduleAutoGenerating) return;
     const allocation = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id) && Number(movie.theater_id) === Number(scheduleTheaterFilter || movie.theater_id) && Boolean(movie.allocation_id && movie.allocated_start_date && movie.allocated_end_date) && scheduleForm.show_date >= String(movie.allocated_start_date) && scheduleForm.show_date <= String(movie.allocated_end_date));
@@ -2122,15 +2198,17 @@ export default function App() {
     }
     setScheduleAutoGenerating(true);
     try {
-      const response = await fetch(`${API_BASE}?action=schedule-auto-draft`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,preview_only:true,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
+      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,preview_only:true,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể đọc chỉ tiêu xếp lịch.');
-      setScheduleAutoRequest({allocation_id:Number(result.data.allocation_id),movie_id:Number(scheduleForm.movie_id),movie_title:allocation.title,plan_code:String(result.data.plan_code||allocation.plan_code||''),plan_name:String(result.data.plan_name||allocation.plan_name||''),minimum_count:Number(result.data.minimum_count),existing_count:Number(result.data.existing_count),minimum_selectable_count:Number(result.data.minimum_selectable_count),maximum_count:Number(result.data.maximum_count||120),requested_count:Number(result.data.minimum_selectable_count)});
+      const minimumAdditionalCount = Math.max(1, Number(result.data.minimum_additional_count || 1));
+      const maximumAdditionalCount = Math.max(minimumAdditionalCount, Number(result.data.maximum_additional_count || 0));
+      setScheduleAutoRequest({allocation_id:Number(result.data.allocation_id),movie_id:Number(scheduleForm.movie_id),movie_title:allocation.title,plan_code:String(result.data.plan_code||allocation.plan_code||''),plan_name:String(result.data.plan_name||allocation.plan_name||''),minimum_count:Number(result.data.minimum_count),existing_count:Number(result.data.existing_count),minimum_additional_count:minimumAdditionalCount,maximum_additional_count:maximumAdditionalCount,additional_count:minimumAdditionalCount});
     } catch (error) {
       setSystemNotice({message:error instanceof Error?error.message:'Không thể đọc chỉ tiêu xếp lịch.',type:'error'});
     } finally { setScheduleAutoGenerating(false); }
   };
-  const generateAutomaticSchedule = async (requestedCount:number) => {
+  const generateAutomaticSchedule = async (additionalCount:number) => {
     if (scheduleForm.id || scheduleAutoGenerating || !scheduleAutoRequest) return;
     const allocation = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleAutoRequest.movie_id) && Number(movie.allocation_id) === Number(scheduleAutoRequest.allocation_id));
     if (!allocation) {
@@ -2138,25 +2216,23 @@ export default function App() {
       setScheduleAutoRequest(null);
       return;
     }
-    if (!Number.isInteger(requestedCount) || requestedCount < scheduleAutoRequest.minimum_selectable_count || requestedCount > scheduleAutoRequest.maximum_count) {
-      setSystemNotice({message:`Vui lòng chọn từ ${scheduleAutoRequest.minimum_selectable_count} đến ${scheduleAutoRequest.maximum_count} suất.`,type:'warning'});
+    if (!Number.isInteger(additionalCount) || additionalCount < scheduleAutoRequest.minimum_additional_count || additionalCount > scheduleAutoRequest.maximum_additional_count) {
+      setSystemNotice({message:`Vui lòng chọn thêm từ ${scheduleAutoRequest.minimum_additional_count} đến ${scheduleAutoRequest.maximum_additional_count} suất.`,type:'warning'});
       return;
     }
-    setScheduleAutoRequest(null);
     setScheduleAutoGenerating(true);
     try {
-      const response = await fetch(`${API_BASE}?action=schedule-auto-draft`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,requested_count:requestedCount,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
+      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,additional_count:additionalCount,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
       const result = await response.json();
-      if (!response.ok || !result.success) throw new Error(result.message || 'Không thể xếp lịch tự động.');
-      const generatedSlots = (result.data.slots || []).map((slot:any,index:number)=>({key:`auto-${Date.now()}-${index}`,screen_id:Number(slot.screen_id),start_time:String(slot.start_time),end_time:String(slot.end_time)}));
-      if (generatedSlots.length !== Number(result.data.required_count)) throw new Error('Bản nháp chưa đủ số suất theo kế hoạch.');
+      if (!response.ok || !result.success || !Array.isArray(result.data?.slots)) throw new Error(result.message || 'Không thể xếp lịch tự động.');
+      const generatedSlots = result.data.slots.map((slot:any,index:number)=>({key:`auto-${Date.now()}-${index}`,screen_id:Number(slot.screen_id),start_time:String(slot.start_time).slice(0,5),end_time:String(slot.end_time).slice(0,5)}));
+      if (generatedSlots.length !== additionalCount) throw new Error(`Hệ thống chỉ xếp được ${generatedSlots.length}/${additionalCount} suất. Chưa có dữ liệu nào được lưu.`);
       scheduleSlotManuallyEdited.current = {};
       setScheduleSlotAvailability({});
-      setScheduleAutoPlan({allocation_id:Number(result.data.allocation_id),expected_count:Number(result.data.required_count),target_count:Number(result.data.target_count),existing_count:Number(result.data.existing_count),movie_id:Number(scheduleForm.movie_id),show_date:scheduleForm.show_date,plan_code:String(result.data.plan_code||'')});
-      const roomIds:number[] = Array.from(new Set<number>(generatedSlots.map((slot:any)=>Number(slot.screen_id))));
-      const prices = (result.data.slots || []).map((slot:any)=>Number(slot.price||0));
-      setScheduleForm(previous=>({...previous,screen_ids:roomIds,time_slots:generatedSlots,start_time:generatedSlots[0]?.start_time||previous.start_time,end_time:generatedSlots[0]?.end_time||previous.end_time,ticket_price:prices.length?Math.min(...prices):previous.ticket_price,operational_note:`Tự động xếp theo kế hoạch ${result.data.plan_code} · tổng ${result.data.target_count} suất/ngày${previous.operational_note?` · ${previous.operational_note}`:''}`}));
-      setSystemNotice({message:`Đã xếp ${result.data.required_count} suất mới để đạt tổng ${result.data.target_count} suất trong ngày. Kiểm tra danh sách rồi lưu để ghi vào aurora_db.`,type:'success'});
+      setScheduleAutoPlan({allocation_id:Number(result.data.allocation_id),movie_id:Number(scheduleForm.movie_id),show_date:scheduleForm.show_date,plan_code:String(result.data.plan_code||allocation.plan_code||''),existing_count:Number(result.data.existing_count),expected_new_count:additionalCount,target_count:Number(result.data.target_count)});
+      setScheduleForm(current=>({...current,screen_ids:Array.from(new Set(generatedSlots.map((slot:{screen_id:number})=>slot.screen_id))),time_slots:generatedSlots,start_time:generatedSlots[0]?.start_time||current.start_time,end_time:generatedSlots[0]?.end_time||current.end_time,ticket_price:Number(result.data.slots[0]?.price||current.ticket_price),operational_note:`Tự động xếp ${additionalCount} suất theo kế hoạch ${result.data.plan_code||allocation.plan_code||''} · chờ xác nhận lưu`}));
+      setScheduleAutoRequest(null);
+      setSystemNotice({message:`Đã xếp đúng ${additionalCount} suất vào form để kiểm tra. Chưa ghi dữ liệu; bấm “Tạo ${additionalCount} suất chiếu” để lưu vào aurora_db.`,type:'success'});
     } catch (error) {
       setSystemNotice({message:error instanceof Error?error.message:'Không thể xếp lịch tự động.',type:'error'});
     } finally { setScheduleAutoGenerating(false); }
@@ -2166,8 +2242,8 @@ export default function App() {
       scheduleSlotManuallyEdited.current = {};
       scheduleAvailabilitySequence.current = {};
       setScheduleSlotAvailability({});
-      setScheduleAutoPlan(null);
       setScheduleAutoRequest(null);
+      setScheduleAutoPlan(null);
     }
   }, [showScheduleModal]);
   useEffect(() => {
@@ -2180,9 +2256,10 @@ export default function App() {
       setSystemNotice({ message:'Vui lòng chọn rạp trước khi tạo suất chiếu.', type:'warning' });
       return;
     }
-    let scheduleDate = localIsoDate(1);
+    let scheduleDate = localIsoDate();
     const preferredMovie = preferredMovieId ? scheduleMoviesList.find(movie => Number(movie.id) === Number(preferredMovieId)) : undefined;
     if (preferredMovie?.release_date && scheduleDate < preferredMovie.release_date) scheduleDate = preferredMovie.release_date;
+    if (preferredMovie?.allocated_start_date && scheduleDate < preferredMovie.allocated_start_date) scheduleDate = preferredMovie.allocated_start_date;
     if (preferredMovie?.expected_end_date && scheduleDate > preferredMovie.expected_end_date) {
       setSystemNotice({ message:`Phim “${preferredMovie.title}” đã kết thúc phát hành vào ${formatVietnameseDate(preferredMovie.expected_end_date)}.`, type:'warning' });
       return;
@@ -2202,19 +2279,20 @@ export default function App() {
       setSystemNotice({ message:'Phim đang xem không còn trong thời gian phát hành cho ngày tạo suất. Vui lòng kiểm tra hồ sơ phim trong aurora_db.', type:'warning' });
       return;
     }
-    const defaultStart = '09:00';
+    const defaultStart = minimumScheduleStart(scheduleDate);
     const endTime = calculateScheduleEndTime(defaultStart, firstMovie.id);
-    const initialTicketIds = ticketTypesList.length ? [ticketTypesList[0].id] : [];
+    const defaultTicket = defaultOperationalTicket(ticketTypesList);
+    const initialTicketIds = defaultTicket ? [defaultTicket.id] : [];
     scheduleSlotManuallyEdited.current = {};
     scheduleAvailabilitySequence.current = {};
-    setScheduleAutoPlan(null);
     setScheduleSlotAvailability({});
-    setScheduleForm({ id: 0, movie_id: firstMovie.id, screen_ids: [scheduleScreens[0].id], ticket_type_ids: initialTicketIds, show_date: scheduleDate, start_time: defaultStart, end_time: endTime, time_slots: [{ key: 'slot-1', screen_id: scheduleScreens[0].id, start_time: defaultStart, end_time: endTime }], ticket_price: getEffectiveTicketPrice(ticketTypesList[0], scheduleDate, defaultStart), operational_note: '', status: 'scheduled' });
+    setScheduleAutoPlan(null);
+    setScheduleForm({ id: 0, movie_id: firstMovie.id, screen_ids: [scheduleScreens[0].id], ticket_type_ids: initialTicketIds, show_date: scheduleDate, start_time: defaultStart, end_time: endTime, time_slots: [{ key: 'slot-1', screen_id: scheduleScreens[0].id, start_time: defaultStart, end_time: endTime }], ticket_price: getEffectiveTicketPrice(defaultTicket, scheduleDate, defaultStart), operational_note: '', status: 'scheduled' });
     setShowScheduleModal(true);
   };
 
   const openScheduleForAllocation = (allocation: MovieAllocation) => {
-    const preferredDate = localIsoDate(1);
+    const preferredDate = localIsoDate();
     const showDate = preferredDate < allocation.allocated_start_date
       ? allocation.allocated_start_date
       : preferredDate;
@@ -2250,10 +2328,15 @@ export default function App() {
     }
 
     const movieId = Number(allocation.movie_id);
-    const defaultStart = '09:00';
+    const defaultStart = minimumScheduleStart(showDate);
     const defaultScreenId = Number(screensList[0].id);
-    const defaultTicket = ticketTypesList[0];
+    const defaultTicket = defaultOperationalTicket(ticketTypesList);
+    if (!defaultTicket) {
+      setSystemNotice({ type:'warning', message:'Chưa có loại vé vận hành hợp lệ để tạo suất chiếu.' });
+      return;
+    }
     const endTime = calculateScheduleEndTime(defaultStart, movieId);
+    setScheduleAutoPlan(null);
     setScheduleForm({
       id: 0,
       movie_id: movieId,
@@ -2276,21 +2359,83 @@ export default function App() {
       setSystemNotice({message:'Vui lòng đợi hệ thống hoàn tất xếp lịch trước khi tạo suất chiếu.',type:'warning'});
       return;
     }
-    if (matchingScheduleAutoPlan && scheduleForm.time_slots.length !== matchingScheduleAutoPlan.expected_count) {
-      setSystemNotice({message:`Bản nháp tự động cần đủ ${matchingScheduleAutoPlan.expected_count} suất theo kế hoạch trước khi lưu.`,type:'warning'});
-      return;
-    }
-    if (scheduleAvailabilityPending || scheduleHasConflicts) {
+    if (scheduleForm.id && (scheduleAvailabilityPending || scheduleHasConflicts)) {
       setSystemNotice({ message:scheduleHasConflicts ? 'Khung giờ đang chọn bị trùng. Vui lòng dùng khung giờ trống được đề xuất.' : 'Hệ thống đang kiểm tra phòng và khung giờ với Aurora DB.', type:'warning' });
       return;
     }
+    const matchingAutoPlan = !scheduleForm.id && scheduleAutoPlan
+      && Number(scheduleAutoPlan.movie_id) === Number(scheduleForm.movie_id)
+      && scheduleAutoPlan.show_date === scheduleForm.show_date;
+    if (matchingAutoPlan && scheduleForm.time_slots.length !== scheduleAutoPlan.expected_new_count) {
+      setSystemNotice({message:`Bản tự động yêu cầu đúng ${scheduleAutoPlan.expected_new_count} suất mới nhưng form hiện có ${scheduleForm.time_slots.length}. Hãy xếp tự động lại hoặc khôi phục đủ số suất.`,type:'warning'});
+      return;
+    }
     try {
+      let formToSave = scheduleForm;
+      // A create form can remain open while the server clock advances. Always
+      // ask Aurora DB again immediately before saving and replace an expired or
+      // conflicting time with the first valid slot for the same room.
+      if (!scheduleForm.id) {
+        const resolvedSlots = scheduleForm.time_slots.map(slot => ({ ...slot }));
+        let adjustedByServer = false;
+        for (let index = 0; index < resolvedSlots.length; index += 1) {
+          const slot = resolvedSlots[index];
+          const availabilityResponse = await fetch(`${API_BASE}?action=schedule-availability`, {
+            method:'POST',
+            credentials:'include',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({
+              movie_id:Number(scheduleForm.movie_id),
+              screen_id:Number(slot.screen_id),
+              show_date:scheduleForm.show_date,
+              requested_start_time:slot.start_time,
+              theater_id:currentUser?.role === 'super_admin' ? scheduleTheaterFilter : undefined,
+              exclude_showtime_id:0,
+              slot_key:slot.key,
+              draft_slots:resolvedSlots
+            })
+          });
+          const availabilityResult = await availabilityResponse.json();
+          if (!availabilityResponse.ok || !availabilityResult.success || !availabilityResult.data) {
+            throw new Error(availabilityResult.message || 'Không thể kiểm tra giờ chiếu mới nhất từ Aurora DB.');
+          }
+          const availability = availabilityResult.data as ScheduleSlotAvailability;
+          const requestedIsCurrent = availability.requested?.start === slot.start_time && availability.requested.available;
+          const replacement = requestedIsCurrent ? null : (availability.automatic || availability.suggested);
+          if (!requestedIsCurrent && !replacement) {
+            throw new Error(`Không còn khung giờ hợp lệ cho ${availability.screen?.name || 'phòng đã chọn'} trong ngày này.`);
+          }
+          if (replacement) {
+            resolvedSlots[index] = { ...slot, start_time:replacement.start, end_time:replacement.end };
+            adjustedByServer = true;
+          }
+        }
+        formToSave = {
+          ...scheduleForm,
+          screen_ids:Array.from(new Set(resolvedSlots.map(slot => Number(slot.screen_id)))),
+          time_slots:resolvedSlots,
+          start_time:resolvedSlots[0]?.start_time || scheduleForm.start_time,
+          end_time:resolvedSlots[0]?.end_time || scheduleForm.end_time
+        };
+        if (adjustedByServer) {
+          setScheduleForm(formToSave);
+          setScheduleSlotAvailability({});
+        }
+      }
       const endpoint = scheduleForm.id ? `${API_BASE}?action=schedules&id=${scheduleForm.id}` : `${API_BASE}?action=schedules`;
       const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || 'admin_rap' },
-        body: JSON.stringify({ ...scheduleForm, theater_id:currentUser?.role === 'super_admin' ? scheduleTheaterFilter : undefined, auto_schedule:matchingScheduleAutoPlan?{allocation_id:matchingScheduleAutoPlan.allocation_id,expected_count:matchingScheduleAutoPlan.target_count,expected_new_count:matchingScheduleAutoPlan.expected_count}:undefined }),
+        body: JSON.stringify({
+          ...formToSave,
+          theater_id:currentUser?.role === 'super_admin' ? scheduleTheaterFilter : undefined,
+          auto_schedule:matchingAutoPlan ? {
+            allocation_id:scheduleAutoPlan.allocation_id,
+            expected_count:scheduleAutoPlan.target_count,
+            expected_new_count:scheduleAutoPlan.expected_new_count
+          } : undefined
+        }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lưu suất chiếu.');
@@ -2298,7 +2443,7 @@ export default function App() {
       await loadSchedules();
       alert(result.message || 'Đã lưu suất chiếu. Suất đã được đồng bộ sang website customer.');
     } catch (error) {
-      alert(error instanceof Error ? error.message : 'Lỗi kết nối cơ sở dữ liệu.');
+      setSystemNotice({message:error instanceof Error ? error.message : 'Lỗi kết nối cơ sở dữ liệu.',type:'error'});
     }
   };
 
@@ -2940,7 +3085,7 @@ export default function App() {
           </section>
 
           <section className="cinema-network-panel">
-            <header><div><small>MẠNG LƯỚI AURORA CINEMA</small><h3>{selectedCinema?'Rạp đang chọn':'Toàn bộ cụm rạp'}</h3><p>{selectedCinema?`${selectedCinema.name} · ${selectedCinema.address}`:`Dữ liệu ngày ${formatVietnameseDate(cinemaSystemDate)} từ aurora_db`}</p></div><div className="cinema-network-actions">{selectedCinemaId>0&&<button onClick={()=>selectCinemaSystemTheater(0)}><Globe size={15}/> Xem toàn hệ thống</button>}<button className="refresh" disabled={cinemaSystemLoading} onClick={()=>void loadCinemaSystemOverview()}><RefreshCw size={15}/> Làm mới</button></div></header>
+            <header><div><small>MẠNG LƯỚI AURORA CINEMA</small><h3>{selectedCinema?'Rạp đang chọn':'Toàn bộ cụm rạp'}</h3><p>{selectedCinema?`${selectedCinema.name} · ${selectedCinema.address}`:`Dữ liệu ngày ${formatVietnameseDate(cinemaSystemDate)} từ aurora_db`}</p></div><div className="cinema-network-actions">{selectedCinemaId>0&&<button onClick={()=>selectCinemaSystemTheater(0)}><Globe size={15}/> Xem toàn hệ thống</button>}{canPerform('screens','create')&&<button className="create" onClick={()=>setShowCinemaCreate(true)}><Plus size={15}/> Thêm rạp</button>}<button className="refresh" disabled={cinemaSystemLoading} onClick={()=>void loadCinemaSystemOverview()}><RefreshCw size={15}/> Làm mới</button></div></header>
             <div className="cinema-network-grid">{overview?.theaters.map(theater=><button type="button" key={theater.id} className={Number(theater.id)===Number(selectedCinemaId)?'active':''} onClick={()=>selectCinemaSystemTheater(Number(theater.id))}>
               <span className="cinema-network-icon"><Building2 size={21}/></span><span className="cinema-network-name"><small>{theater.city||'TP. Hồ Chí Minh'}</small><b>{theater.name}</b><em><MapPin size={12}/>{theater.address}</em></span>
               <span className="cinema-network-metrics"><i><b>{theater.total_screens}</b> phòng</i><i><b>{theater.showtimes}</b> suất</i><i><b>{theater.booked_seats}</b> ghế đặt</i></span>
@@ -2966,6 +3111,7 @@ export default function App() {
             </div>}
           </section>}
         </>}
+        <CinemaCreateModal open={showCinemaCreate} apiBase={API_BASE} onClose={()=>setShowCinemaCreate(false)} onCreated={(theater,message)=>{setShowCinemaCreate(false);setSelectedCinemaId(Number(theater.id));setRoomScreenId(0);setRoomSeatMap(null);showSystemNotice(message);void loadCinemaSystemOverview(Number(theater.id),cinemaSystemDate);}}/>
       </div>;
     }
 
@@ -2993,8 +3139,15 @@ export default function App() {
               <Film size={16} color="#94a3b8" />
               <input value={movieCatalogSearch} onChange={event=>setMovieCatalogSearch(event.target.value)} placeholder="Tìm theo tên, mã hoặc thể loại..." />
             </div>
-            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <div className="movie-catalog-toolbar-actions">
+              <div className="movie-catalog-sync-state" title={`Nguồn: ${movieSyncMeta?.source || 'aurora_db.movies'}${movieSyncMeta?.version ? ` · Phiên bản ${movieSyncMeta.version.slice(0, 10)}` : ''}`}>
+                <span><i />Đồng bộ tự động</span>
+                <small>{movieSyncMeta?.server_time ? `Lần cuối ${new Date(movieSyncMeta.server_time.replace(' ', 'T')).toLocaleTimeString('vi-VN', { hour:'2-digit', minute:'2-digit', second:'2-digit' })}` : 'Đang kết nối aurora_db…'}</small>
+              </div>
               <select className="tms-form-select" aria-label="Lọc trạng thái phim" value={movieCatalogStatus} onChange={event=>setMovieCatalogStatus(event.target.value)} style={{width:175,height:40}}><option value="all">Tất cả trạng thái</option><option value="coming_soon">Sắp chiếu</option><option value="now_showing">Đang chiếu</option><option value="special_showing">Chiếu đặc biệt</option><option value="ended">Đã kết thúc</option></select>
+              <button type="button" className="tms-btn tms-btn-outline movie-catalog-sync-button" aria-busy={movieCatalogSyncing} disabled={movieCatalogSyncing} onClick={() => void syncMovieCatalog()}>
+                <RefreshCw size={16} /><span>{movieCatalogSyncing ? 'Đang đồng bộ…' : 'Tải lại'}</span>
+              </button>
               <input ref={movieImportRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={e => handleMovieImport(e.target.files?.[0])} />
               <button type="button" className="tms-btn tms-btn-outline" onClick={() => movieImportRef.current?.click()}>
                 <FileText size={16} /><span>Nhập Excel</span>
@@ -3150,7 +3303,7 @@ export default function App() {
         } else map.set(Number(movie.id), { ...movie });
         return map;
       }, new Map<number, ScheduleMovieItem>()).values());
-      const selectedScheduleMovie = movieCards.find(movie => Number(movie.id) === Number(scheduleMovieId)) || moviesList.find(movie => Number(movie.id) === Number(scheduleMovieId));
+      const selectedScheduleMovie = movieCards.find(movie => Number(movie.id) === Number(scheduleMovieId));
       const chooseScheduleMovie = (movieId:number) => {
         setScheduleMovieId(movieId); setSchedulePage(1); setScheduleView('active'); setScheduleDateFilter(''); setScheduleStatusFilter('all'); setScheduleSearch(''); setSelectedScheduleIds([]);
       };
@@ -3176,16 +3329,16 @@ export default function App() {
         {isSystemSchedule&&<section className="schedule-selected-theater"><div><span><Building2 size={19}/></span><div><small>RẠP ĐANG CHỌN</small><b>{scheduleScopeName}</b><p>{selectedScheduleTheater?.address || selectedScheduleTheater?.city || 'Aurora Cinema'}</p></div></div><button type="button" onClick={changeScheduleTheater}>Đổi rạp</button></section>}
         <section className="movie-schedule-overview">
           <div className="movie-schedule-overview-title"><span><Clapperboard size={19}/></span><div><small>LỊCH CHIẾU</small><h2>Điều phối suất chiếu</h2><p>Chọn phim bên dưới để xem và cập nhật lịch.</p></div></div>
-          <div className="movie-schedule-overview-metrics" aria-label="Tổng quan lịch chiếu"><span><b>{movieCards.length}</b><small>Phim trong kho</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_schedule_count||0),0).toLocaleString('vi-VN')}</b><small>Suất đang mở</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_screen_count||0),0)}</b><small>Lượt dùng phòng</small></span></div>
+          <div className="movie-schedule-overview-metrics" aria-label="Tổng quan lịch chiếu"><span><b>{movieCards.length}</b><small>Kế hoạch đang hiệu lực</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_schedule_count||0),0).toLocaleString('vi-VN')}</b><small>Suất đang mở</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_screen_count||0),0)}</b><small>Lượt dùng phòng</small></span></div>
           <div className="movie-schedule-overview-actions"><button type="button" className="tms-btn tms-btn-outline" disabled={schedulesLoading} onClick={()=>void loadScheduleMovies(scheduleTheaterFilter)}><RefreshCw size={15}/> Tải lại</button></div>
         </section>
-        <section className="movie-schedule-catalog-head"><div><span>KHO PHIM ĐỒNG BỘ AURORA_DB</span><h3>Toàn bộ phim dùng chung</h3><p>Danh sách lấy trực tiếp từ bảng movies; nhấp vào phim để xem hoặc tạo suất chiếu.</p></div><label className="movie-catalog-search"><Search size={16}/><input value={scheduleSearch} onChange={event=>setScheduleSearch(event.target.value)} placeholder="Tìm phim, thể loại..."/></label></section>
+        <section className="movie-schedule-catalog-head"><div><span>MARKETING → ADMIN TỔNG → ADMIN RẠP → LỊCH CHIẾU</span><h3>Phim đã xác nhận và đang hiệu lực</h3><p>Chỉ hiển thị kế hoạch Marketing đã được Admin Tổng duyệt, phân bổ đúng rạp và được Admin Rạp xác nhận tiếp nhận.</p></div><label className="movie-catalog-search"><Search size={16}/><input value={scheduleSearch} onChange={event=>setScheduleSearch(event.target.value)} placeholder="Tìm phim, mã kế hoạch..."/></label></section>
         <section className="movie-schedule-card-grid">
-          {movieCards.filter(movie => `${movie.title} ${movie.genre}`.toLocaleLowerCase().includes(scheduleSearch.toLocaleLowerCase())).map(movie => <button type="button" className="movie-schedule-card" key={movie.id} onClick={()=>chooseScheduleMovie(Number(movie.id))}>
+          {movieCards.filter(movie => `${movie.title} ${movie.genre} ${movie.plan_code || ''} ${movie.plan_name || ''}`.toLocaleLowerCase().includes(scheduleSearch.toLocaleLowerCase())).map(movie => <button type="button" className="movie-schedule-card" key={movie.id} onClick={()=>chooseScheduleMovie(Number(movie.id))}>
             <div className="movie-schedule-poster">{movie.poster_url ? <img src={movie.poster_url} alt={`Poster ${movie.title}`}/> : <Film size={34}/>}<i>{movie.age_rating || 'P'}</i></div>
-            <div className="movie-schedule-card-body"><div><small>{movie.genre || 'Đang cập nhật thể loại'}</small><h3>{movie.title}</h3><p>{movie.duration_minutes || '—'} phút · {movie.format || '2D'}</p></div><div className="movie-schedule-card-stats"><span><b>{Number(movie.active_schedule_count || 0)}</b> suất mở</span><span><b>{Number(movie.active_screen_count || 0)}</b> phòng</span></div><footer><span>{movie.next_showtime_at ? `Suất gần nhất · ${String(movie.next_showtime_at).slice(0,16).replace('T',' ')}` : movie.allocation_id ? 'Đã có kế hoạch phân bổ' : 'Dữ liệu trực tiếp từ kho phim'}</span><b>Xem lịch <ChevronDown size={15}/></b></footer></div>
+            <div className="movie-schedule-card-body"><div><small>{movie.genre || 'Đang cập nhật thể loại'}</small><h3>{movie.title}</h3><p>{movie.duration_minutes || '—'} phút · {movie.format || '2D'}</p></div><div className="movie-schedule-card-stats"><span><b>{Number(movie.active_schedule_count || 0)}</b> suất mở</span><span><b>{Number(movie.active_screen_count || 0)}</b> phòng</span></div><footer><span>{movie.next_showtime_at ? `Suất gần nhất · ${String(movie.next_showtime_at).slice(0,16).replace('T',' ')}` : movie.plan_code ? `Kế hoạch ${movie.plan_code}` : 'Kế hoạch đã được phân bổ'}</span><b>Xem lịch <ChevronDown size={15}/></b></footer></div>
           </button>)}
-          {!movieCards.length && <div className="movie-schedule-empty"><Film size={32}/><b>Kho phim aurora_db đang trống</b><p>Phim do Admin Tổng tạo sẽ xuất hiện trực tiếp tại đây.</p></div>}
+          {!movieCards.length && <div className="movie-schedule-empty"><Film size={32}/><b>Chưa có phim được phân bổ</b><p>Admin Tổng cần duyệt và phân bổ kế hoạch phim cho rạp trước khi phim xuất hiện trong Lịch chiếu.</p></div>}
         </section>
       </div>;
       return (
@@ -3193,7 +3346,7 @@ export default function App() {
           <section className="schedule-movie-detail-hero">
             <button type="button" onClick={()=>{setScheduleMovieId(0);setScheduleSearch('');setSchedulePage(1);}}><span>←</span> Tất cả phim</button>
             <div className="schedule-movie-detail-title"><div className="schedule-movie-detail-poster">{selectedScheduleMovie?.poster_url ? <img src={selectedScheduleMovie.poster_url} alt="Poster phim"/> : <Film size={24}/>}</div><div><small>LỊCH CHIẾU THEO PHIM</small><h2>{selectedScheduleMovie?.title || 'Phim đã chọn'}</h2><p>{selectedScheduleMovie?.genre || 'Thông tin phim'} · {selectedScheduleMovie?.duration_minutes || '—'} phút · {selectedScheduleMovie?.age_rating || 'P'}</p></div></div>
-            {canEdit&&<button type="button" className="tms-btn tms-btn-primary" disabled={scheduleBusy || !getScheduleMovieOptions(localIsoDate(1)).some(movie=>Number(movie.id)===Number(scheduleMovieId))} onClick={()=>openNewSchedule(Number(scheduleMovieId))}><Plus size={16}/> Thêm suất cho phim</button>}
+            {canEdit&&<button type="button" className="tms-btn tms-btn-primary" disabled={scheduleBusy} onClick={()=>openNewSchedule(Number(scheduleMovieId))}><Plus size={16}/> Thêm suất cho phim</button>}
           </section>
           {isSystemSchedule && <section className="schedule-system-scope">
             <div className="schedule-scope-intro"><span><Globe size={20}/></span><div><small>PHẠM VI ĐIỀU PHỐI</small><b>{scheduleScopeName}</b><p>{scheduleTheaterFilter ? `${selectedScheduleTheater?.address || selectedScheduleTheater?.city || 'Dữ liệu cụm rạp đã chọn'}` : `Tổng hợp lịch từ ${theatersList.length} cụm rạp trong aurora_db`}</p></div></div>
@@ -3744,10 +3897,10 @@ export default function App() {
                   <section className="schedule-editor-form-section">
                     <div className="schedule-section-heading"><Film size={16}/><div><b>Nội dung suất chiếu</b></div></div>
                     <div className="schedule-editor-grid">
-                      <div className="tms-form-group full"><label className="tms-form-label">Phim từ kho aurora_db <em>*</em></label><select required className="tms-form-select" value={scheduleForm.movie_id || 0} onChange={e => { const movieId = Number(e.target.value); const slots = scheduleForm.time_slots.map(slot => ({ ...slot, end_time: calculateScheduleEndTime(slot.start_time, movieId) })); setScheduleForm({...scheduleForm, movie_id:movieId, time_slots:slots, start_time:slots[0]?.start_time || '09:00', end_time:slots[0]?.end_time || '11:00'}); }}><option value={0} disabled>{getScheduleMovieOptions(scheduleForm.show_date).length ? 'Chọn phim trong thời gian phát hành' : 'Không có phim phù hợp ngày đã chọn'}</option>{getScheduleMovieOptions(scheduleForm.show_date).map(m => <option key={m.id} value={m.id}>{m.title} · {m.duration_minutes} phút{m.plan_code ? ` · ${m.plan_code}` : ''}</option>)}</select>{!scheduleForm.id && Number(scheduleMovieId) === Number(scheduleForm.movie_id) && <small className="schedule-prefilled-movie"><CheckCircle2 size={13}/> Đã chọn sẵn theo phim bạn đang xem. Bạn vẫn có thể đổi sang phim khác trong kho dùng chung.</small>}</div>
+                      <div className="tms-form-group full"><label className="tms-form-label">Phim trong kế hoạch đã duyệt <em>*</em></label><select required className="tms-form-select" value={scheduleForm.movie_id || 0} onChange={e => { const movieId = Number(e.target.value); const slots = scheduleForm.time_slots.map(slot => ({ ...slot, end_time: calculateScheduleEndTime(slot.start_time, movieId) })); setScheduleAutoPlan(null); setScheduleAutoRequest(null); setScheduleForm({...scheduleForm, movie_id:movieId, time_slots:slots, start_time:slots[0]?.start_time || '09:00', end_time:slots[0]?.end_time || '11:00'}); }}><option value={0} disabled>{getScheduleMovieOptions(scheduleForm.show_date).length ? 'Chọn phim đúng thời gian phân bổ' : 'Không có kế hoạch phim phù hợp ngày đã chọn'}</option>{getScheduleMovieOptions(scheduleForm.show_date).map(m => <option key={m.id} value={m.id}>{m.title} · {m.duration_minutes} phút{m.plan_code ? ` · ${m.plan_code}` : ''}</option>)}</select>{!scheduleForm.id && Number(scheduleMovieId) === Number(scheduleForm.movie_id) && <small className="schedule-prefilled-movie"><CheckCircle2 size={13}/> Đã chọn sẵn theo kế hoạch phim bạn đang xem. Bạn chỉ có thể đổi sang phim được phân bổ hợp lệ cho ngày này.</small>}</div>
                       <div className="tms-form-group"><label className="tms-form-label">Trạng thái mở bán <em>*</em></label><select className="tms-form-select schedule-status-select" value={scheduleForm.status} onChange={e => setScheduleForm({...scheduleForm,status:e.target.value})}><option value="scheduled">Mở bán theo lịch (OPEN)</option><option value="running" disabled>Đang chiếu — tự động theo giờ</option><option value="finished" disabled>Đã kết thúc — tự động theo giờ</option>{scheduleForm.id > 0 && <option value="cancelled">Đã hủy — ngừng bán (CANCELLED)</option>}</select></div>
                     </div>
-                    <div className="schedule-section-heading timing"><Clock size={16}/><div><b>Phòng & khung giờ vận hành</b>{matchingScheduleAutoPlan&&<small>Đã xếp {scheduleForm.time_slots.length} suất mới · {matchingScheduleAutoPlan.existing_count} đã có / {matchingScheduleAutoPlan.target_count} suất đã chọn · {matchingScheduleAutoPlan.plan_code}</small>}</div>{!scheduleForm.id&&<button type="button" className="tms-btn tms-btn-outline" disabled={scheduleAutoGenerating||!scheduleForm.movie_id||!scheduleForm.ticket_type_ids.length} onClick={()=>void openAutomaticScheduleRequest()}><Sparkles size={15}/>{scheduleAutoGenerating?'Đang đọc kế hoạch…':'Tự động xếp lịch'}</button>}</div>
+                    <div className="schedule-section-heading timing"><Clock size={16}/><div><b>Phòng & khung giờ vận hành</b>{scheduleAutoPlan&&<small>Đã xếp {scheduleAutoPlan.expected_new_count} suất mới · {scheduleAutoPlan.existing_count} suất đã có / {scheduleAutoPlan.target_count} suất sau khi lưu · {scheduleAutoPlan.plan_code}</small>}</div>{!scheduleForm.id&&<button type="button" className="tms-btn tms-btn-outline" disabled={scheduleAutoGenerating||!scheduleForm.movie_id||!scheduleForm.ticket_type_ids.length} onClick={()=>void openAutomaticScheduleRequest()}><Sparkles size={15}/>{scheduleAutoGenerating?'Đang xếp…':'Tự động xếp vào form'}</button>}</div>
                     <div className="schedule-date-card">
                       <div className="schedule-date-heading"><span><CalendarDays size={18}/></span><div><b>Ngày chiếu</b><small>Hiển thị theo chuẩn Việt Nam: ngày / tháng / năm</small></div><em>{formatVietnameseDate(scheduleForm.show_date)}</em></div>
                       <div className="schedule-date-selects">
@@ -3757,9 +3910,9 @@ export default function App() {
                         <i>/</i>
                         <label className="year"><small>NĂM</small><select aria-label="Năm chiếu" value={Number(scheduleForm.show_date.split('-')[0])} onChange={event=>updateScheduleDatePart('year',Number(event.target.value))}>{Array.from(new Set([Number(scheduleForm.show_date.split('-')[0]),Number(localIsoDate().slice(0,4)),Number(localIsoDate().slice(0,4))+1,Number(localIsoDate().slice(0,4))+2])).sort().map(year=><option key={year} value={year}>{year}</option>)}</select></label>
                       </div>
-                      {!scheduleForm.id && <div className="schedule-date-quick"><span>Chọn nhanh</span><button type="button" className={scheduleForm.show_date===localIsoDate(1)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(1))}>Ngày mai</button><button type="button" className={scheduleForm.show_date===localIsoDate(2)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(2))}>Sau 2 ngày</button><button type="button" className={scheduleForm.show_date===localIsoDate(7)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(7))}>Sau 7 ngày</button></div>}
+                      {!scheduleForm.id && <div className="schedule-date-quick"><span>Chọn nhanh</span><button type="button" className={scheduleForm.show_date===localIsoDate()?'active':''} onClick={()=>applyScheduleDate(localIsoDate())}>Hôm nay</button><button type="button" className={scheduleForm.show_date===localIsoDate(1)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(1))}>Ngày mai</button><button type="button" className={scheduleForm.show_date===localIsoDate(2)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(2))}>Sau 2 ngày</button><button type="button" className={scheduleForm.show_date===localIsoDate(7)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(7))}>Sau 7 ngày</button></div>}
                     </div>
-                    <div className="schedule-time-slot-list">{scheduleForm.time_slots.map((slot, index) => { const availability=scheduleSlotAvailability[slot.key]; const scheduleRooms=getScheduleScreens(); const selectedTimeChecked=availability?.requested?.start===slot.start_time&&Number(availability.screen?.id||0)===Number(slot.screen_id); return <div className={`schedule-time-slot-row ${selectedTimeChecked&&!availability?.requested?.available?'conflict':''}`} key={slot.key}><span className="schedule-time-slot-number">{index + 1}</span><div><label className="tms-form-label">Phòng chiếu <em>*</em></label><select required className="tms-form-select" value={slot.screen_id || 0} onChange={e => { const screenId=Number(e.target.value); delete scheduleSlotManuallyEdited.current[slot.key]; setScheduleSlotAvailability(current=>{const next={...current};delete next[slot.key];return next;}); const slots=scheduleForm.time_slots.map(item=>item.key===slot.key?{...item,screen_id:screenId}:item); setScheduleForm({...scheduleForm,time_slots:slots,screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean)))}); }}><option value={0} disabled>Chọn phòng</option>{scheduleRooms.map(s=><option key={s.id} value={s.id}>{screenDisplayName(s.name,s.id)} · {s.total_seats} ghế</option>)}</select><small>{scheduleRooms.find(s=>Number(s.id)===Number(slot.screen_id))?.screen_type || 'Phòng đang hoạt động'}</small></div><div><label className="tms-form-label">Giờ bắt đầu <em>*</em></label><div className="schedule-clock-control"><select aria-label="Giờ bắt đầu" value={String(slot.start_time).slice(0,2)} onChange={event=>updateScheduleSlotStart(slot.key,`${event.target.value}:${String(slot.start_time).slice(3,5)}`)}>{Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=><option key={hour}>{hour}</option>)}</select><i>:</i><select aria-label="Phút bắt đầu" value={String(slot.start_time).slice(3,5)} onChange={event=>updateScheduleSlotStart(slot.key,`${String(slot.start_time).slice(0,2)}:${event.target.value}`)}>{Array.from(new Set([...Array.from({length:12},(_,minute)=>String(minute*5).padStart(2,'0')),String(slot.start_time).slice(3,5)])).sort().map(minute=><option key={minute}>{minute}</option>)}</select><b>24H</b></div><small>Định dạng 24 giờ</small>{selectedTimeChecked&&!availability?.requested?.available?<span className="schedule-slot-conflict"><AlertTriangle size={12}/> Giờ này bị trùng{availability?.suggested&&<button type="button" onClick={()=>acceptScheduleSuggestion(slot.key,availability.suggested!)}>Dùng {availability.suggested.start}–{availability.suggested.end}</button>}</span>:availability?.occupied?.length?<span className="schedule-busy-slots">Đã bận: {availability.occupied.filter(item=>item.source==='saved').map(item=>`${item.start}–${item.end}`).join(', ') || 'suất đang thêm'}</span>:<span className="schedule-busy-slots free">Phòng còn trống trong ngày</span>}</div><div><label className="tms-form-label">Giờ kết thúc tự động</label><output>{slot.end_time}</output><small>{(scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id)) || moviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id)))?.duration_minutes || 0} phút</small></div>{!scheduleForm.id && <button type="button" className="schedule-time-slot-remove" disabled={scheduleForm.time_slots.length === 1} aria-label="Xóa suất chiếu" onClick={() => { const slots = scheduleForm.time_slots.filter(item => item.key !== slot.key); setScheduleForm({...scheduleForm, time_slots:slots, screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean))), start_time:slots[0].start_time, end_time:slots[0].end_time}); }}><Trash2 size={15}/></button>}</div>; })}</div>
+                    <div className="schedule-time-slot-list">{scheduleForm.time_slots.map((slot, index) => { const availability=scheduleSlotAvailability[slot.key]; const scheduleRooms=getScheduleScreens(); const selectedTimeChecked=availability?.requested?.start===slot.start_time&&Number(availability.screen?.id||0)===Number(slot.screen_id); return <div className={`schedule-time-slot-row ${selectedTimeChecked&&!availability?.requested?.available?'conflict':''}`} key={slot.key}><span className="schedule-time-slot-number">{index + 1}</span><div><label className="tms-form-label">Phòng chiếu <em>*</em></label><select required className="tms-form-select" value={slot.screen_id || 0} onChange={e => { const screenId=Number(e.target.value); delete scheduleSlotManuallyEdited.current[slot.key]; setScheduleSlotAvailability(current=>{const next={...current};delete next[slot.key];return next;}); const slots=scheduleForm.time_slots.map(item=>item.key===slot.key?{...item,screen_id:screenId}:item); setScheduleForm({...scheduleForm,time_slots:slots,screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean)))}); }}><option value={0} disabled>Chọn phòng</option>{scheduleRooms.map(s=><option key={s.id} value={s.id}>{screenDisplayName(s.name,s.id)} · {s.total_seats} ghế</option>)}</select><small>{scheduleRooms.find(s=>Number(s.id)===Number(slot.screen_id))?.screen_type || 'Phòng đang hoạt động'}</small></div><div><label className="tms-form-label">Giờ bắt đầu <em>*</em></label><div className="schedule-clock-control"><select aria-label="Giờ bắt đầu" value={String(slot.start_time).slice(0,2)} onChange={event=>updateScheduleSlotStart(slot.key,`${event.target.value}:${String(slot.start_time).slice(3,5)}`)}>{Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=><option key={hour}>{hour}</option>)}</select><i>:</i><select aria-label="Phút bắt đầu" value={String(slot.start_time).slice(3,5)} onChange={event=>updateScheduleSlotStart(slot.key,`${String(slot.start_time).slice(0,2)}:${event.target.value}`)}>{Array.from(new Set([...Array.from({length:12},(_,minute)=>String(minute*5).padStart(2,'0')),String(slot.start_time).slice(3,5)])).sort().map(minute=><option key={minute}>{minute}</option>)}</select><b>24H</b></div><small>Định dạng 24 giờ</small>{selectedTimeChecked&&!availability?.requested?.available?<span className="schedule-slot-conflict"><AlertTriangle size={12}/> Giờ này bị trùng{availability?.suggested&&<button type="button" onClick={()=>acceptScheduleSuggestion(slot.key,availability.suggested!)}>Dùng {availability.suggested.start}–{availability.suggested.end}</button>}</span>:availability?.occupied?.length?<span className="schedule-busy-slots">Đã bận: {availability.occupied.filter(item=>item.source==='saved').map(item=>`${item.start}–${item.end}`).join(', ') || 'suất đang thêm'}</span>:<span className="schedule-busy-slots free">Phòng còn trống trong ngày</span>}</div><div><label className="tms-form-label">Giờ kết thúc tự động</label><output>{slot.end_time}</output><small>{scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id))?.duration_minutes || 0} phút</small></div>{!scheduleForm.id && <button type="button" className="schedule-time-slot-remove" disabled={scheduleForm.time_slots.length === 1} aria-label="Xóa suất chiếu" onClick={() => { const slots = scheduleForm.time_slots.filter(item => item.key !== slot.key); setScheduleForm({...scheduleForm, time_slots:slots, screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean))), start_time:slots[0].start_time, end_time:slots[0].end_time}); }}><Trash2 size={15}/></button>}</div>; })}</div>
                     {!scheduleForm.id && <button type="button" className="schedule-time-slot-add" onClick={addAutomaticScheduleSlot}><Plus size={15}/> Thêm suất chiếu</button>}
                     <div className="schedule-section-heading pricing"><DollarSign size={16}/><div><b>Loại vé và ghi chú vận hành</b><small>Chọn loại vé áp dụng cho suất chiếu và thêm ghi chú khi cần.</small></div></div>
                     <div className="schedule-editor-grid"><div className="tms-form-group ticket-type-picker"><div className="ticket-type-picker-heading"><label className="tms-form-label">Loại vé áp dụng <em>*</em></label><button type="button" className={allAvailableScheduleTicketsSelected ? 'all-selected' : ''} disabled={!ticketTypesList.some(ticket => isTicketAvailableForSchedule(ticket, scheduleForm.show_date, scheduleForm.start_time))} onClick={toggleAllScheduleTicketTypes}><Check size={13}/>{allAvailableScheduleTicketsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</button></div><div className="ticket-type-select-list">{ticketTypesList.length ? ticketTypesList.map(ticketType => { const available = isTicketAvailableForSchedule(ticketType, scheduleForm.show_date, scheduleForm.start_time); const effectivePrice = getEffectiveTicketPrice(ticketType, scheduleForm.show_date, scheduleForm.start_time); return <label key={ticketType.id} className={`${scheduleForm.ticket_type_ids.includes(Number(ticketType.id)) ? 'selected' : ''} ${available ? '' : 'disabled'}`}><input type="checkbox" disabled={!available} checked={scheduleForm.ticket_type_ids.includes(Number(ticketType.id))} onChange={() => { const checked = scheduleForm.ticket_type_ids.includes(Number(ticketType.id)); const nextIds = checked ? scheduleForm.ticket_type_ids.filter(id => id !== Number(ticketType.id)) : [...scheduleForm.ticket_type_ids, Number(ticketType.id)]; const selectedPrices = ticketTypesList.filter(item => nextIds.includes(Number(item.id))).map(item => getEffectiveTicketPrice(item, scheduleForm.show_date, scheduleForm.start_time)); setScheduleForm({...scheduleForm, ticket_type_ids:nextIds, ticket_price:selectedPrices.length ? Math.min(...selectedPrices) : 0}); }}/><span><b>{ticketType.name}</b><small>{available ? ticketType.code : `${ticketType.code} · Không áp dụng`}</small></span><strong>{available ? effectivePrice === 0 ? 'Miễn phí' : `${effectivePrice.toLocaleString('vi-VN')} ₫` : '—'}</strong><Check size={15}/></label>; }) : <span className="ticket-type-loading">Chưa có loại vé hoạt động trong Aurora DB.</span>}</div></div><div className="tms-form-group"><label className="tms-form-label">Ghi chú vận hành</label><input maxLength={500} className="tms-form-input" value={scheduleForm.operational_note} onChange={e => setScheduleForm({...scheduleForm,operational_note:e.target.value})} placeholder="Ví dụ: Ưu tiên quầy vé 1, kiểm tra kính 3D"/></div></div>
@@ -3812,22 +3965,22 @@ export default function App() {
               <div><span><CalendarDays size={15}/></span><small>NGÀY CHIẾU</small><b>{formatVietnameseDate(scheduleForm.show_date)}</b></div>
             </section>
             <section className="schedule-auto-request-count">
-              <label htmlFor="schedule-auto-count">Tổng số suất mong muốn trong ngày</label>
+              <label htmlFor="schedule-auto-count">Số suất mới muốn thêm vào ngày này</label>
               <div className="schedule-auto-stepper">
-                <button type="button" aria-label="Giảm số suất" disabled={scheduleAutoRequest.requested_count<=scheduleAutoRequest.minimum_selectable_count} onClick={()=>setScheduleAutoRequest(current=>current?{...current,requested_count:Math.max(current.minimum_selectable_count,current.requested_count-1)}:current)}>−</button>
+                <button type="button" aria-label="Giảm số suất" disabled={scheduleAutoRequest.additional_count<=scheduleAutoRequest.minimum_additional_count} onClick={()=>setScheduleAutoRequest(current=>current?{...current,additional_count:Math.max(current.minimum_additional_count,current.additional_count-1)}:current)}>−</button>
                 <div className="schedule-auto-stepper-value">
-                  <input id="schedule-auto-count" aria-label="Tổng số suất mong muốn" type="number" min={scheduleAutoRequest.minimum_selectable_count} max={scheduleAutoRequest.maximum_count} step="1" value={Number.isFinite(scheduleAutoRequest.requested_count)?String(scheduleAutoRequest.requested_count):''} onChange={event=>setScheduleAutoRequest(current=>current?{...current,requested_count:Number(event.target.value)}:current)}/>
+                  <input id="schedule-auto-count" aria-label="Số suất mới muốn thêm" type="number" min={scheduleAutoRequest.minimum_additional_count} max={scheduleAutoRequest.maximum_additional_count} step="1" value={Number.isFinite(scheduleAutoRequest.additional_count)?String(scheduleAutoRequest.additional_count):''} onChange={event=>setScheduleAutoRequest(current=>current?{...current,additional_count:Number(event.target.value)}:current)}/>
                   <span>suất</span>
                 </div>
-                <button type="button" aria-label="Tăng số suất" disabled={scheduleAutoRequest.requested_count>=scheduleAutoRequest.maximum_count} onClick={()=>setScheduleAutoRequest(current=>current?{...current,requested_count:Math.min(current.maximum_count,current.requested_count+1)}:current)}>+</button>
+                <button type="button" aria-label="Tăng số suất" disabled={scheduleAutoRequest.additional_count>=scheduleAutoRequest.maximum_additional_count} onClick={()=>setScheduleAutoRequest(current=>current?{...current,additional_count:Math.min(current.maximum_additional_count,current.additional_count+1)}:current)}>+</button>
               </div>
               <div className="schedule-auto-request-rules">
                 <p><CheckCircle2 size={15}/><span>Kế hoạch yêu cầu tối thiểu <b>{scheduleAutoRequest.minimum_count} suất/ngày</b>.</span></p>
-                <p><Clock size={15}/><span>Hiện đã có <b>{scheduleAutoRequest.existing_count} suất</b>; hệ thống sẽ tạo thêm <b>{Math.max(0,scheduleAutoRequest.requested_count-scheduleAutoRequest.existing_count)} suất</b>.</span></p>
+                <p><Clock size={15}/><span>Hiện đã có <b>{scheduleAutoRequest.existing_count} suất</b>; hệ thống sẽ đưa đúng <b>{scheduleAutoRequest.additional_count} suất mới</b> vào form để kiểm tra. Sau khi lưu sẽ có <b>{scheduleAutoRequest.existing_count+scheduleAutoRequest.additional_count} suất</b>.</span></p>
               </div>
-              {scheduleAutoRequest.requested_count<scheduleAutoRequest.minimum_selectable_count&&<div className="schedule-auto-request-error"><AlertTriangle size={15}/> Số suất phải từ {scheduleAutoRequest.minimum_selectable_count} trở lên để đáp ứng kế hoạch và tạo thêm lịch.</div>}
+              {scheduleAutoRequest.additional_count<scheduleAutoRequest.minimum_additional_count&&<div className="schedule-auto-request-error"><AlertTriangle size={15}/> Cần thêm ít nhất {scheduleAutoRequest.minimum_additional_count} suất để đáp ứng chỉ tiêu của kế hoạch.</div>}
             </section>
-            <footer><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>setScheduleAutoRequest(null)}>Hủy</button><button type="button" className="tms-btn tms-btn-primary" disabled={!Number.isInteger(scheduleAutoRequest.requested_count)||scheduleAutoRequest.requested_count<scheduleAutoRequest.minimum_selectable_count||scheduleAutoRequest.requested_count>scheduleAutoRequest.maximum_count} onClick={()=>void generateAutomaticSchedule(scheduleAutoRequest.requested_count)}><Sparkles size={16}/> Xếp {Math.max(0,scheduleAutoRequest.requested_count-scheduleAutoRequest.existing_count)} suất mới</button></div></footer>
+            <footer><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>setScheduleAutoRequest(null)}>Hủy</button><button type="button" className="tms-btn tms-btn-primary" disabled={!Number.isInteger(scheduleAutoRequest.additional_count)||scheduleAutoRequest.additional_count<scheduleAutoRequest.minimum_additional_count||scheduleAutoRequest.additional_count>scheduleAutoRequest.maximum_additional_count} onClick={()=>void generateAutomaticSchedule(scheduleAutoRequest.additional_count)}><Sparkles size={16}/> Xếp {scheduleAutoRequest.additional_count} suất vào form</button></div></footer>
           </div>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, CalendarDays, CheckCircle2, ChevronRight, Clock3, Film,
   MapPin, RefreshCw, Search, Sparkles, Ticket, Users,
@@ -53,6 +53,13 @@ function ratingClass(value: unknown) {
   return `rating-${String(value || 'P').toLowerCase()}`;
 }
 
+function mediaUrl(value: unknown) {
+  const raw = value ? String(value).trim() : '';
+  if (!raw) return '';
+  try { return encodeURI(decodeURI(raw)); }
+  catch { return encodeURI(raw); }
+}
+
 export default function TheaterSchedulePage({ theaters, movies, selectedTheaterId, language = 'vi', onSelectTheater, onBook }: Props) {
   const locale = language === 'en' ? 'en-GB' : 'vi-VN';
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
@@ -65,15 +72,24 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
   const [refreshTick, setRefreshTick] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [serverTime, setServerTime] = useState('');
+  const lastRequestKeyRef = useRef('');
   const theater = theaters.find(item => Number(item.id) === Number(selectedTheaterId)) || theaters[0];
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
+    const synchronize = () => {
       const currentToday = getVietnamToday();
       setToday(previous => previous === currentToday ? previous : currentToday);
       setRefreshTick(value => value + 1);
-    }, 60_000);
-    return () => window.clearInterval(timer);
+    };
+    const timer = window.setInterval(synchronize, 5_000);
+    const onVisibility = () => { if (document.visibilityState === 'visible') synchronize(); };
+    window.addEventListener('focus', synchronize);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', synchronize);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
   }, []);
 
   useEffect(() => {
@@ -83,8 +99,12 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
   useEffect(() => {
     if (!theater?.id || !date) return;
     const controller = new AbortController();
-    setLoading(true); setError(''); setShowtimes([]); setServerTime('');
-    fetch(`${API_URL}?action=showtimes&theater_id=${theater.id}&date=${date}`, {
+    const requestKey = `${theater.id}:${date}`;
+    const changedSelection = lastRequestKeyRef.current !== requestKey;
+    lastRequestKeyRef.current = requestKey;
+    if (changedSelection) { setLoading(true); setShowtimes([]); setServerTime(''); }
+    setError('');
+    fetch(`${API_URL}?action=showtimes&theater_id=${theater.id}&date=${date}&_=${Date.now()}`, {
       credentials: 'include', cache: 'no-store', signal: controller.signal,
     })
       .then(async response => {
@@ -93,15 +113,34 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
         return data;
       })
       .then(data => { setShowtimes(Array.isArray(data.showtimes) ? data.showtimes : []); setServerTime(data.serverTime || ''); })
-      .catch(cause => { if (cause.name !== 'AbortError') { setShowtimes([]); setError(cause.message || t('Không thể tải lịch chiếu.', 'Unable to load the schedule.')); } })
+      .catch(cause => { if (cause.name !== 'AbortError') { if (changedSelection) setShowtimes([]); setError(cause.message || t('Không thể tải lịch chiếu.', 'Unable to load the schedule.')); } })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [theater?.id, date, refreshTick, language]);
 
   const scheduledMovies = useMemo(() => {
     const keyword = searchQuery.trim().toLocaleLowerCase(locale);
-    const ids = new Set(showtimes.map(item => Number(item.movie_id)));
-    return movies.filter(movie => ids.has(Number(movie.id)) && (!keyword || String(movie.title).toLocaleLowerCase(locale).includes(keyword) || String(movie.genre || '').toLocaleLowerCase(locale).includes(keyword)));
+    const catalog = new Map(movies.map(movie => [Number(movie.id), movie]));
+    const synchronized = new Map<number, any>();
+    showtimes.forEach(showtime => {
+      const id = Number(showtime.movie_id);
+      if (synchronized.has(id)) return;
+      const cached = catalog.get(id) || {};
+      synchronized.set(id, {
+        ...cached,
+        id,
+        title: showtime.movie_title || cached.title || '',
+        poster: mediaUrl(cached.poster || cached.posterUrl || showtime.poster_url),
+        posterUrl: mediaUrl(cached.posterUrl || cached.poster || showtime.poster_url),
+        duration: Number(showtime.duration_minutes || cached.duration || cached.durationMinutes || 0),
+        durationMinutes: Number(showtime.duration_minutes || cached.durationMinutes || cached.duration || 0),
+        ageRating: showtime.age_rating || cached.ageRating || cached.rating || 'P',
+        rating: showtime.age_rating || cached.rating || cached.ageRating || 'P',
+        format: showtime.movie_format || cached.format || '2D Digital',
+        genre: showtime.movie_genre || cached.genre || '',
+      });
+    });
+    return Array.from(synchronized.values()).filter(movie => !keyword || String(movie.title).toLocaleLowerCase(locale).includes(keyword) || String(movie.genre || '').toLocaleLowerCase(locale).includes(keyword));
   }, [movies, showtimes, searchQuery, locale]);
 
   const totalSeatsLeft = showtimes.reduce((total, showtime) => total + Number(showtime.seats_left || 0), 0);

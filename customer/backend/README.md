@@ -116,7 +116,14 @@ Customer:
 - POST action=profile_avatar (multipart field `avatar`, JPG/PNG, tối đa 5 MB)
 - POST action=profile_avatar_delete
 - POST action=change_password
-- POST action=bookings (showtimeId, seatIds[])
+- POST action=bookings (`showtimeId`, `seatIds[]`, `combos[]`, `voucherCode`,
+  `paymentMethod=QR_VNPAY`) - tạo booking/order/giao dịch `PENDING` trong
+  `aurora_db` và trả URL chuyển hướng sang cổng VNPAY.
+- GET action=booking_detail&id={bookingId} - đọc hóa đơn và vé điện tử của
+  chính khách hàng đang đăng nhập từ `aurora_db`.
+- GET action=vnpay_return - xác minh chữ ký phản hồi và đưa khách về trang kết quả.
+- GET action=vnpay_ipn - callback server-to-server; chỉ sau IPN hợp lệ mới cập
+  nhật `PAID`, tạo chứng từ, cộng điểm và phát hành vé QR.
 - GET action=booking_history
 - POST action=apply_voucher (code, total)
 - POST action=ai_onboarding (`operation=STEP|COMPLETE|SKIP`, `step`, `stepKey`)

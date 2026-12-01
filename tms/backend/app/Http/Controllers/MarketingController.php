@@ -1638,13 +1638,19 @@ class MarketingController
         $data = $this->rows("SELECT m.id,m.movie_code,m.title,m.original_title,m.genre,m.duration_minutes,m.age_rating,m.director,m.cast,m.writer,m.producer,m.production_country,m.production_year,m.description,m.plot_details,m.original_language,m.localization_versions,m.format,m.release_date,m.expected_end_date,m.distributor,m.poster_url,m.banner_url,m.trailer_url,m.status,m.updated_at,
             CASE WHEN m.marketing_owner_id={$ownerId} OR EXISTS(SELECT 1 FROM movie_plans own_plan WHERE own_plan.movie_id=m.id AND own_plan.marketing_owner_id={$ownerId} AND own_plan.approval_status='approved') THEN 1 ELSE 0 END AS can_edit
             FROM movies m WHERE {$where} ORDER BY CASE m.status WHEN 'now_showing' THEN 0 WHEN 'special_showing' THEN 1 WHEN 'coming_soon' THEN 2 ELSE 3 END,m.release_date DESC,m.id DESC");
-        $candidates=$this->rows("SELECT mp.id AS plan_id,mp.plan_code,mp.plan_name,mp.approved_at,mp.target_revenue,mp.target_tickets,mp.planned_theater_ids,m.id AS movie_id,m.movie_code,m.title,m.original_title,m.genre,m.duration_minutes,m.age_rating,m.format,m.release_date,m.poster_url FROM movie_plans mp INNER JOIN movies m ON m.id=mp.movie_id WHERE mp.marketing_owner_id={$ownerId} AND mp.approval_status='approved' AND m.status='draft' ORDER BY mp.approved_at DESC,mp.id DESC");
+        // Return approved history as well as publishable drafts. Otherwise the
+        // picker incorrectly reports an empty approval history after a movie
+        // has already been published. Keep only the latest approved plan for
+        // each movie and expose the real publish permission separately.
+        $candidates=$this->rows("SELECT mp.id AS plan_id,mp.plan_code,mp.plan_name,mp.approved_at,mp.target_revenue,mp.target_tickets,mp.planned_theater_ids,m.id AS movie_id,m.movie_code,m.title,m.original_title,m.genre,m.duration_minutes,m.age_rating,m.format,m.release_date,m.poster_url,m.status AS movie_status,CASE WHEN m.status='draft' THEN 1 ELSE 0 END AS can_publish FROM movie_plans mp INNER JOIN movies m ON m.id=mp.movie_id WHERE mp.marketing_owner_id={$ownerId} AND mp.approval_status='approved' AND NOT EXISTS(SELECT 1 FROM movie_plans newer WHERE newer.movie_id=mp.movie_id AND newer.marketing_owner_id={$ownerId} AND newer.approval_status='approved' AND newer.id>mp.id) ORDER BY CASE WHEN m.status='draft' THEN 0 ELSE 1 END,mp.approved_at DESC,mp.id DESC");
+        $eligibleCount=0;foreach($candidates as $candidate)if((int)$candidate['can_publish']===1)$eligibleCount++;
         jsonResponse(array('success'=>true,'data'=>$data,'meta'=>array('summary'=>array(
             'total'=>(int)$this->scalar("SELECT COUNT(*) FROM movies WHERE status<>'draft'"),
             'now_showing'=>(int)$this->scalar("SELECT COUNT(*) FROM movies WHERE status='now_showing'"),
             'coming_soon'=>(int)$this->scalar("SELECT COUNT(*) FROM movies WHERE status='coming_soon'"),
             'special_showing'=>(int)$this->scalar("SELECT COUNT(*) FROM movies WHERE status='special_showing'"),
-            'eligible'=>count($candidates)
+            'eligible'=>$eligibleCount,
+            'approved_total'=>count($candidates)
         ),'approved_candidates'=>$candidates,'genres'=>$this->genreOptions(),'countries'=>$this->rows("SELECT id,iso_code,name_vi,name_en FROM movie_countries WHERE status='active' ORDER BY sort_order,name_vi"),'audio_languages'=>$this->movieLanguageOptions(),'subtitle_options'=>$this->movieSubtitleOptions(),'permissions'=>array(
             'can_view'=>true,'can_update_owned'=>true,'can_publish_approved'=>true,'can_create_direct'=>false,'can_import'=>false,'can_delete'=>false
         ))));

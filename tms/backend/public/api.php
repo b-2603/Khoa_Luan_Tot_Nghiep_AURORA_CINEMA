@@ -1315,11 +1315,11 @@ if ($action === 'schedule-availability') {
     jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho kiểm tra khung giờ trống.'), 405);
 }
 
-if ($action === 'schedule-auto-draft') {
+if ($action === 'schedule-auto') {
     if ($requestMethod === 'POST') {
         requireAdmin();
         $controller->requireRbacPermission('schedules', true);
-        $controller->scheduleAutoDraft();
+        $controller->scheduleAuto();
     }
     jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho xếp lịch tự động.'),405);
 }
@@ -1413,6 +1413,18 @@ if ($action === 'cinema-system-overview' && $requestMethod === 'GET') {
     requireAdmin();
     $controller->requireRbacPermission('screens', 'view');
     $controller->cinemaSystemOverview();
+}
+
+if ($action === 'cinema-address-catalog' && $requestMethod === 'GET') {
+    requireAdmin();
+    $controller->requireRbacPermission('screens', 'view');
+    $controller->cinemaAddressCatalog();
+}
+
+if ($action === 'cinema-system-theaters' && $requestMethod === 'POST') {
+    requireAdmin();
+    $controller->requireRbacPermission('screens', 'create');
+    $controller->createCinemaTheater();
 }
 
 if ($action === 'report' || $action === 'reports') {
@@ -1664,6 +1676,12 @@ if ($action === 'movie-management') {
     requireAdmin();
     $controller->requireRbacPermission('movies', $requestMethod === 'GET' ? 'view' : 'update');
     $controller->movieManagement();
+}
+
+if ($action === 'movies-sync' && $requestMethod === 'POST') {
+    $user = requireAdmin();
+    $controller->requireRbacPermission('movies', 'view');
+    $controller->syncMovieCatalog($user);
 }
 
 $resources = array('movies', 'screens', 'schedules', 'staff', 'ticket-types', 'products', 'vouchers', 'customers', 'theaters', 'promotions', 'transactions', 'refunds', 'movie-allocations');

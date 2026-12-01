@@ -144,6 +144,27 @@ function aurora_vietnam_now() {
     return $now->format('Y-m-d H:i:s');
 }
 
+// Customer and TMS must expose the same operational schedule. A showtime is
+// public only while it is covered by a Marketing-owned plan approved by Admin
+// Tong and by a confirmed/deploying allocation for its cinema and show date.
+// Legacy AUTO-SCHEDULE records remain in aurora_db for audit, but must never
+// leak back into the customer booking flow.
+function aurora_public_showtime_workflow_sql($showtimeAlias, $screenAlias) {
+    return "EXISTS (
+        SELECT 1
+        FROM movie_allocations public_ma
+        INNER JOIN movie_plans public_mp ON public_mp.id = public_ma.plan_id
+        WHERE public_ma.movie_id = {$showtimeAlias}.movie_id
+          AND public_ma.theater_id = {$screenAlias}.theater_id
+          AND public_ma.status IN ('confirmed','deploying')
+          AND public_mp.status IN ('published','in_progress')
+          AND public_mp.approval_status = 'approved'
+          AND public_mp.marketing_owner_id IS NOT NULL
+          AND DATE({$showtimeAlias}.starts_at) BETWEEN public_ma.allocated_start_date AND public_ma.allocated_end_date
+          AND DATE({$showtimeAlias}.starts_at) BETWEEN public_mp.expected_start_date AND public_mp.expected_end_date
+    )";
+}
+
 function aurora_sync_movie_statuses($db) {
     $today = substr(aurora_vietnam_now(), 0, 10);
     $todayEsc = $db->real_escape_string($today);
@@ -570,8 +591,26 @@ function aurora_canonical_district($db, $provinceCode, $district) {
     return false;
 }
 
+function aurora_table_exists($db, $table) {
+    if (!preg_match('/^[A-Za-z0-9_]+$/', (string)$table)) return false;
+    $result = $db->query("SHOW TABLES LIKE '".$db->real_escape_string($table)."'");
+    return $result && $result->num_rows > 0;
+}
+
+function aurora_table_has_columns($db, $table, $requiredColumns) {
+    if (!aurora_table_exists($db, $table)) return false;
+    $result = $db->query("SHOW COLUMNS FROM `{$table}`");
+    if (!$result) return false;
+    $columns = array();
+    while ($row = $result->fetch_assoc()) $columns[$row['Field']] = true;
+    foreach ($requiredColumns as $column) if (!isset($columns[$column])) return false;
+    return true;
+}
+
 function aurora_ensure_sales_orders($db) {
-    return $db->query("CREATE TABLE IF NOT EXISTS orders (
+    $required = array('id','order_code','channel','booking_id','customer_id','cashier_id','subtotal','discount_amount','total_amount','payment_method','amount_received','change_amount','status','created_at','updated_at');
+    if (aurora_table_exists($db, 'orders')) return aurora_table_has_columns($db, 'orders', $required);
+    return $db->query("CREATE TABLE orders (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         order_code VARCHAR(30) NOT NULL UNIQUE,
         channel VARCHAR(10) NOT NULL,
@@ -614,7 +653,9 @@ function aurora_ensure_product_channel_prices($db) {
 
 /** Persist one independently scannable cinema ticket for every booked seat. */
 function aurora_ensure_booking_tickets($db) {
-    return $db->query("CREATE TABLE IF NOT EXISTS customer_booking_tickets (
+    $required = array('id','booking_id','booking_seat_id','ticket_code','qr_token','status','issued_at');
+    if (aurora_table_exists($db, 'customer_booking_tickets')) return aurora_table_has_columns($db, 'customer_booking_tickets', $required);
+    return $db->query("CREATE TABLE customer_booking_tickets (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         booking_id BIGINT UNSIGNED NOT NULL,
         booking_seat_id BIGINT UNSIGNED NOT NULL,
@@ -669,7 +710,9 @@ function aurora_ensure_vouchers($db) {
 }
 
 function aurora_ensure_online_payments($db) {
-    $legacyReady=$db->query("CREATE TABLE IF NOT EXISTS payments (
+    $legacyReady=aurora_table_exists($db,'payments')
+        ? aurora_table_has_columns($db,'payments',array('id','order_id','method','amount','reference_code','created_at'))
+        : $db->query("CREATE TABLE payments (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         order_id BIGINT UNSIGNED NOT NULL,
         method VARCHAR(20) NOT NULL,
@@ -680,7 +723,9 @@ function aurora_ensure_online_payments($db) {
         UNIQUE KEY uq_payments_reference (reference_code)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
     if(!$legacyReady)return false;
-    $transactionReady=$db->query("CREATE TABLE IF NOT EXISTS online_payment_transactions (
+    $transactionReady=aurora_table_exists($db,'online_payment_transactions')
+        ? aurora_table_has_columns($db,'online_payment_transactions',array('id','booking_id','order_id','user_id','provider','txn_ref','amount','status','provider_transaction_no','expires_at','paid_at','created_at','updated_at'))
+        : $db->query("CREATE TABLE online_payment_transactions (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         booking_id BIGINT UNSIGNED NOT NULL,
         order_id BIGINT UNSIGNED NOT NULL,
@@ -716,7 +761,9 @@ function aurora_ensure_online_payments($db) {
         'callback_count'=>"INT UNSIGNED NOT NULL DEFAULT 0"
     );
     foreach($extraColumns as $column=>$definition){$check=$db->query("SHOW COLUMNS FROM online_payment_transactions LIKE '{$column}'");if(!$check||$check->num_rows<1){if(!$db->query("ALTER TABLE online_payment_transactions ADD COLUMN `{$column}` {$definition}"))return false;}}
-    if(!$db->query("CREATE TABLE IF NOT EXISTS online_payment_callback_logs (
+    $callbackReady=aurora_table_exists($db,'online_payment_callback_logs')
+        ? aurora_table_has_columns($db,'online_payment_callback_logs',array('id','transaction_id','txn_ref','callback_type','payload','received_at'))
+        : $db->query("CREATE TABLE online_payment_callback_logs (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         transaction_id BIGINT UNSIGNED NULL,
         txn_ref VARCHAR(100) NOT NULL,
@@ -730,21 +777,28 @@ function aurora_ensure_online_payments($db) {
         received_at DATETIME NOT NULL,
         KEY idx_vnpay_callback_txn(transaction_id),
         KEY idx_vnpay_callback_ref(txn_ref,received_at)
-    ) ENGINE=InnoDB DEFAULT CHARSET=utf8"))return false;
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+    if(!$callbackReady)return false;
     return true;
 }
 
 function aurora_vnpay_config() {
-    $mode=strtolower(trim((string)aurora_env('VNPAY_MODE','sandbox')));if($mode!=='production')$mode='sandbox';
+    global $db;
+    $mode=strtolower(trim((string)aurora_get_system_config($db,'vnpay_mode','sandbox')));if($mode!=='production')$mode='sandbox';
     $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';$defaultIpn=$scheme.'://'.$host.$script.'?action=vnpay_ipn';
+    $paymentUrl=trim((string)aurora_get_system_config($db,'vnpay_payment_url',$mode==='production'?'https://pay.vnpay.vn/vpcpay.html':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'));
+    // Requests sent to the legacy vnpaytest host are currently rejected by
+    // VNPAY's WAF before the payment API can validate them. Always use the
+    // sandbox endpoint published for Payment Gateway 2.1.0.
+    if($mode==='sandbox'&&strtolower((string)parse_url($paymentUrl,PHP_URL_HOST))==='sandbox.vnpaytest.vn')$paymentUrl='https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
     return array(
         'mode'=>$mode,
-        'tmn_code'=>trim((string)aurora_env('VNPAY_TMN_CODE','')),
-        'hash_secret'=>trim((string)aurora_env('VNPAY_HASH_SECRET','')),
-        'payment_url'=>trim((string)aurora_env('VNPAY_PAYMENT_URL',$mode==='production'?'https://pay.vnpay.vn/vpcpay.html':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')),
-        'return_url'=>trim((string)aurora_env('VNPAY_RETURN_URL','')),
-        'ipn_url'=>trim((string)aurora_env('VNPAY_IPN_URL',$defaultIpn)),
-        'frontend_url'=>rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL','http://localhost:3000'),'/')
+        'tmn_code'=>trim((string)aurora_get_system_config($db,'vnpay_tmn_code','')),
+        'hash_secret'=>trim((string)aurora_get_system_config($db,'vnpay_hash_secret','')),
+        'payment_url'=>$paymentUrl,
+        'return_url'=>trim((string)aurora_get_system_config($db,'vnpay_return_url','')),
+        'ipn_url'=>trim((string)aurora_get_system_config($db,'vnpay_ipn_url',$defaultIpn)),
+        'frontend_url'=>rtrim((string)aurora_get_system_config($db,'customer_frontend_url','http://localhost:3000'),'/')
     );
 }
 
@@ -776,19 +830,24 @@ function aurora_vnpay_verified($params,$secret) {
 
 function aurora_vnpay_payment_url($txnRef,$amount,$expiresAt) {
     $config=aurora_vnpay_config();if($config['tmn_code']===''||$config['hash_secret']===''||$config['return_url']==='')return false;
-    $ip=aurora_vnpay_client_ip();$now=aurora_vietnam_now();
-    $params=array('vnp_Version'=>'2.1.0','vnp_Command'=>'pay','vnp_TmnCode'=>$config['tmn_code'],'vnp_Amount'=>(string)round($amount*100),'vnp_CurrCode'=>'VND','vnp_TxnRef'=>$txnRef,'vnp_OrderInfo'=>'Thanh toan ve Aurora Cinema '.$txnRef,'vnp_OrderType'=>'other','vnp_Locale'=>'vn','vnp_ReturnUrl'=>$config['return_url'],'vnp_IpAddr'=>$ip,'vnp_CreateDate'=>date('YmdHis',strtotime($now)),'vnp_ExpireDate'=>date('YmdHis',strtotime($expiresAt)));
+    $zone=new DateTimeZone('Asia/Ho_Chi_Minh');$createdAt=new DateTime('now',$zone);
+    try{$expireAt=new DateTime((string)$expiresAt,$zone);}catch(Exception $exception){return false;}
+    $minimumExpireAt=clone $createdAt;$minimumExpireAt->modify('+15 minutes');
+    if($expireAt<$minimumExpireAt)$expireAt=$minimumExpireAt;
+    $ip=aurora_vnpay_client_ip();
+    $params=array('vnp_Version'=>'2.1.0','vnp_Command'=>'pay','vnp_TmnCode'=>$config['tmn_code'],'vnp_Amount'=>(string)round($amount*100),'vnp_CurrCode'=>'VND','vnp_TxnRef'=>$txnRef,'vnp_OrderInfo'=>'Thanh toan ve Aurora Cinema '.$txnRef,'vnp_OrderType'=>'other','vnp_Locale'=>'vn','vnp_ReturnUrl'=>$config['return_url'],'vnp_IpAddr'=>$ip,'vnp_CreateDate'=>$createdAt->format('YmdHis'),'vnp_ExpireDate'=>$expireAt->format('YmdHis'));
     $query=aurora_vnpay_query($params);$signature=hash_hmac('sha512',$query,$config['hash_secret']);return $config['payment_url'].'?'.$query.'&vnp_SecureHash='.$signature;
 }
 
 function aurora_vnpay_complete($db,$params) {
     $txnRef=isset($params['vnp_TxnRef'])?trim((string)$params['vnp_TxnRef']):'';$amount=isset($params['vnp_Amount'])?((float)$params['vnp_Amount']/100):0;$response=isset($params['vnp_ResponseCode'])?(string)$params['vnp_ResponseCode']:'';$transactionStatus=isset($params['vnp_TransactionStatus'])?(string)$params['vnp_TransactionStatus']:'';
+    if(!aurora_ensure_booking_tickets($db))throw new Exception('TICKET_SCHEMA_UNAVAILABLE');
     $safe=$db->real_escape_string($txnRef);$db->autocommit(false);
-    try{$result=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,pt.user_id,pt.amount,pt.status,o.voucher_code FROM online_payment_transactions pt INNER JOIN orders o ON o.id=pt.order_id WHERE pt.txn_ref='{$safe}' LIMIT 1 FOR UPDATE");if(!$result||!($row=$result->fetch_assoc()))throw new Exception('ORDER_NOT_FOUND');if(abs((float)$row['amount']-$amount)>0.001)throw new Exception('INVALID_AMOUNT');
-        if($row['status']==='PAID'){$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>true,'status'=>'PAID','booking_id'=>(int)$row['booking_id']);}
+    try{$result=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,pt.user_id,pt.amount,pt.status,o.voucher_code,b.booking_code FROM online_payment_transactions pt INNER JOIN orders o ON o.id=pt.order_id INNER JOIN bookings b ON b.id=pt.booking_id WHERE pt.txn_ref='{$safe}' LIMIT 1 FOR UPDATE");if(!$result||!($row=$result->fetch_assoc()))throw new Exception('ORDER_NOT_FOUND');if(abs((float)$row['amount']-$amount)>0.001)throw new Exception('INVALID_AMOUNT');
+        if($row['status']==='PAID'){if(!aurora_issue_booking_tickets($db,(int)$row['booking_id'],$row['booking_code'],'PAID'))throw new Exception('TICKET_ISSUE_FAILED');$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>true,'status'=>'PAID','booking_id'=>(int)$row['booking_id']);}
         if($row['status']!=='PENDING'){$db->commit();$db->autocommit(true);return array('ok'=>false,'already'=>true,'status'=>$row['status'],'booking_id'=>(int)$row['booking_id']);}
         $id=(int)$row['id'];$bookingId=(int)$row['booking_id'];$orderId=(int)$row['order_id'];$userId=(int)$row['user_id'];$raw=$db->real_escape_string(json_encode($params));$transactionNo=$db->real_escape_string(isset($params['vnp_TransactionNo'])?(string)$params['vnp_TransactionNo']:'');$bank=$db->real_escape_string(isset($params['vnp_BankCode'])?(string)$params['vnp_BankCode']:'');$card=$db->real_escape_string(isset($params['vnp_CardType'])?(string)$params['vnp_CardType']:'');$payDate=$db->real_escape_string(isset($params['vnp_PayDate'])?(string)$params['vnp_PayDate']:'');$responseEsc=$db->real_escape_string($response);$statusEsc=$db->real_escape_string($transactionStatus);
-        if($response==='00'&&$transactionStatus==='00'){$now=$db->real_escape_string(aurora_vietnam_now());if(!$db->query("UPDATE online_payment_transactions SET status='PAID',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',paid_at='{$now}',updated_at='{$now}' WHERE id={$id} AND status='PENDING'")||$db->affected_rows!==1)throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE bookings SET status='PAID',updated_at='{$now}' WHERE id={$bookingId}"))throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE orders SET status='PAID',amount_received=total_amount,updated_at='{$now}' WHERE id={$orderId}"))throw new Exception('UPDATE_FAILED');$method='QR_VNPAY';$reference=$txnRef;$paidAmount=(float)$row['amount'];$stmt=$db->prepare('INSERT INTO payments(order_id,method,amount,reference_code,created_at) VALUES(?,?,?,?,?)');if(!$stmt)throw new Exception('UPDATE_FAILED');$stmt->bind_param('isdss',$orderId,$method,$paidAmount,$reference,$now);if(!$stmt->execute()){ $stmt->close();throw new Exception('UPDATE_FAILED');}$stmt->close();aurora_award_booking_points($db,$userId,$bookingId,$paidAmount);$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>false,'status'=>'PAID','booking_id'=>$bookingId);}
+        if($response==='00'&&$transactionStatus==='00'){$now=$db->real_escape_string(aurora_vietnam_now());if(!$db->query("UPDATE online_payment_transactions SET status='PAID',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',paid_at='{$now}',updated_at='{$now}' WHERE id={$id} AND status='PENDING'")||$db->affected_rows!==1)throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE bookings SET status='PAID',updated_at='{$now}' WHERE id={$bookingId}"))throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE orders SET status='PAID',amount_received=total_amount,updated_at='{$now}' WHERE id={$orderId}"))throw new Exception('UPDATE_FAILED');$method='QR_VNPAY';$reference=$txnRef;$paidAmount=(float)$row['amount'];$stmt=$db->prepare('INSERT INTO payments(order_id,method,amount,reference_code,created_at) VALUES(?,?,?,?,?)');if(!$stmt)throw new Exception('UPDATE_FAILED');$stmt->bind_param('isdss',$orderId,$method,$paidAmount,$reference,$now);if(!$stmt->execute()){ $stmt->close();throw new Exception('UPDATE_FAILED');}$stmt->close();aurora_award_booking_points($db,$userId,$bookingId,$paidAmount);if(!aurora_issue_booking_tickets($db,$bookingId,$row['booking_code'],'PAID'))throw new Exception('TICKET_ISSUE_FAILED');$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>false,'status'=>'PAID','booking_id'=>$bookingId);}
         $now=$db->real_escape_string(aurora_vietnam_now());$db->query("UPDATE online_payment_transactions SET status='FAILED',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',failed_at='{$now}',updated_at='{$now}' WHERE id={$id}");$db->query("UPDATE bookings SET status='CANCELLED',updated_at='{$now}' WHERE id={$bookingId}");$db->query("UPDATE orders SET status='CANCELLED',updated_at='{$now}' WHERE id={$orderId}");if($row['voucher_code']!==null&&$row['voucher_code']!==''){$voucher=$db->real_escape_string($row['voucher_code']);$db->query("UPDATE vouchers SET used_count=GREATEST(0,used_count-1),updated_at=NOW() WHERE code='{$voucher}'");}$db->commit();$db->autocommit(true);return array('ok'=>false,'already'=>false,'status'=>'FAILED','booking_id'=>$bookingId);
     }catch(Exception $exception){$db->rollback();$db->autocommit(true);throw $exception;}
 }
@@ -1260,6 +1319,7 @@ if ($resource === 'theater_detail') {
     // Room operations are calculated from the live schedule and reservations
     // in aurora_db for the selected date; no capacity or availability is
     // inferred in the browser.
+    $roomWorkflowWhere = aurora_public_showtime_workflow_sql('st', 's');
     $roomsSql = "SELECT s.id, s.name, s.total_seats,
         COUNT(DISTINCT st.id) AS showtime_count,
         COUNT(DISTINCT bs.id) AS booked_seats,
@@ -1267,7 +1327,7 @@ if ($resource === 'theater_detail') {
         MAX(st.ends_at) AS last_showtime,
         MAX(CASE WHEN st.id IS NOT NULL AND st.starts_at <= NOW() AND st.ends_at > NOW() THEN 1 ELSE 0 END) AS is_running
         FROM screens s
-        LEFT JOIN showtimes st ON st.screen_id = s.id AND st.status = 'OPEN' AND DATE(st.starts_at) = '".$dateEscaped."'
+        LEFT JOIN showtimes st ON st.screen_id = s.id AND st.status = 'OPEN' AND DATE(st.starts_at) = '".$dateEscaped."' AND ".$roomWorkflowWhere."
         LEFT JOIN bookings b ON b.showtime_id = st.id AND b.status IN ('PENDING', 'PAID')
         LEFT JOIN booking_seats bs ON bs.booking_id = b.id
         WHERE s.theater_id = ".(int)$theaterId.
@@ -1293,6 +1353,7 @@ if ($resource === 'theater_detail') {
     if (!aurora_ensure_seat_holds($db)) aurora_response(array('message'=>'Không thể tải trạng thái giữ ghế.'),500);
     aurora_cleanup_seat_holds($db);
     $visibilityNow = $db->real_escape_string(aurora_vietnam_now());
+    $detailWorkflowWhere = aurora_public_showtime_workflow_sql('st', 's');
     $showtimesSql = "SELECT st.id, st.movie_id, s.id AS screen_id, s.name AS screen_name, s.total_seats,
         m.title AS movie_title, m.poster_url, m.duration_minutes, m.age_rating, m.format,
         st.starts_at, st.ends_at, st.ticket_price, COUNT(DISTINCT bs.id) AS booked_seats,
@@ -1302,7 +1363,7 @@ if ($resource === 'theater_detail') {
         INNER JOIN movies m ON m.id = st.movie_id
         LEFT JOIN bookings b ON b.showtime_id = st.id AND b.status IN ('PENDING','PAID')
         LEFT JOIN booking_seats bs ON bs.booking_id = b.id
-        WHERE s.theater_id = ".(int)$theaterId." AND st.status = 'OPEN' AND DATE(st.starts_at) = '".$dateEscaped."' AND st.starts_at > '".$visibilityNow."'
+        WHERE s.theater_id = ".(int)$theaterId." AND st.status = 'OPEN' AND ".$detailWorkflowWhere." AND DATE(st.starts_at) = '".$dateEscaped."' AND st.starts_at > '".$visibilityNow."'
         GROUP BY st.id, st.movie_id, s.id, s.name, s.total_seats, m.title, m.poster_url, m.duration_minutes, m.age_rating, m.format, st.starts_at, st.ends_at, st.ticket_price
         ORDER BY st.starts_at LIMIT 18";
     $showtimesResult = $db->query($showtimesSql);
@@ -1354,7 +1415,8 @@ if ($resource === 'theater_detail_event') {
     if (!$theater || !$theater->num_rows) aurora_response(array('message'=>'Cụm rạp không tồn tại.'),404);
     if ($eventType==='SELECT_SHOWTIME') {
         $dateEsc=$db->real_escape_string($selectedDate); $nowEsc=$db->real_escape_string(aurora_vietnam_now());
-        $showtime=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' LIMIT 1");
+        $workflowWhere=aurora_public_showtime_workflow_sql('st','s');
+        $showtime=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." LIMIT 1");
         if (!$showtime || !$showtime->num_rows) aurora_response(array('message'=>'Suất chiếu không còn khả dụng.'),409);
     }
     if (!aurora_ensure_theater_detail_event_schema($db)) aurora_response(array('message'=>'Không thể khởi tạo nhật ký trang rạp.'),500);
@@ -1421,7 +1483,9 @@ function aurora_cleanup_seat_holds($db) {
 // Loyalty data is owned by aurora_db.  The ledger makes every point balance
 // auditable and prevents a booking from receiving points more than once.
 function aurora_ensure_loyalty_schema($db) {
-    return $db->query("CREATE TABLE IF NOT EXISTS loyalty_point_transactions (
+    $required = array('id','user_id','booking_id','order_id','points_change','ticket_amount','product_amount','ticket_rate','product_rate','point_value_vnd','balance_after','transaction_type','description','created_at');
+    if (aurora_table_exists($db, 'loyalty_point_transactions')) return aurora_table_has_columns($db, 'loyalty_point_transactions', $required);
+    return $db->query("CREATE TABLE loyalty_point_transactions (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         user_id BIGINT UNSIGNED NOT NULL,
         booking_id BIGINT UNSIGNED NULL,
@@ -1608,7 +1672,8 @@ if ($resource === 'showtime_dates') {
     $theaterId = isset($_GET['theater_id']) ? (int) $_GET['theater_id'] : 0;
     $where = $theaterId > 0 ? ' AND s.theater_id = '.$theaterId : '';
     $scheduleDates = aurora_schedule_dates();
-    $sql = "SELECT DISTINCT DATE(st.starts_at) AS show_date FROM showtimes st INNER JOIN screens s ON s.id = st.screen_id WHERE st.status = 'OPEN'".$where." AND DATE(st.starts_at) BETWEEN '".$scheduleDates[0]."' AND '".$scheduleDates[6]."' ORDER BY show_date";
+    $workflowWhere = aurora_public_showtime_workflow_sql('st', 's');
+    $sql = "SELECT DISTINCT DATE(st.starts_at) AS show_date FROM showtimes st INNER JOIN screens s ON s.id = st.screen_id WHERE st.status = 'OPEN'".$where." AND ".$workflowWhere." AND DATE(st.starts_at) BETWEEN '".$scheduleDates[0]."' AND '".$scheduleDates[6]."' ORDER BY show_date";
     $result = $db->query($sql);
     if (!$result) aurora_response(array('message' => $db->error), 500);
     $dates = array();
@@ -1627,10 +1692,13 @@ if ($resource === 'showtimes') {
     if (!aurora_ensure_seat_holds($db) || !aurora_ensure_showtime_seat_locks($db)) aurora_response(array('message'=>'Không thể tải trạng thái ghế.'), 500);
     aurora_cleanup_seat_holds($db);
     $visibilityNow = $db->real_escape_string(aurora_vietnam_now());
-    // Past or already-started shows are never bookable or visible here.
+    // Customer only receives future, bookable sessions. TMS keeps the full
+    // operational schedule, including running and historical sessions.
     $where .= " AND st.starts_at > '".$visibilityNow."'";
+    $workflowWhere = aurora_public_showtime_workflow_sql('st', 's');
     $sql = "SELECT st.id, st.movie_id, s.theater_id, st.screen_id, s.name AS screen_name,
-                   s.total_seats, m.title AS movie_title, st.starts_at, st.ends_at,
+                   s.total_seats, m.title AS movie_title, m.poster_url, m.duration_minutes,
+                   m.age_rating, m.format AS movie_format, m.genre AS movie_genre, st.starts_at, st.ends_at,
                    st.ticket_price, st.status,
                    (SELECT COUNT(DISTINCT bs.seat_id) FROM booking_seats bs
                     INNER JOIN bookings b ON b.id=bs.booking_id
@@ -1642,7 +1710,7 @@ if ($resource === 'showtimes') {
             FROM showtimes st
             INNER JOIN screens s ON s.id = st.screen_id
             INNER JOIN movies m ON m.id = st.movie_id
-            WHERE st.status = 'OPEN'".$where." ORDER BY st.starts_at";
+            WHERE st.status = 'OPEN' AND ".$workflowWhere.$where." ORDER BY st.starts_at";
     $result = $db->query($sql);
     if (!$result) aurora_response(array('message' => $db->error), 500);
     $showtimes = array();
@@ -1651,6 +1719,7 @@ if ($resource === 'showtimes') {
         $row['theater_id']=(int)$row['theater_id']; $row['screen_id']=(int)$row['screen_id'];
         $row['total_seats']=(int)$row['total_seats']; $row['booked_seats']=(int)$row['booked_seats'];
         $row['held_seats']=(int)$row['held_seats']; $row['locked_seats']=(int)$row['locked_seats']; $row['ticket_price']=(float)$row['ticket_price'];
+        $row['duration_minutes']=(int)$row['duration_minutes'];
         $row['seats_left']=max(0,$row['total_seats']-$row['booked_seats']-$row['held_seats']-$row['locked_seats']);
         $row['availability']=$row['seats_left'] < 1 ? 'SOLD_OUT' : ($row['seats_left'] <= 10 ? 'LIMITED' : 'AVAILABLE');
         $showtimes[]=$row;
@@ -1675,7 +1744,8 @@ if ($resource === 'theater_schedule_event') {
     if ($eventType === 'SELECT_SHOWTIME') {
         $nowEsc=$db->real_escape_string(aurora_vietnam_now());
         $dateEsc=$db->real_escape_string($selectedDate);
-        $showtime=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' LIMIT 1");
+        $workflowWhere=aurora_public_showtime_workflow_sql('st','s');
+        $showtime=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." LIMIT 1");
         if (!$showtime || !$showtime->num_rows) aurora_response(array('message'=>'Suất chiếu không còn khả dụng.'),409);
     }
     if (!aurora_ensure_theater_schedule_event_schema($db)) aurora_response(array('message'=>'Không thể khởi tạo nhật ký lịch chiếu.'),500);
@@ -1698,7 +1768,8 @@ if ($resource === 'showtime_seats') {
     if ($seatPriceRules === false) aurora_response(array('message' => 'Không thể tải cấu hình giá ghế.'), 500);
     aurora_cleanup_seat_holds($db);
     $now = aurora_vietnam_now();
-    $stmt = $db->prepare("SELECT screen_id, ticket_price, starts_at FROM showtimes WHERE id = ? AND status = 'OPEN' AND starts_at > ?");
+    $workflowWhere = aurora_public_showtime_workflow_sql('st', 'sc');
+    $stmt = $db->prepare("SELECT st.screen_id, st.ticket_price, st.starts_at FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id = ? AND st.status = 'OPEN' AND st.starts_at > ? AND ".$workflowWhere);
     $stmt->bind_param('is', $showtimeId, $now); $stmt->execute(); $screenId = null; $ticketPrice = 0; $startsAt = null; $stmt->bind_result($screenId, $ticketPrice, $startsAt);
     if (!$stmt->fetch()) { $stmt->close(); aurora_response(array('message' => 'Suất chiếu đã bắt đầu hoặc không còn mở bán.'), 404); }
     $stmt->close();
@@ -1745,7 +1816,8 @@ if ($resource === 'seat_hold') {
         // Lock the parent showtime inside the same transaction. A concurrent
         // TMS deletion must now finish either before or after this hold, so a
         // stale customer request can never recreate an orphan seat_holds row.
-        $showtime = $db->query("SELECT screen_id FROM showtimes WHERE id={$showtimeId} AND status='OPEN' AND starts_at > '{$nowEsc}' FOR UPDATE");
+        $workflowWhere = aurora_public_showtime_workflow_sql('st', 'sc');
+        $showtime = $db->query("SELECT st.screen_id FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id={$showtimeId} AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." FOR UPDATE");
         if (!$showtime || !($showtimeRow = $showtime->fetch_assoc())) throw new Exception('Suất chiếu đã bắt đầu hoặc không còn mở bán.');
         if (!$db->query("INSERT IGNORE INTO seat_hold_sessions(showtime_id,session_key,user_id,expires_at,created_at,updated_at) VALUES ({$showtimeId},'{$sessionEsc}',".($userId?$userId:'NULL').",'{$newExpiry}','{$nowEsc}','{$nowEsc}')")) throw new Exception('Không thể khởi tạo thời gian giữ ghế.');
         $holdSession=$db->query("SELECT expires_at FROM seat_hold_sessions WHERE showtime_id={$showtimeId} AND session_key='{$sessionEsc}' FOR UPDATE");if(!$holdSession||!($holdSessionRow=$holdSession->fetch_assoc()))throw new Exception('Không thể đọc thời gian giữ ghế.');$expiresAt=$holdSessionRow['expires_at'];$remainingSeconds=max(0,strtotime($expiresAt)-strtotime($now));if($remainingSeconds<1)throw new Exception('Thời gian giữ ghế đã hết. Vui lòng chọn lại suất chiếu.');
@@ -3501,7 +3573,7 @@ if ($resource === 'login') {
 
 // ── VNPAY 2.1.0: cấu hình, Return URL, IPN và tra cứu giao dịch ──────────────
 if($resource==='vnpay_config'){
-    aurora_method('GET');$config=aurora_vnpay_config();$credentialsReady=$config['tmn_code']!==''&&$config['hash_secret']!=='';$urlsReady=$config['return_url']!==''&&$config['ipn_url']!=='';$httpsReady=$config['mode']!=='production'||(strpos($config['return_url'],'https://')===0&&strpos($config['ipn_url'],'https://')===0);aurora_response(array('enabled'=>$credentialsReady&&$urlsReady&&$httpsReady,'mode'=>$config['mode'],'provider'=>'VNPAY','currency'=>'VND','returnUrl'=>$config['return_url'],'ipnUrl'=>$config['ipn_url'],'credentialsConfigured'=>$credentialsReady,'httpsReady'=>$httpsReady),200);
+    aurora_method('GET');$config=aurora_vnpay_config();$credentialsReady=$config['tmn_code']!==''&&$config['hash_secret']!=='';$urlsReady=$config['return_url']!==''&&$config['ipn_url']!=='';$httpsReady=$config['mode']!=='production'||(strpos($config['return_url'],'https://')===0&&strpos($config['ipn_url'],'https://')===0);aurora_response(array('enabled'=>$credentialsReady&&$urlsReady&&$httpsReady,'mode'=>$config['mode'],'provider'=>'VNPAY','currency'=>'VND','gatewayHost'=>(string)parse_url($config['payment_url'],PHP_URL_HOST),'returnUrl'=>$config['return_url'],'ipnUrl'=>$config['ipn_url'],'credentialsConfigured'=>$credentialsReady,'httpsReady'=>$httpsReady),200);
 }
 
 if($resource==='vnpay_return'||$resource==='vnpay_ipn'){
@@ -3510,9 +3582,14 @@ if($resource==='vnpay_return'||$resource==='vnpay_ipn'){
     if(!$signatureValid||!$merchantValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,false,!$signatureValid?'INVALID_CHECKSUM':'INVALID_MERCHANT');if($isIpn)aurora_response(array('RspCode'=>'97','Message'=>'Invalid Checksum'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=invalid&txn_ref='.urlencode($txnRef));exit;}
     if(!$referenceValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,true,'INVALID_REFERENCE');if($isIpn)aurora_response(array('RspCode'=>'01','Message'=>'Order not found'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
     if(!$amountValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,true,'INVALID_AMOUNT');if($isIpn)aurora_response(array('RspCode'=>'04','Message'=>'Invalid Amount'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
-    // Return URL chỉ điều hướng giao diện. Trạng thái giao dịch chỉ được cập
-    // nhật bởi IPN server-to-server theo đặc tả VNPAY.
-    if(!$isIpn){$reportedSuccess=isset($_GET['vnp_ResponseCode'],$_GET['vnp_TransactionStatus'])&&$_GET['vnp_ResponseCode']==='00'&&$_GET['vnp_TransactionStatus']==='00';aurora_vnpay_log_callback($db,$_GET,'RETURN',true,$reportedSuccess?'AWAITING_IPN':'CUSTOMER_RETURNED_FAILED');header('Location: '.$config['frontend_url'].'?vnpay_result='.($reportedSuccess?'pending':'failed').'&txn_ref='.urlencode($txnRef));exit;}
+    // Production vẫn dùng IPN server-to-server làm nguồn xác nhận chính. Với
+    // sandbox chạy trên localhost, VNPAY không gọi được IPN nội bộ nên Return
+    // URL có chữ ký HMAC hợp lệ cũng được đối soát nguyên tử. Cùng một giao
+    // dịch có thể nhận cả Return và IPN vì aurora_vnpay_complete idempotent.
+    if(!$isIpn){
+        try{$completed=aurora_vnpay_complete($db,$_GET);$paid=$completed['status']==='PAID';aurora_vnpay_log_callback($db,$_GET,'RETURN',true,($completed['already']?'ALREADY_':'CONFIRMED_').$completed['status']);header('Location: '.$config['frontend_url'].'?vnpay_result='.($paid?'success':'failed').'&txn_ref='.urlencode($txnRef));exit;}
+        catch(Exception $exception){aurora_vnpay_log_callback($db,$_GET,'RETURN',true,'ERROR_'.$exception->getMessage());header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
+    }
     try{$completed=aurora_vnpay_complete($db,$_GET);$resultCode=$completed['already']?'02':'00';aurora_vnpay_log_callback($db,$_GET,'IPN',true,$completed['already']?'ALREADY_CONFIRMED':'CONFIRMED_'.$completed['status']);aurora_response(array('RspCode'=>$resultCode,'Message'=>$completed['already']?'Order already confirmed':'Confirm Success'),200);}
     catch(Exception $exception){$code=$exception->getMessage()==='ORDER_NOT_FOUND'?'01':($exception->getMessage()==='INVALID_AMOUNT'?'04':'99');aurora_vnpay_log_callback($db,$_GET,'IPN',true,'ERROR_'.$exception->getMessage());aurora_response(array('RspCode'=>$code,'Message'=>$exception->getMessage()),200);}
 }
@@ -3584,7 +3661,8 @@ if ($resource === 'bookings') {
 
     $db->autocommit(false);
     try {
-        $stmt = $db->prepare("SELECT st.screen_id, st.ticket_price, st.status, st.starts_at FROM showtimes st WHERE st.id = ? FOR UPDATE");
+        $workflowWhere = aurora_public_showtime_workflow_sql('st', 'sc');
+        $stmt = $db->prepare("SELECT st.screen_id, st.ticket_price, st.status, st.starts_at FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id = ? AND ".$workflowWhere." FOR UPDATE");
         $stmt->bind_param('i', $showtimeId); $stmt->execute();
         $screenId = null; $ticketPrice = null; $showtimeStatus = null; $startsAt = null; $found = $stmt->bind_result($screenId, $ticketPrice, $showtimeStatus, $startsAt) && $stmt->fetch(); $stmt->close();
         if (!$found || $showtimeStatus !== 'OPEN') throw new Exception('Suất chiếu không tồn tại hoặc đã đóng.');
@@ -3618,7 +3696,11 @@ if ($resource === 'bookings') {
         call_user_func_array(array($stmt, 'bind_param'), $refs);
         $stmt->execute(); $locked = 0; $stmt->bind_result($locked); $stmt->fetch(); $stmt->close();
         if ((int)$locked > 0) throw new Exception('Một hoặc nhiều ghế đã được rạp khóa cho suất chiếu này.');
-        $sessionEsc=$db->real_escape_string(session_id());$nowEsc=$db->real_escape_string(aurora_vietnam_now());$heldIds=implode(',',$seatIds);$holdCheck=$db->query("SELECT COUNT(*) held_count,MIN(expires_at) expires_at FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$heldIds}) AND session_key='{$sessionEsc}' AND expires_at>'{$nowEsc}'");$holdRow=$holdCheck?$holdCheck->fetch_assoc():null;if(!$holdRow||(int)$holdRow['held_count']!==count($seatIds))throw new Exception('Phiên giữ ghế không còn hợp lệ. Vui lòng chọn lại ghế.');$paymentExpiresAt=$holdRow['expires_at'];
+        $sessionEsc=$db->real_escape_string(session_id());$nowEsc=$db->real_escape_string(aurora_vietnam_now());$heldIds=implode(',',$seatIds);$holdCheck=$db->query("SELECT COUNT(*) held_count,MIN(expires_at) expires_at FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$heldIds}) AND session_key='{$sessionEsc}' AND expires_at>'{$nowEsc}'");$holdRow=$holdCheck?$holdCheck->fetch_assoc():null;if(!$holdRow||(int)$holdRow['held_count']!==count($seatIds))throw new Exception('Phiên giữ ghế không còn hợp lệ. Vui lòng chọn lại ghế.');
+        // The temporary hold becomes a durable PENDING booking below. Give
+        // VNPAY the documented 15-minute payment window instead of reusing
+        // the shorter seat-selection hold (normally only ten minutes).
+        $paymentDeadline=new DateTime('now',new DateTimeZone('Asia/Ho_Chi_Minh'));$paymentDeadline->modify('+15 minutes');$paymentExpiresAt=$paymentDeadline->format('Y-m-d H:i:s');
 
         $code = 'AUR-' . strtoupper(substr(md5(uniqid(mt_rand(), true)), 0, 10));
         $total = 0;
@@ -4050,7 +4132,8 @@ if ($resource === 'schedule_event') {
     if (!$theaterCheck || !$theaterCheck->num_rows) aurora_response(array('message'=>'Cụm rạp không tồn tại.'),404);
     if ($eventType==='SELECT_SHOWTIME') {
         $nowEsc=$db->real_escape_string(aurora_vietnam_now());
-        $check=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND st.movie_id={$movieId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' LIMIT 1");
+        $workflowWhere=aurora_public_showtime_workflow_sql('st','s');
+        $check=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND st.movie_id={$movieId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." LIMIT 1");
         if (!$check || !$check->num_rows) aurora_response(array('message'=>'Suất chiếu không còn khả dụng.'),409);
     }
     if (!aurora_record_schedule_event($db,$movieId,$theaterId,$showtimeId,$date,$eventType)) aurora_response(array('message'=>'Không thể ghi nhận thao tác.'),500);
@@ -4073,9 +4156,12 @@ if ($resource === 'movie_showtimes') {
 
     // Only expose upcoming records according to the authoritative Vietnam
     // timestamp. This policy is shared with the cinema schedule API.
+    $workflowWhere = aurora_public_showtime_workflow_sql('st', 's');
     $daysResult = $db->query(
         "SELECT DISTINCT DATE(st.starts_at) AS show_date FROM showtimes st
+         INNER JOIN screens s ON s.id = st.screen_id
          WHERE st.movie_id = " . (int)$movieId . " AND st.status = 'OPEN'
+           AND " . $workflowWhere . "
            AND st.starts_at > '" . $visibilityNow . "'
          ORDER BY show_date LIMIT 14"
     );
@@ -4093,6 +4179,7 @@ if ($resource === 'movie_showtimes') {
             INNER JOIN screens s ON s.id = st.screen_id
             INNER JOIN theaters t ON t.id = s.theater_id
             WHERE st.movie_id = " . (int)$movieId . " AND st.status = 'OPEN'
+              AND " . $workflowWhere . "
               AND st.starts_at > '" . $visibilityNow . "'" . $dateWhere . "
             ORDER BY st.starts_at";
     $result = $db->query($sql);
@@ -4148,7 +4235,7 @@ if ($resource === 'showtime_detail') {
          INNER JOIN movies m ON m.id = st.movie_id
          INNER JOIN screens s ON s.id = st.screen_id
          INNER JOIN theaters t ON t.id = s.theater_id
-         WHERE st.id = ?"
+         WHERE st.id = ? AND " . aurora_public_showtime_workflow_sql('st', 's')
     );
     if (!$stmt) aurora_response(array('message' => 'Lỗi truy vấn.'), 500);
     $stmt->bind_param('i', $showtimeId);

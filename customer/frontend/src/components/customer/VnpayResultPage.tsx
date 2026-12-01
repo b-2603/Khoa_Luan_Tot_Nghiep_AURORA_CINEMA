@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import './VnpayResultPage.css';
+import AutoPaymentTicketStep from './AutoPaymentTicketStep';
 
 type Props = { apiBase:string; result:string; txnRef:string; language:'vi'|'en'; onHome:()=>void };
 type PaymentStatus = 'PENDING'|'PAID'|'FAILED'|'EXPIRED'|'CANCELLED';
@@ -67,7 +68,7 @@ export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Pr
   }, [loadStatus]);
 
   // Không tin cậy query string từ trình duyệt. Chỉ trạng thái trong DB sau khi
-  // xác minh chữ ký IPN VNPAY mới được phép hiển thị thanh toán thành công.
+  // backend xác minh callback VNPAY mới được phép hiển thị thành công.
   const status = String(data?.payment?.status || 'PENDING').toUpperCase() as PaymentStatus;
   const success = status === 'PAID';
   const pending = status === 'PENDING';
@@ -80,10 +81,47 @@ export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Pr
       ? t('VNPAY đang gửi xác nhận bảo mật về Aurora. Vui lòng giữ trang này mở; hệ thống sẽ tự động cập nhật.', 'VNPAY is sending its secure confirmation to Aurora. Keep this page open; it will update automatically.')
       : t('Giao dịch không được ghi nhận thành công. Vé chưa được phát hành và ghế sẽ được tự động hoàn trả.', 'The transaction was not completed. No ticket was issued and the seats will be released automatically.');
 
+  // IPN hợp lệ đã chuyển giao dịch sang PAID. Hiển thị ngay vé điện tử có QR
+  // và chức năng tải PDF; component này đọc chi tiết từ aurora_db theo booking id.
+  if (success && data?.booking) {
+    return <main className="vnpay-result-page">
+      <header>
+        <div className="vnpay-brand"><span>★</span><div><b>AURORA</b><small>CINEMA</small></div></div>
+        <div className="vnpay-secure"><ShieldCheck/>{t('Thanh toán đã xác minh từ VNPAY', 'Payment verified by VNPAY')}</div>
+      </header>
+      <section className="vnpay-result-shell">
+        <AutoPaymentTicketStep
+          apiBase={apiBase}
+          lang={language}
+          initialPayment={{
+            id: 0,
+            provider: 'VNPAY',
+            txnRef: data.payment.txnRef,
+            amount: Number(data.payment.amount || 0),
+            status: 'PAID',
+            expiresAt: data.payment.expiresAt,
+            paidAt: data.payment.paidAt,
+            bankCode: data.payment.bankCode,
+            cardType: data.payment.cardType,
+            providerTransactionNo: data.payment.providerTransactionNo,
+          }}
+          bookingId={Number(data.booking.id)}
+          bookingCode={String(data.booking.code)}
+          movieTitle={String(data.booking.movieTitle || '')}
+          theaterName={String(data.booking.theaterName || '')}
+          screenName={String(data.booking.screenName || '')}
+          startsAt={String(data.booking.startsAt || '')}
+          seatsDisplay={Array.isArray(data.booking.seats) ? data.booking.seats : []}
+          onDone={onHome}
+        />
+      </section>
+    </main>;
+  }
+
   return <main className="vnpay-result-page">
     <header>
       <div className="vnpay-brand"><span>★</span><div><b>AURORA</b><small>CINEMA</small></div></div>
-      <div className="vnpay-secure"><ShieldCheck/>Kết quả được xác minh từ IPN VNPAY</div>
+      <div className="vnpay-secure"><ShieldCheck/>Kết quả được xác minh từ callback VNPAY</div>
     </header>
     <section className="vnpay-result-shell">
       <div className={`vnpay-result-hero ${success ? 'success' : pending ? 'pending' : 'failed'}`}>
@@ -108,7 +146,6 @@ export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Pr
           <div><CreditCard/><span><small>Ngân hàng</small><b>{data.payment.bankCode || 'VNPAY'}</b></span></div>
           <div><Building2/><span><small>Mã giao dịch VNPAY</small><b>{data.payment.providerTransactionNo || 'Chờ xác nhận'}</b></span></div>
         </div>
-        <div className="receipt-verification"><ShieldCheck/><span><b>{data.payment.ipnReceivedAt ? t('Đã nhận IPN bảo mật', 'Secure IPN received') : t('Đang chờ IPN bảo mật', 'Awaiting secure IPN')}</b><small>{data.payment.ipnReceivedAt ? dateTime(data.payment.ipnReceivedAt) : t('Aurora chưa ghi nhận xác nhận server-to-server từ VNPAY.', 'Aurora has not received VNPAY server-to-server confirmation yet.')}</small></span></div>
         <div className="receipt-total"><span><small>Tổng thanh toán</small><em>Mã tham chiếu: {data.payment.txnRef}</em></span><b>{money(data.payment.amount)}</b></div>
       </div>}
 
@@ -117,7 +154,7 @@ export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Pr
         {!success && <button disabled={refreshing} onClick={() => void loadStatus(true)}><RefreshCw className={refreshing ? 'spin' : ''}/>{t('Kiểm tra lại', 'Check again')}</button>}
         {success && <button onClick={onHome}><Ticket/>{t('Tiếp tục', 'Continue')}</button>}
       </div>
-      <footer><ShieldCheck/><span>Chỉ phát hành vé sau khi chữ ký HMAC-SHA512 và IPN VNPAY được xác minh.</span></footer>
+      <footer><ShieldCheck/><span>Chỉ phát hành vé sau khi chữ ký HMAC-SHA512, merchant, mã đơn và số tiền VNPAY được xác minh.</span></footer>
     </section>
   </main>;
 }

@@ -19,6 +19,7 @@ Thumbs.db
 # Local MySQL data folder
 data/
 aurora_db/
+database_backups/
 
 # Local recovery snapshots and incomplete chunked uploads
 .recovery/

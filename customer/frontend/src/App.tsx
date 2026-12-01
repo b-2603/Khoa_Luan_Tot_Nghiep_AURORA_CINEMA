@@ -107,7 +107,13 @@ function formatScheduleDate(date: string, language: Language) {
 // URL media do WAMP trả về có thể chứa khoảng trắng trong đường dẫn dự án.
 // Mã hóa URL trước khi dùng cho thẻ img, video hoặc CSS background-image.
 function normalizeMediaUrl(value: unknown) {
-  return value ? encodeURI(String(value).trim()) : '';
+  const raw = value ? String(value).trim() : '';
+  if (!raw) return '';
+  // API values can already contain %20. Decode once before encoding so the
+  // same URL can safely pass through multiple customer views without turning
+  // %20 into %2520 and breaking local WAMP media paths.
+  try { return encodeURI(decodeURI(raw)); }
+  catch { return encodeURI(raw); }
 }
 
 /* ─── COMPONENT ─────────────────────────────────────────────── */

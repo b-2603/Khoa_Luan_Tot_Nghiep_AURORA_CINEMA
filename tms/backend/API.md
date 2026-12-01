@@ -53,8 +53,8 @@ Thời gian TMS dùng múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+07:00); cá
 - `GET ?action=roles` — ma trận phân quyền.
 - `GET|POST|PUT ?action=schedules` — lịch chiếu dùng `aurora_db.showtimes` làm nguồn dữ liệu. Database lưu `OPEN`, `CLOSED`, `CANCELLED`; API trả `scheduled`, `running`, `finished`, `cancelled`, trong đó `running` và `finished` được xác định theo `starts_at`, `ends_at` thay vì cho người dùng đặt thủ công.
   - Frontend hiển thị ngày theo `DD/MM/YYYY`, còn API nhận và lưu `show_date` theo ISO `YYYY-MM-DD` để ghép chính xác vào `starts_at`/`ends_at`.
-  - Suất mới mặc định ngày kế tiếp theo giờ Việt Nam; backend kiểm tra ngày lịch thực, thời gian tương lai, phân bổ phim và xung đột phòng trước khi ghi.
-- `POST ?action=schedule-auto-draft` — đọc yêu cầu hoặc tạo bản nháp, chưa ghi database. Body cơ bản gồm `movie_id`, `allocation_id`, `show_date`, `ticket_type_ids` và `theater_id` khi Admin Tổng lập lịch. Gửi `preview_only=true` để lấy `minimum_count`, `existing_count` và giới hạn nhập; gửi `requested_count` để xếp tổng số suất mong muốn. Backend bắt buộc `requested_count >= movie_allocations.min_screenings_per_day`, trừ số suất không bị hủy đã có, rồi tìm phòng/giờ trống theo quy tắc vận hành và bảng giá trong `aurora_db`.
+  - Suất mới mặc định ngày hiện tại nếu kế hoạch còn hiệu lực. Khi tạo trong hôm nay, giờ bắt đầu phải cách `NOW()` của `aurora_db` ít nhất `schedule_same_day_lead_minutes=120` phút và được làm tròn lên mốc 5 phút; backend kiểm tra lại quy tắc này, phân bổ phim và xung đột phòng ngay trước khi ghi.
+- `POST ?action=schedule-auto` — đọc chỉ tiêu hoặc sinh bản xem trước lịch tự động, không ghi database. Body gồm `movie_id`, `allocation_id`, `show_date`, `ticket_type_ids` và `theater_id` khi Admin Tổng lập lịch. Gửi `preview_only=true` để lấy `minimum_count`, `existing_count`, `minimum_additional_count`, `maximum_additional_count`; gửi `additional_count` để sinh đúng số suất mới đưa vào form kiểm tra. Chỉ `POST ?action=schedules` mới ghi toàn bộ suất đã xác nhận trong một giao dịch vào `aurora_db`.
   - Khi lưu các suất đã xem trước qua `POST ?action=schedules`, gửi `auto_schedule` gồm `allocation_id`, `expected_count` (tổng chỉ tiêu/ngày) và `expected_new_count` (số suất mới). Backend kiểm tra lại số đã có cộng số mới đúng bằng chỉ tiêu trước khi ghi.
 - `GET ?action=users&account_type=internal` — tài khoản vận hành TMS; chỉ trả về `super_admin`, `cinema_admin`, `supervisor`, `accounting`.
 - `GET ?action=users&account_type=customer` — hồ sơ customer, hạng thành viên, điểm, số lượt đặt vé, tổng chi tiêu và OAuth; chỉ Admin Tổng được truy cập.
@@ -167,12 +167,14 @@ Schema nghiệp vụ nằm tại `database/product_planning.sql`. Có thể áp 
 
 Các resource `movies`, `screens`, `schedules`, `staff`, `ticket-types`, `products`, `vouchers`, `customers`, `theaters`, `promotions`, `movie-plans`, `movie-allocations` hỗ trợ `GET`; resource được cấp quyền hỗ trợ thêm `POST`, `PUT`, `DELETE` theo nghiệp vụ.
 
+- `POST ?action=movies-sync` — tải lại snapshot danh sách phim trực tiếp từ `aurora_db.movies`, trả cùng dữ liệu và metadata `version`, `row_count`, `last_modified_at`, `server_time`; đồng thời ghi lần đồng bộ thủ công vào `aurora_db.tms_data_sync_state` và Audit Log. Frontend dùng `GET ?action=movies` để tự đồng bộ nền định kỳ, không dùng cache trình duyệt.
+
 ## Vòng đời kế hoạch phim tại rạp
 
 - `GET ?action=movie-plans&lifecycle=active|history|all` — lọc kế hoạch theo ngày máy chủ của `aurora_db`.
 - `GET ?action=movie-allocations&theater_id={id}&lifecycle=active|history|all` — đọc phân bổ theo rạp; mỗi dòng trả thêm `server_date`, `lifecycle_status`, `remaining_days` và `schedule_count`.
 - Khi `expected_end_date` hoặc `allocated_end_date` đã qua, backend giữ nguyên bản ghi nhưng chuyển kế hoạch sang `completed` và phân bổ sang `expired`. Đây là nguồn dữ liệu cho màn “Lịch sử kế hoạch”.
-- `GET ?action=schedule-movies` trả toàn bộ kho phim dùng chung trực tiếp từ `aurora_db.movies` theo phạm vi rạp đang quản lý, kèm số suất/phòng và metadata phân bổ nếu có. Tạo suất thủ công ghi trực tiếp vào `aurora_db.showtimes` sau khi kiểm tra rạp, phòng và thời gian phát hành; xếp lịch tự động vẫn dùng chỉ tiêu phân bổ đã xác nhận.
+- `GET ?action=schedule-movies` chỉ trả phim có `movie_plans` đã ban hành và `movie_allocations` thuộc đúng rạp. Phim đã có suất chiếu lịch sử nhưng thiếu kế hoạch được backfill nguyên tử vào `aurora_db.movie_plans` và `aurora_db.movie_allocations`; phim không có cả lịch lẫn kế hoạch hợp lệ bị loại khỏi màn Lịch chiếu. Tạo suất mới (thủ công hoặc tự động) bắt buộc phân bổ đã được Admin Rạp xác nhận và ngày chiếu nằm trong thời gian kế hoạch.
 
 Migration chuẩn hóa dữ liệu hiện hữu nằm tại `database/movie_plan_lifecycle.sql`; ứng dụng cũng đồng bộ trạng thái theo cách idempotent khi khởi tạo module kế hoạch.
 
