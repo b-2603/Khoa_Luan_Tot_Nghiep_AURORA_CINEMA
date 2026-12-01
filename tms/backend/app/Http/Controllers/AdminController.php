@@ -4216,6 +4216,25 @@ class AdminController
         jsonResponse(array('success'=>true,'message'=>'Đã tạo tài khoản Quản lý nhân sự EMS trong aurora_db.','data'=>$this->row("SELECT id,staff_code username,name full_name,email,phone,role,department,status,created_at FROM ems_users WHERE id={$newId}")),201);
     }
 
+    public function accountTheaters()
+    {
+        requireAdmin();
+        if ($this->getCurrentRole() !== 'super_admin') {
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tải danh sách rạp để cấp tài khoản.'),403);
+        }
+
+        $theaters = $this->requiredRows(
+            'SELECT id,name,city,status FROM theaters ORDER BY name ASC,id ASC',
+            'Không thể tải danh sách rạp từ aurora_db.'
+        );
+        foreach ($theaters as &$theater) {
+            $theater['id'] = (int)$theater['id'];
+        }
+        unset($theater);
+
+        jsonResponse(array('success'=>true,'data'=>$theaters,'source'=>'aurora_db'));
+    }
+
     public function saveUser()
     {
         requireAdmin();
@@ -5137,25 +5156,21 @@ class AdminController
     public function createCinemaTheater()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được thêm rạp mới.'),403);
-        }
-        try {
-            $this->ensureCinemaOwnershipSchema();
-            $this->ensureTheaterProfileSchema();
-        } catch (Exception $error) {
-            jsonResponse(array('success'=>false,'message'=>$error->getMessage()),500);
-        }
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tạo hoặc chỉnh sửa rạp.'),403);
+        try { $this->ensureCinemaOwnershipSchema(); $this->ensureTheaterProfileSchema(); }
+        catch (Exception $error) { jsonResponse(array('success'=>false,'message'=>$error->getMessage()),500); }
 
         $input = requestJson();
+        $theaterId = isset($input['id']) ? (int)$input['id'] : 0;
+        $isEditing = $theaterId > 0;
+        if ($isEditing && !(int)$this->scalar('SELECT COUNT(*) FROM theaters WHERE id='.$theaterId)) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy rạp cần chỉnh sửa.'),404);
         $code = strtoupper(trim(isset($input['theater_code']) ? (string)$input['theater_code'] : ''));
         $name = trim(isset($input['name']) ? (string)$input['name'] : '');
         $address = trim(isset($input['address']) ? (string)$input['address'] : '');
         $ward = trim(isset($input['ward']) ? (string)$input['ward'] : '');
-        $district = trim(isset($input['district']) ? (string)$input['district'] : '');
-        $city = trim(isset($input['city']) ? (string)$input['city'] : '');
         $provinceCode = trim(isset($input['province_code']) ? (string)$input['province_code'] : '');
         $districtCode = trim(isset($input['district_code']) ? (string)$input['district_code'] : '');
+        $district = ''; $city = '';
         $phone = trim(isset($input['phone']) ? (string)$input['phone'] : '');
         $email = strtolower(trim(isset($input['email']) ? (string)$input['email'] : ''));
         $timezone = trim(isset($input['timezone']) ? (string)$input['timezone'] : 'Asia/Ho_Chi_Minh');
@@ -5165,68 +5180,129 @@ class AdminController
         $status = strtolower(trim(isset($input['status']) ? (string)$input['status'] : 'inactive'));
         $latitude = isset($input['latitude']) && $input['latitude'] !== '' ? (float)$input['latitude'] : null;
         $longitude = isset($input['longitude']) && $input['longitude'] !== '' ? (float)$input['longitude'] : null;
+        $screens = isset($input['screens']) && is_array($input['screens']) ? array_values($input['screens']) : array();
 
         $errors = array();
         if (!preg_match('/^AUR-[A-Z0-9][A-Z0-9-]{1,16}$/', $code)) $errors['theater_code'] = 'Mã rạp phải bắt đầu bằng AUR- và chỉ gồm chữ in hoa, số, dấu gạch.';
-        if (mb_strlen($name, 'UTF-8') < 4 || mb_strlen($name, 'UTF-8') > 150) $errors['name'] = 'Tên rạp phải có từ 4 đến 150 ký tự.';
-        if (mb_strlen($address, 'UTF-8') < 8 || mb_strlen($address, 'UTF-8') > 255) $errors['address'] = 'Địa chỉ chi tiết phải có từ 8 đến 255 ký tự.';
-        if (!preg_match('/^\d{2}$/', $provinceCode)) $errors['city'] = 'Vui lòng chọn tỉnh/thành phố trong danh sách.';
-        if (!preg_match('/^\d{3}$/', $districtCode)) $errors['district'] = 'Vui lòng chọn quận/huyện trong danh sách.';
+        if (mb_strlen($name,'UTF-8') < 4 || mb_strlen($name,'UTF-8') > 150) $errors['name'] = 'Tên rạp phải có từ 4 đến 150 ký tự.';
+        if (mb_strlen($address,'UTF-8') < 8 || mb_strlen($address,'UTF-8') > 255) $errors['address'] = 'Địa chỉ chi tiết phải có từ 8 đến 255 ký tự.';
+        if (!preg_match('/^\d{2}$/',$provinceCode)) $errors['city'] = 'Vui lòng chọn tỉnh/thành phố trong danh sách.';
+        if (!preg_match('/^\d{3}$/',$districtCode)) $errors['district'] = 'Vui lòng chọn quận/huyện trong danh sách.';
         if (!isset($errors['city']) && !isset($errors['district'])) {
-            $provinceEsc = $this->db->real_escape_string($provinceCode);
-            $districtEsc = $this->db->real_escape_string($districtCode);
-            $locationRows = $this->requiredRows("SELECT p.name province_name,d.name district_name FROM administrative_provinces p INNER JOIN administrative_districts d ON d.province_code=p.code WHERE p.code='{$provinceEsc}' AND d.code='{$districtEsc}' AND p.is_active=1 AND d.is_active=1 LIMIT 1", 'Không thể đối chiếu địa chỉ trong aurora_db.');
-            if (empty($locationRows)) {
-                $errors['district'] = 'Quận/huyện không thuộc tỉnh/thành phố đã chọn.';
-            } else {
-                $city = $locationRows[0]['province_name'] === 'Hồ Chí Minh' ? 'TP. Hồ Chí Minh' : $locationRows[0]['province_name'];
-                $district = $locationRows[0]['district_name'];
-            }
+            $provinceEsc=$this->db->real_escape_string($provinceCode); $districtEsc=$this->db->real_escape_string($districtCode);
+            $location=$this->requiredRows("SELECT p.name province_name,d.name district_name FROM administrative_provinces p INNER JOIN administrative_districts d ON d.province_code=p.code WHERE p.code='{$provinceEsc}' AND d.code='{$districtEsc}' AND p.is_active=1 AND d.is_active=1 LIMIT 1",'Không thể đối chiếu địa chỉ trong aurora_db.');
+            if (!$location) $errors['district']='Quận/huyện không thuộc tỉnh/thành phố đã chọn.';
+            else { $city=$location[0]['province_name']==='Hồ Chí Minh'?'TP. Hồ Chí Minh':$location[0]['province_name']; $district=$location[0]['district_name']; }
         }
-        if ($ward !== '' && mb_strlen($ward, 'UTF-8') > 100) $errors['ward'] = 'Phường/xã không được quá 100 ký tự.';
-        if (!preg_match('/^[0-9+().\-\s]{8,20}$/', $phone)) $errors['phone'] = 'Vui lòng nhập số điện thoại rạp hợp lệ.';
-        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) $errors['email'] = 'Vui lòng nhập email liên hệ hợp lệ.';
-        if (!in_array($timezone, array('Asia/Ho_Chi_Minh'), true)) $errors['timezone'] = 'Múi giờ vận hành không được hỗ trợ.';
-        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $openingTime)) $errors['opening_time'] = 'Giờ mở cửa không hợp lệ.';
-        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/', $closingTime)) $errors['closing_time'] = 'Giờ đóng cửa không hợp lệ.';
-        if ($openingTime === $closingTime) $errors['closing_time'] = 'Giờ đóng cửa phải khác giờ mở cửa.';
-        if ($latitude !== null && ($latitude < -90 || $latitude > 90)) $errors['latitude'] = 'Vĩ độ phải nằm trong khoảng -90 đến 90.';
-        if ($longitude !== null && ($longitude < -180 || $longitude > 180)) $errors['longitude'] = 'Kinh độ phải nằm trong khoảng -180 đến 180.';
-        if (mb_strlen($description, 'UTF-8') > 500) $errors['description'] = 'Mô tả không được quá 500 ký tự.';
-        if (!in_array($status, array('active','inactive','maintenance'), true)) $errors['status'] = 'Trạng thái rạp không hợp lệ.';
-        if (!empty($errors)) jsonResponse(array('success'=>false,'message'=>'Vui lòng kiểm tra lại thông tin rạp.','errors'=>$errors),422);
+        if ($ward !== '' && mb_strlen($ward,'UTF-8') > 100) $errors['ward']='Phường/xã không được quá 100 ký tự.';
+        if (!preg_match('/^[0-9+().\-\s]{8,20}$/',$phone)) $errors['phone']='Vui lòng nhập số điện thoại rạp hợp lệ.';
+        if (!filter_var($email,FILTER_VALIDATE_EMAIL)) $errors['email']='Vui lòng nhập email liên hệ hợp lệ.';
+        if ($timezone !== 'Asia/Ho_Chi_Minh') $errors['timezone']='Múi giờ vận hành không được hỗ trợ.';
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/',$openingTime)) $errors['opening_time']='Giờ mở cửa không hợp lệ.';
+        if (!preg_match('/^(?:[01]\d|2[0-3]):[0-5]\d$/',$closingTime) || $openingTime===$closingTime) $errors['closing_time']='Giờ đóng cửa không hợp lệ.';
+        if ($latitude !== null && ($latitude < -90 || $latitude > 90)) $errors['latitude']='Vĩ độ phải nằm trong khoảng -90 đến 90.';
+        if ($longitude !== null && ($longitude < -180 || $longitude > 180)) $errors['longitude']='Kinh độ phải nằm trong khoảng -180 đến 180.';
+        if (mb_strlen($description,'UTF-8') > 500) $errors['description']='Mô tả không được quá 500 ký tự.';
+        if (!in_array($status,array('active','inactive','maintenance'),true)) $errors['status']='Trạng thái rạp không hợp lệ.';
+        if (count($screens) < 1 || count($screens) > 30) $errors['screens']='Mỗi rạp phải có từ 1 đến 30 phòng chiếu trước khi lưu.';
 
-        $codeEsc = $this->db->real_escape_string($code);
-        $nameEsc = $this->db->real_escape_string($name);
-        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE theater_code='{$codeEsc}'") > 0) {
-            jsonResponse(array('success'=>false,'message'=>'Mã rạp đã tồn tại trong aurora_db.','errors'=>array('theater_code'=>'Mã rạp này đã được sử dụng.')),409);
+        $normalizedScreens=array(); $screenCodes=array(); $screenIds=array();
+        $allowedTypes=array('STANDARD','IMAX','3D_DOLBY_ATMOS','4DX','VIP_STARIUM');
+        $allowedScreenStatuses=array('active','paused','cleaning','closed');
+        foreach ($screens as $index=>$screen) {
+            $screenId=isset($screen['id'])?(int)$screen['id']:0;
+            $screenCode=strtoupper(trim(isset($screen['screen_code'])?(string)$screen['screen_code']:''));
+            $screenName=trim(isset($screen['name'])?(string)$screen['name']:'');
+            $screenType=strtoupper(trim(isset($screen['screen_type'])?(string)$screen['screen_type']:'STANDARD'));
+            $totalSeats=isset($screen['total_seats'])?(int)$screen['total_seats']:0;
+            $seatsPerRow=isset($screen['seats_per_row'])?(int)$screen['seats_per_row']:10;
+            $screenStatus=strtolower(trim(isset($screen['status'])?(string)$screen['status']:'active'));
+            $label='Phòng '.($index+1).': ';
+            if (!preg_match('/^[A-Z0-9][A-Z0-9-]{1,29}$/',$screenCode)) $errors['screens']=$label.'mã phòng chỉ gồm chữ in hoa, số và dấu gạch.';
+            if (mb_strlen($screenName,'UTF-8') < 2 || mb_strlen($screenName,'UTF-8') > 100) $errors['screens']=$label.'tên phòng không hợp lệ.';
+            if (!in_array($screenType,$allowedTypes,true)) $errors['screens']=$label.'loại phòng không hợp lệ.';
+            if ($totalSeats < 8 || $totalSeats > 500) $errors['screens']=$label.'số ghế phải từ 8 đến 500.';
+            if ($seatsPerRow < 4 || $seatsPerRow > 30 || ($totalSeats > 0 && ceil($totalSeats/$seatsPerRow)>26)) $errors['screens']=$label.'số ghế mỗi hàng không hợp lệ.';
+            if (!in_array($screenStatus,$allowedScreenStatuses,true)) $errors['screens']=$label.'trạng thái không hợp lệ.';
+            if (isset($screenCodes[$screenCode])) $errors['screens']='Mã phòng '.$screenCode.' bị trùng trong danh sách.';
+            $screenCodes[$screenCode]=1;
+            if ($screenId>0) { if (isset($screenIds[$screenId])) $errors['screens']='Danh sách phòng có dữ liệu trùng.'; $screenIds[$screenId]=1; }
+            $normalizedScreens[]=array('id'=>$screenId,'screen_code'=>$screenCode,'name'=>$screenName,'screen_type'=>$screenType,'total_seats'=>$totalSeats,'seats_per_row'=>$seatsPerRow,'status'=>$screenStatus);
         }
-        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE LOWER(name)=LOWER('{$nameEsc}') AND LOWER(city)=LOWER('".$this->db->real_escape_string($city)."')") > 0) {
-            jsonResponse(array('success'=>false,'message'=>'Rạp cùng tên trong thành phố này đã tồn tại.','errors'=>array('name'=>'Tên rạp bị trùng.')),409);
+        if (!empty($errors)) jsonResponse(array('success'=>false,'message'=>'Chưa thể lưu rạp. Vui lòng hoàn tất thông tin và phòng chiếu.','errors'=>$errors),422);
+
+        $codeEsc=$this->db->real_escape_string($code); $nameEsc=$this->db->real_escape_string($name); $cityEsc=$this->db->real_escape_string($city);
+        $exclude=$isEditing?' AND id<>'.$theaterId:'';
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE theater_code='{$codeEsc}'{$exclude}")) jsonResponse(array('success'=>false,'message'=>'Mã rạp đã tồn tại.','errors'=>array('theater_code'=>'Mã rạp này đã được sử dụng.')),409);
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE LOWER(name)=LOWER('{$nameEsc}') AND LOWER(city)=LOWER('{$cityEsc}'){$exclude}")) jsonResponse(array('success'=>false,'message'=>'Rạp cùng tên trong thành phố này đã tồn tại.','errors'=>array('name'=>'Tên rạp bị trùng.')),409);
+        foreach ($normalizedScreens as $screen) {
+            $screenCodeEsc=$this->db->real_escape_string($screen['screen_code']);
+            $screenExclude=$screen['id']>0?' AND id<>'.(int)$screen['id']:'';
+            if ((int)$this->scalar("SELECT COUNT(*) FROM screens WHERE screen_code='{$screenCodeEsc}'{$screenExclude}")) jsonResponse(array('success'=>false,'message'=>'Mã phòng '.$screen['screen_code'].' đã được sử dụng trong hệ thống.','errors'=>array('screens'=>'Hãy chọn mã phòng khác.')),409);
+            if ($screen['id']>0 && (!$isEditing || !(int)$this->scalar('SELECT COUNT(*) FROM screens WHERE id='.(int)$screen['id'].' AND theater_id='.$theaterId))) jsonResponse(array('success'=>false,'message'=>'Phòng chỉnh sửa không thuộc rạp đã chọn.'),422);
         }
 
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu giao dịch tạo rạp.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu giao dịch lưu rạp.'),500);
         try {
-            $stmt = $this->db->prepare("INSERT INTO theaters
-                (theater_code,name,address,ward,district,city,phone,email,timezone,opening_time,closing_time,latitude,longitude,description,total_screens,status,created_at,updated_at)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,NOW(),NOW())");
-            if (!$stmt) throw new Exception($this->db->error);
-            $stmt->bind_param('sssssssssssddss',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$status);
+            if ($isEditing) {
+                $stmt=$this->db->prepare("UPDATE theaters SET theater_code=?,name=?,address=?,ward=?,district=?,city=?,phone=?,email=?,timezone=?,opening_time=?,closing_time=?,latitude=?,longitude=?,description=?,total_screens=?,status=?,updated_at=NOW() WHERE id=?");
+                $screenCount=count($normalizedScreens);
+                if (!$stmt) throw new Exception($this->db->error);
+                $stmt->bind_param('sssssssssssddsisi',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$screenCount,$status,$theaterId);
+            } else {
+                $stmt=$this->db->prepare("INSERT INTO theaters (theater_code,name,address,ward,district,city,phone,email,timezone,opening_time,closing_time,latitude,longitude,description,total_screens,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())");
+                $screenCount=count($normalizedScreens);
+                if (!$stmt) throw new Exception($this->db->error);
+                $stmt->bind_param('sssssssssssddsis',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$screenCount,$status);
+            }
             if (!$stmt->execute()) throw new Exception($stmt->error);
-            $theaterId = (int)$stmt->insert_id;
+            if (!$isEditing) $theaterId=(int)$stmt->insert_id;
             $stmt->close();
-            $actor = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'admin';
-            $detail = 'Tạo rạp '.$code.' - '.$name.' tại '.$city.'; trạng thái '.$status.'.';
-            $actorEsc = $this->db->real_escape_string($actor);
-            $detailEsc = $this->db->real_escape_string($detail);
-            if (!$this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username,action_name,theater_id,screen_id,detail,created_at) VALUES ('{$actorEsc}','THEATER_CREATED',{$theaterId},NULL,'{$detailEsc}',NOW())")) throw new Exception($this->db->error);
+
+            if ($isEditing) {
+                $existing=$this->rows('SELECT id FROM screens WHERE theater_id='.$theaterId);
+                foreach ($existing as $oldScreen) if (!isset($screenIds[(int)$oldScreen['id']])) {
+                    $oldId=(int)$oldScreen['id'];
+                    if ((int)$this->scalar('SELECT COUNT(*) FROM showtimes WHERE screen_id='.$oldId)) throw new Exception('Không thể xóa phòng đã phát sinh lịch chiếu. Hãy chuyển phòng sang trạng thái đóng.');
+                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$oldId) || !$this->db->query('DELETE FROM screens WHERE id='.$oldId.' AND theater_id='.$theaterId)) throw new Exception($this->db->error);
+                }
+            }
+
+            foreach ($normalizedScreens as $screen) {
+                $screenId=(int)$screen['id']; $oldSeatCount=0;
+                if ($screenId>0) {
+                    $oldSeatCount=(int)$this->scalar('SELECT COUNT(*) FROM seats WHERE screen_id='.$screenId);
+                    if ($oldSeatCount !== (int)$screen['total_seats'] && (int)$this->scalar('SELECT COUNT(*) FROM showtimes WHERE screen_id='.$screenId)) throw new Exception('Không thể đổi số ghế của '.$screen['name'].' vì phòng đã có lịch chiếu.');
+                    $sql="UPDATE screens SET screen_code='".$this->db->real_escape_string($screen['screen_code'])."',name='".$this->db->real_escape_string($screen['name'])."',screen_type='".$this->db->real_escape_string($screen['screen_type'])."',total_seats=".(int)$screen['total_seats'].",status='".$this->db->real_escape_string($screen['status'])."',updated_at=NOW() WHERE id={$screenId} AND theater_id={$theaterId}";
+                    if (!$this->db->query($sql)) throw new Exception($this->db->error);
+                } else {
+                    $sql="INSERT INTO screens (theater_id,screen_code,name,screen_type,total_seats,projector_status,sound_system_status,hvac_temperature,lamp_hours,status,created_at,updated_at) VALUES ({$theaterId},'".$this->db->real_escape_string($screen['screen_code'])."','".$this->db->real_escape_string($screen['name'])."','".$this->db->real_escape_string($screen['screen_type'])."',".(int)$screen['total_seats'].",'online','online',22.5,0,'".$this->db->real_escape_string($screen['status'])."',NOW(),NOW())";
+                    if (!$this->db->query($sql)) throw new Exception($this->db->error);
+                    $screenId=(int)$this->db->insert_id;
+                }
+                if ($oldSeatCount !== (int)$screen['total_seats']) {
+                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$screenId)) throw new Exception($this->db->error);
+                    $seatStmt=$this->db->prepare('INSERT INTO seats (screen_id,seat_row,seat_number,seat_type) VALUES (?,?,?,?)');
+                    if (!$seatStmt) throw new Exception($this->db->error);
+                    for ($position=0;$position<(int)$screen['total_seats'];$position++) {
+                        $rowIndex=(int)floor($position/(int)$screen['seats_per_row']);
+                        $seatRow=chr(65+$rowIndex); $seatNumber=($position%(int)$screen['seats_per_row'])+1; $seatType=$rowIndex<2?'VIP':'STANDARD';
+                        $seatStmt->bind_param('isis',$screenId,$seatRow,$seatNumber,$seatType);
+                        if (!$seatStmt->execute()) throw new Exception($seatStmt->error);
+                    }
+                    $seatStmt->close();
+                }
+            }
+            $actor=!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'admin';
+            $actorEsc=$this->db->real_escape_string($actor); $action=$isEditing?'THEATER_UPDATED':'THEATER_CREATED';
+            $detailEsc=$this->db->real_escape_string(($isEditing?'Cập nhật ':'Tạo ').$code.' - '.$name.' với '.count($normalizedScreens).' phòng chiếu.');
+            if (!$this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username,action_name,theater_id,screen_id,detail,created_at) VALUES ('{$actorEsc}','{$action}',{$theaterId},NULL,'{$detailEsc}',NOW())")) throw new Exception($this->db->error);
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            jsonResponse(array('success'=>false,'message'=>'Không thể tạo rạp trong aurora_db: '.$error->getMessage()),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu rạp trong aurora_db: '.$error->getMessage()),500);
         }
-
-        jsonResponse(array('success'=>true,'message'=>'Đã tạo rạp '.$name.' trong aurora_db.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status)),201);
+        jsonResponse(array('success'=>true,'message'=>($isEditing?'Đã cập nhật ':'Đã tạo ').$name.' cùng '.count($normalizedScreens).' phòng chiếu.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status,'total_screens'=>count($normalizedScreens))),$isEditing?200:201);
     }
 
     public function updateShowtimeSeatLocks()

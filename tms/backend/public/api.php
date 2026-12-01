@@ -1204,6 +1204,15 @@ if ($action === 'account-permissions') {
     jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho quyền tài khoản.'),405);
 }
 
+if ($action === 'account-theaters') {
+    requireAdmin();
+    if ($requestMethod === 'GET') {
+        $controller->requireRbacPermission('users', 'view');
+        $controller->accountTheaters();
+    }
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho danh sách rạp cấp tài khoản.'),405);
+}
+
 if ($action === 'users') {
     requireAdmin();
     $userPermissionAction = $requestMethod === 'GET' ? 'view' : ($requestMethod === 'DELETE' || isset($_GET['delete']) ? 'delete' : (!empty($_GET['id']) ? 'update' : 'create'));
@@ -1421,9 +1430,9 @@ if ($action === 'cinema-address-catalog' && $requestMethod === 'GET') {
     $controller->cinemaAddressCatalog();
 }
 
-if ($action === 'cinema-system-theaters' && $requestMethod === 'POST') {
+if ($action === 'cinema-system-theaters' && in_array($requestMethod, array('POST','PUT'), true)) {
     requireAdmin();
-    $controller->requireRbacPermission('screens', 'create');
+    $controller->requireRbacPermission('screens', $requestMethod === 'POST' ? 'create' : 'update');
     $controller->createCinemaTheater();
 }
 

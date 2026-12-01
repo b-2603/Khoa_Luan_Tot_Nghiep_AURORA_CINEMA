@@ -1645,6 +1645,27 @@ export default function App() {
     }
   };
 
+  const openUserAccountModal = async (form: UserAccountForm) => {
+    setUserForm(form);
+    setShowUserPassword(false);
+    setUserModalError('');
+    try {
+      const response = await fetch(`${API_BASE}?action=account-theaters`, { credentials: 'include', cache: 'no-store' });
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.data)) {
+        throw new Error(result.message || 'Không thể tải danh sách rạp từ Aurora DB.');
+      }
+      const theaters = result.data.map((theater: TheaterItem) => ({ ...theater, id: Number(theater.id) }));
+      setTheatersList(theaters);
+      setShowUserModal(true);
+    } catch (error) {
+      setSystemNotice({
+        message: error instanceof Error ? error.message : 'Không thể kết nối Aurora DB để tải danh sách rạp.',
+        type: 'error',
+      });
+    }
+  };
+
   const loadCinemaSystemOverview = async (theaterId = selectedCinemaId, date = cinemaSystemDate) => {
     setCinemaSystemLoading(true);
     setCinemaSystemError('');
@@ -2920,8 +2941,8 @@ export default function App() {
             loading={accountsLoading}
             formatLastLogin={formatLastLogin}
             onRefresh={loadUsers}
-            onCreateInternal={() => { setUserForm({id:0,system:'tms',username:'',full_name:'',phone:'',email:'',theater_id:0,department:'',role:'cinema_admin',password:'',status:'active'}); setShowUserPassword(false); setUserModalError(''); setShowUserModal(true); }}
-            onEditInternal={(u:any) => { const system=u.system==='ems'?'ems':'tms'; setUserForm({id:u.id||0,system,username:u.employee_code||u.username,full_name:u.full_name,phone:u.phone||'',email:u.email||'',theater_id:Number(u.theater_id||0),department:u.department||'',role:system==='ems'?'manager':u.role,password:'',status:u.status||'active'}); setShowUserPassword(false); setUserModalError(''); setShowUserModal(true); }}
+            onCreateInternal={() => { void openUserAccountModal({id:0,system:'tms',username:'',full_name:'',phone:'',email:'',theater_id:0,department:'',role:'cinema_admin',password:'',status:'active'}); }}
+            onEditInternal={(u:any) => { const system=u.system==='ems'?'ems':'tms'; void openUserAccountModal({id:u.id||0,system,username:u.employee_code||u.username,full_name:u.full_name,phone:u.phone||'',email:u.email||'',theater_id:Number(u.theater_id||0),department:u.department||'',role:system==='ems'?'manager':u.role,password:'',status:u.status||'active'}); }}
             onDeleteInternal={(u:any) => deleteUserAccount(u as TMSUser)}
             onToggleStatus={toggleIdentityStatus}
             onViewCustomer={(customer) => setAccountCustomerId(customer.id)}
@@ -2966,7 +2987,7 @@ export default function App() {
                 <article><span className="account-overview-icon violet"><ShieldCheck size={20}/></span><div><small>Vai trò đang dùng</small><b>{new Set(tmsUsers.map(user => user.role)).size}/4</b><em>Phân quyền RBAC tập trung</em></div></article>
               </section>
               <div className="tms-card-table account-management-table">
-              <div className="account-table-heading"><div><span>QUẢN TRỊ NGƯỜI DÙNG</span><h2>Tài khoản vận hành TMS</h2><p>Thêm, phân quyền và kiểm soát truy cập trực tiếp trên Aurora DB.</p></div><button type="button" className="account-create-button" onClick={() => { setUserForm({id:0,system:'tms',username:'',full_name:'',phone:'',email:'',theater_id:0,department:'',role:'cinema_admin',password:'',status:'active'}); setShowUserPassword(false); setUserModalError(''); setShowUserModal(true); }}><Plus size={17}/><span>Thêm tài khoản</span></button></div>
+              <div className="account-table-heading"><div><span>QUẢN TRỊ NGƯỜI DÙNG</span><h2>Tài khoản vận hành TMS</h2><p>Thêm, phân quyền và kiểm soát truy cập trực tiếp trên Aurora DB.</p></div><button type="button" className="account-create-button" onClick={() => { void openUserAccountModal({id:0,system:'tms',username:'',full_name:'',phone:'',email:'',theater_id:0,department:'',role:'cinema_admin',password:'',status:'active'}); }}><Plus size={17}/><span>Thêm tài khoản</span></button></div>
               <div className="tms-table-toolbar account-toolbar">
                 <div className="tms-search-input"><Search size={16} color="#94a3b8"/><input value={accountSearch} onChange={e => setAccountSearch(e.target.value)} placeholder="Tìm tên, rạp phụ trách, username hoặc SĐT..." /></div>
                 <select value={accountRoleFilter} onChange={e => setAccountRoleFilter(e.target.value as 'all' | TMSRole)}><option value="all">Tất cả vai trò</option><option value="super_admin">Admin Tổng</option><option value="cinema_admin">Admin Rạp</option><option value="supervisor">Supervisor</option><option value="accounting">Kế toán</option></select>
@@ -3025,7 +3046,7 @@ export default function App() {
                       <td><span className={`role-badge-pill ${u.role}`}>{ucfg.name}</span></td>
                       <td><span style={{display:'inline-flex',alignItems:'center',gap:4,padding:'3px 8px',borderRadius:6,fontSize:'0.74rem',fontWeight:700,background:u.status==='active'?'#ecfdf5':'#fee2e2',color:u.status==='active'?'#065f46':'#991b1b'}}>{u.status==='active'?<CheckCircle2 size={12}/>:<XCircle size={12}/>}{u.status==='active'?'Hoạt động':'Tạm khóa'}</span></td>
                       <td style={{fontSize:'0.8rem',color:'#64748b'}}>{formatLastLogin(u.last_login)}</td>
-                      <td><div style={{display:'inline-flex',gap:6}}><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px'}} onClick={()=>{setUserForm({id:u.id||0,system:'tms',username:u.username,full_name:u.full_name,phone:u.phone||'',email:u.email||'',theater_id:Number(u.theater_id||0),department:'',role:u.role==='super_admin'?'cinema_admin':u.role,password:'',status:u.status||'active'});setShowUserPassword(false);setUserModalError('');setShowUserModal(true);}} title="Chỉnh sửa"><Edit size={14}/></button><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px',color:u.status==='active'?'#dc2626':'#059669'}} onClick={()=>toggleUserStatus(u)} title={u.status==='active'?'Tạm khóa tài khoản':'Mở khóa tài khoản'}>{u.status==='active'?<Lock size={14}/>:<Check size={14}/>}</button><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px',color:'#dc2626',borderColor:'#fecaca',background:'#fff5f5'}} onClick={()=>deleteUserAccount(u)} title="Xóa vĩnh viễn tài khoản"><Trash2 size={14}/></button></div></td>
+                      <td><div style={{display:'inline-flex',gap:6}}><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px'}} onClick={()=>{void openUserAccountModal({id:u.id||0,system:'tms',username:u.username,full_name:u.full_name,phone:u.phone||'',email:u.email||'',theater_id:Number(u.theater_id||0),department:'',role:u.role==='super_admin'?'cinema_admin':u.role,password:'',status:u.status||'active'});}} title="Chỉnh sửa"><Edit size={14}/></button><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px',color:u.status==='active'?'#dc2626':'#059669'}} onClick={()=>toggleUserStatus(u)} title={u.status==='active'?'Tạm khóa tài khoản':'Mở khóa tài khoản'}>{u.status==='active'?<Lock size={14}/>:<Check size={14}/>}</button><button className="tms-btn tms-btn-outline" style={{padding:'5px 8px',color:'#dc2626',borderColor:'#fecaca',background:'#fff5f5'}} onClick={()=>deleteUserAccount(u)} title="Xóa vĩnh viễn tài khoản"><Trash2 size={14}/></button></div></td>
                     </tr>
                   );
                 })}{accountRows.length === 0 && <tr><td colSpan={8}><div className="account-empty-state"><Users size={25}/><b>Không tìm thấy tài khoản phù hợp</b><span>Thay đổi bộ lọc hoặc tạo tài khoản mới trong Aurora DB.</span></div></td></tr>}</tbody>
