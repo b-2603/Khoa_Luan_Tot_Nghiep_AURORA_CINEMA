@@ -3642,6 +3642,9 @@ export default function App() {
     // PRODUCT MASTER DATA & THEATER DISTRIBUTION PLANS
     if (a === 'products' || a === 'Hàng hóa' || a === 'catalog' || a === 'Danh mục dùng chung') return <ProductCatalogManagement apiBase={API_BASE} role={role!} theaterName={currentUser?.theater_name} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
+    // EMS PAYROLL (accounting / super_admin / cinema_admin) — must precede generic reports check
+    if (a === 'ems_payroll' || a === 'Quỹ lương nhân sự') return <PayrollAccountingWorkspace apiBase={API_BASE} role={role!} notify={showSystemNotice}/>;
+
     // REPORTS
     if (rbacModuleForView(a, role) === 'reports') {
       const reportsByMenu: Record<string, ReportKey> = {
@@ -3653,9 +3656,6 @@ export default function App() {
       return <ReportsWorkspace key={a} apiBase={API_BASE} role={role!} initialReport={reportsByMenu[a]}
         canExport={canPerform('reports', 'export')} notify={showSystemNotice} />;
     }
-
-    // EMS PAYROLL (accounting / super_admin / cinema_admin)
-    if (a === 'ems_payroll' || a === 'Quỹ lương nhân sự') return <PayrollAccountingWorkspace apiBase={API_BASE} role={role!} notify={showSystemNotice}/>;
 
     if (a === 'invoices' || a === 'Hóa đơn') return <AccountingInvoices apiBase={API_BASE}
       canCreate={canPerform('transactions_refunds', 'create')} canPrint={canPerform('transactions_refunds', 'export')} />;

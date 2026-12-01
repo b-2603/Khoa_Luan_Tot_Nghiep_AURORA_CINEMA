@@ -3164,6 +3164,7 @@ class AdminController
         $slots = array();
         $batchStart = null;
         $usedScreens = array();
+        $lastEndMinuteByScreen = array();
         for ($slotIndex=0; $slotIndex<$missingCount; $slotIndex++) {
             $best = null;
             foreach ($screens as $screen) {
@@ -3171,7 +3172,9 @@ class AdminController
                 $targetMinute = $operatingStart;
                 if ($slots) {
                     if (isset($usedScreens[$screenId])) {
-                        foreach ($slots as $previousSlot) if ((int)$previousSlot['screen_id']===$screenId && (int)$previousSlot['end_minute']+$turnaround>$targetMinute) $targetMinute=(int)$previousSlot['end_minute']+$turnaround;
+                        if (isset($lastEndMinuteByScreen[$screenId]) && ((int)$lastEndMinuteByScreen[$screenId] + $turnaround) > $targetMinute) {
+                            $targetMinute = (int)$lastEndMinuteByScreen[$screenId] + $turnaround;
+                        }
                     } else {
                         $targetMinute = (int)$batchStart + (count($usedScreens)*$stagger);
                     }
@@ -3200,9 +3203,14 @@ class AdminController
             }
             if ($best===null) jsonResponse(array('success'=>false,'message'=>'Chỉ xếp được '.count($slots).'/'.$missingCount.' suất còn thiếu theo phòng trống, giờ vận hành và loại vé đã chọn. Hãy đổi ngày, phòng hoặc loại vé.'),409);
             if ($batchStart===null) $batchStart=(int)$best['start_minute'];
-            $usedScreens[(int)$best['screen_id']]=true;
-            $occupiedByScreen[(int)$best['screen_id']][]=array('start'=>(int)$best['start_minute'],'end'=>(int)$best['end_minute']);
-            $slots[]=array('screen_id'=>(int)$best['screen_id'],'screen_name'=>$best['screen_name'],'start_time'=>sprintf('%02d:%02d',(int)floor($best['start_minute']/60),$best['start_minute']%60),'end_time'=>sprintf('%02d:%02d',(int)floor($best['end_minute']/60),$best['end_minute']%60),'price'=>(float)$best['price']);
+            $bestScreenId = (int)$best['screen_id'];
+            $bestEndMinute = (int)$best['end_minute'];
+            $usedScreens[$bestScreenId]=true;
+            if (!isset($lastEndMinuteByScreen[$bestScreenId]) || $bestEndMinute > $lastEndMinuteByScreen[$bestScreenId]) {
+                $lastEndMinuteByScreen[$bestScreenId] = $bestEndMinute;
+            }
+            $occupiedByScreen[$bestScreenId][]=array('start'=>(int)$best['start_minute'],'end'=>$bestEndMinute);
+            $slots[]=array('screen_id'=>$bestScreenId,'screen_name'=>$best['screen_name'],'start_time'=>sprintf('%02d:%02d',(int)floor($best['start_minute']/60),$best['start_minute']%60),'end_time'=>sprintf('%02d:%02d',(int)floor($bestEndMinute/60),$bestEndMinute%60),'price'=>(float)$best['price']);
         }
         jsonResponse(array('success'=>true,'message'=>'Đã xếp '.$additionalCount.' suất vào bản xem trước. Chưa có dữ liệu nào được ghi vào aurora_db.','data'=>array('allocation_id'=>(int)$allocation['allocation_id'],'plan_code'=>$allocation['plan_code'],'plan_name'=>$allocation['plan_name'],'minimum_count'=>$minimumCount,'additional_count'=>$additionalCount,'target_count'=>$targetCount,'existing_count'=>$existingCount,'required_count'=>$missingCount,'duration_minutes'=>$duration,'turnaround_minutes'=>$turnaround,'same_day_lead_minutes'=>$sameDayLeadMinutes,'minimum_start_time'=>sprintf('%02d:%02d',(int)floor($minimumStartMinute/60),$minimumStartMinute%60),'slots'=>$slots)));
     }

@@ -82,6 +82,7 @@ export default function PayrollAccountingWorkspace({
   });
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'draft' | 'approved' | 'paid'>('all');
+  const [availableMonths, setAvailableMonths] = useState<string[]>([]);
 
   const canPay = role === 'accounting' || role === 'super_admin' || role === 'cinema_admin';
 
@@ -97,6 +98,7 @@ export default function PayrollAccountingWorkspace({
         throw new Error(data?.message || 'Không thể tải quỹ lương EMS.');
       }
       setItems(Array.isArray(data.items) ? data.items : []);
+      if (Array.isArray(data.availableMonths)) setAvailableMonths(data.availableMonths);
       if (data.summary) setSummary(data.summary);
     } catch (err: any) {
       notify(err?.message || 'Không thể tải bảng lương từ EMS.', 'error');
@@ -220,6 +222,31 @@ export default function PayrollAccountingWorkspace({
             <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
               Tiếp nhận bảng công đã chốt từ Quản lý EMS và xác nhận chi trả
             </div>
+            {availableMonths.length > 0 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                <span style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 600 }}>Kỳ đã đồng bộ:</span>
+                {availableMonths.map((mk) => (
+                  <button
+                    key={mk}
+                    type="button"
+                    onClick={() => setMonth(mk)}
+                    style={{
+                      border: mk === month ? '1px solid #0f172a' : '1px solid #cbd5e1',
+                      background: mk === month ? '#0f172a' : '#f8fafc',
+                      color: mk === month ? '#fbbf24' : '#334155',
+                      fontSize: '0.72rem',
+                      fontWeight: 700,
+                      fontFamily: 'monospace',
+                      padding: '2px 8px',
+                      borderRadius: 999,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {mk}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

@@ -240,8 +240,37 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
 
   const handleSendToAccounting = async () => {
     if (payrollSummary.employees.length === 0) return;
-    const ok = await pushPayrollToAccounting();
-    notify(ok ? `Đã gửi bảng lương ${payrollSummary.monthName} sang Kế toán TMS.` : 'Không thể kết nối máy chủ EMS để gửi bảng lương.');
+    // Tự động chốt duyệt các dòng đang Nháp (giữ nguyên các dòng Đã chi trả) để Kế toán TMS nhận và chi trả ngay
+    const draftIds = payrollSummary.employees.filter(e => e.status === 'draft').map(e => e.userId);
+    if (draftIds.length > 0) {
+      saveAllEmployeePayrollStatuses(selectedMonth, draftIds, 'approved');
+      setDataVersion(v => v + 1);
+    }
+    setSyncingTms(true);
+    const items = payrollSummary.employees.map((e) => ({
+      userId: e.userId,
+      staffCode: e.staffCode,
+      userName: e.userName,
+      department: e.department,
+      totalShifts: e.totalShifts,
+      totalHours: e.totalHours,
+      hourlyRate: e.hourlyRate,
+      baseWageTotal: e.baseWageTotal,
+      premiumAndOt: e.dayTypePremiumTotal + e.overtimeWageTotal + e.nightAllowanceTotal,
+      totalAllowancesAndBonuses: e.totalAllowancesAndBonuses,
+      totalPenalties: e.totalPenalties,
+      manualBonus: e.manualBonus,
+      manualDeduction: e.manualDeduction,
+      totalNetWage: e.totalNetWage,
+      status: e.status === 'paid' ? 'paid' : 'approved',
+    }));
+    const ok = await syncMonthlyPayrollsApi(selectedMonth, items);
+    setSyncingTms(false);
+    notify(
+      ok
+        ? `Đã chốt và gửi bảng lương ${payrollSummary.monthName} (${items.length} nhân sự) sang Kế toán TMS.`
+        : 'Không thể kết nối máy chủ EMS để gửi bảng lương.'
+    );
   };
 
   const handleOpenConfig = () => {

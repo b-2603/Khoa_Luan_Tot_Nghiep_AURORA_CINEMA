@@ -403,6 +403,14 @@ if ($route === '/auth/register' && $method === 'POST') {
 }
 
 // ------------------------------------------------------------------------------
+// SHARED EMS <-> TMS COMMUNICATION CHANNEL (aurora_db)
+// ------------------------------------------------------------------------------
+if (strpos($route, '/communications') === 0) {
+    require_once __DIR__ . '/communication.php';
+    handleEmsCommunications($pdo, $route, $method, $body);
+}
+
+// ------------------------------------------------------------------------------
 // UC02, UC03, UC04: EMPLOYEES MANAGEMENT (+ ĐỒNG BỘ SANG POS/TMS pos_users)
 // ------------------------------------------------------------------------------
 function emsMapDeptToPosCounterRole($dept) {
