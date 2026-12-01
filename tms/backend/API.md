@@ -31,18 +31,32 @@ Thời gian TMS dùng múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+07:00); cá
 
 ## Endpoint
 
+- `GET ?action=account-theaters` — Admin Tổng tải mới danh sách rạp (`id`, `name`, `city`, `status`) trực tiếp từ `aurora_db.theaters` khi mở biểu mẫu cấp/cập nhật tài khoản; yêu cầu quyền xem tài khoản.
+
+- `GET|PUT ?action=account-profile` — đọc hoặc cập nhật hồ sơ của tài khoản trong phiên hiện tại. Tên đăng nhập, vai trò và phạm vi RBAC không thể thay đổi qua endpoint này.
+- `GET ?action=account-avatar&id={user_id}` — trả nội dung ảnh đại diện của một tài khoản TMS đang hoạt động; yêu cầu phiên đăng nhập. API không trả đường dẫn tệp lưu trữ.
+- `POST ?action=account-avatar` — tải ảnh đại diện của chính tài khoản hiện tại bằng `multipart/form-data`, trường `avatar`. Hỗ trợ JPG, PNG, GIF, WebP; tối đa 5 MB, kích thước 64–5000 px. Metadata lưu trong `aurora_db.users`, tệp được đặt ngoài web root và ảnh cũ được dọn sau khi transaction thành công.
+- `DELETE ?action=account-avatar` — xóa ảnh đại diện của tài khoản hiện tại và ghi Audit Log.
 - `GET ?action=dashboard&date=YYYY-MM-DD` — KPI vận hành từ `orders`, `bookings`, `booking_seats`, `showtimes`, `screens` và `staff_shifts`; Admin Rạp/Giám sát chỉ nhận dữ liệu thuộc `theater_id` được gán trong `aurora_db`.
 - `GET ?action=cinema-schedule-board&date=YYYY-MM-DD` — sơ đồ phòng và suất chiếu theo thời gian, kèm tổng ghế, công suất, đơn đã thanh toán và doanh thu của rạp đang phụ trách.
 - `GET ?action=revenue` — doanh thu thực tế theo ngày từ booking/order đã thanh toán.
+- `GET ?action=accounting-dashboard&from=YYYY-MM-DD&to=YYYY-MM-DD` — tổng quan của rạp được phân công cho Kế toán. Doanh số theo ngày tạo đơn, khoản thu theo ngày thanh toán và tiền hoàn theo ngày hoàn tất hồ sơ. Hàng chờ hóa đơn và hồ sơ tính trên toàn bộ việc còn mở của rạp. Mặc định từ đầu tháng đến hiện tại, tối đa 366 ngày.
 - `GET ?action=reports&report={key}&from=YYYY-MM-DD&to=YYYY-MM-DD&theater_id={id}&channel=all|pos|website|app|ota` — trung tâm 15 báo cáo. Hỗ trợ thêm `group_by=day|week|month|quarter|year`, `movie_id`, `screen_id`, `employee_id`, `payment_method`, `record_status` và `category`. `report` nhận `overview`, `theaters`, `movies`, `trends`, `showtimes`, `channels`, `fnb`, `products`, `modifiers`, `inventory`, `transactions`, `reconciliation`, `promotions`, `employees`, `feedback`. Backend kiểm tra ngày, giá trị danh mục, đối tượng có tồn tại, quyền theo vai trò, phạm vi rạp/phòng/nhân viên, sau đó chỉ trả tập dữ liệu của báo cáo đã được cấp quyền. Response có `export_meta` (mã/tên báo cáo, người lập, vai trò, nguồn `aurora_db`, mức bảo mật, tiền tệ và múi giờ) để frontend tạo biểu mẫu PDF/Excel thống nhất và có thể truy xuất nguồn gốc.
 - `POST ?action=report-export` — ghi nhật ký một lần xuất PDF/Excel vào `audit_logs`; backend kiểm tra quyền xem báo cáo và chỉ lưu metadata an toàn gồm báo cáo, định dạng, kỳ, rạp, kênh và số bản ghi.
 - `GET ?action=transactions`, `GET ?action=refunds`, `POST|PUT ?action=refunds` — giao dịch và hoàn tiền.
+- `GET|POST|PUT ?action=transaction-center` — trung tâm hợp nhất giao dịch POS và hồ sơ Hủy/Hoàn tiền/Ngoại lệ; dữ liệu lấy từ `orders`, phạm vi theo rạp và mọi quyết định được lưu tại `tms_transaction_cases` cùng Audit Log.
+- `GET ?action=accounting-invoices&view=pending|issued` — danh sách hóa đơn nội bộ của rạp được phân công cho tài khoản Kế toán. Hỗ trợ `q`, `from`, `to` và `page`. Thêm `id` để xem chi tiết giao dịch chờ lập hoặc hóa đơn đã lập theo danh sách tương ứng.
+- `POST ?action=accounting-invoices` — nhận JSON `{"order_id": 123}` để lập hóa đơn cho đơn đã thanh toán có dòng hàng. Gửi lại cùng đơn trả về hóa đơn hiện có. Chạy [accounting_invoices.sql](database/accounting_invoices.sql) trên `aurora_db` trước khi triển khai endpoint này.
+- `GET ?action=accounting-reconciliation&view=transactions` — Kế toán đối chiếu `orders` và `payments` theo rạp. Lọc theo `from`, `to`, `q`, `result` và `page`. Truyền `order_id` để đọc các khoản thanh toán của đơn.
+- `GET ?action=accounting-reconciliation&view=payments&date=YYYY-MM-DD` — tổng khoản thu theo phương thức, lần đối soát gần nhất và 12 ngày có thanh toán hoặc có bản đối soát của rạp. Dùng `view=payment-detail` cùng `method`, `page` và `history_page` để xem khoản thu, lịch sử và số liệu hiện hành trước khi ghi.
+- `GET ?action=accounting-reconciliation&view=payment-entry&date=YYYY-MM-DD&method=CASH&payment_id=123` — chi tiết đơn, dòng hàng và thông tin cổng thanh toán của một khoản thu trong đúng ngày, phương thức và rạp được phân công.
+- `POST ?action=accounting-reconciliation` — nhận `date`, `method`, `actual_amount`, `reference_code`, `note`, `revision`, `system_count` và `system_amount`. Số tiền truyền dưới dạng chuỗi thập phân. Mỗi lần lưu tạo phiên bản và nhật ký. Khi phiên bản hoặc tổng hệ thống đã đổi, API trả 409. Chạy [accounting_reconciliation.sql](database/accounting_reconciliation.sql) trên `aurora_db` trước khi triển khai.
 - `GET ?action=seats&screen_id={id}` — sơ đồ ghế.
 - `GET ?action=roles` — ma trận phân quyền.
 - `GET|POST|PUT ?action=schedules` — lịch chiếu dùng `aurora_db.showtimes` làm nguồn dữ liệu. Database lưu `OPEN`, `CLOSED`, `CANCELLED`; API trả `scheduled`, `running`, `finished`, `cancelled`, trong đó `running` và `finished` được xác định theo `starts_at`, `ends_at` thay vì cho người dùng đặt thủ công.
   - Frontend hiển thị ngày theo `DD/MM/YYYY`, còn API nhận và lưu `show_date` theo ISO `YYYY-MM-DD` để ghép chính xác vào `starts_at`/`ends_at`.
-  - Suất mới mặc định ngày kế tiếp theo giờ Việt Nam; backend kiểm tra ngày lịch thực, thời gian tương lai, phân bổ phim và xung đột phòng trước khi ghi.
-- `POST ?action=schedule-auto-draft` — đọc yêu cầu hoặc tạo bản nháp, chưa ghi database. Body cơ bản gồm `movie_id`, `allocation_id`, `show_date`, `ticket_type_ids` và `theater_id` khi Admin Tổng lập lịch. Gửi `preview_only=true` để lấy `minimum_count`, `existing_count` và giới hạn nhập; gửi `requested_count` để xếp tổng số suất mong muốn. Backend bắt buộc `requested_count >= movie_allocations.min_screenings_per_day`, trừ số suất không bị hủy đã có, rồi tìm phòng/giờ trống theo quy tắc vận hành và bảng giá trong `aurora_db`.
+  - Suất mới mặc định ngày hiện tại nếu kế hoạch còn hiệu lực. Khi tạo trong hôm nay, giờ bắt đầu phải cách `NOW()` của `aurora_db` ít nhất `schedule_same_day_lead_minutes=120` phút và được làm tròn lên mốc 5 phút; backend kiểm tra lại quy tắc này, phân bổ phim và xung đột phòng ngay trước khi ghi.
+- `POST ?action=schedule-auto` — đọc chỉ tiêu hoặc sinh bản xem trước lịch tự động, không ghi database. Body gồm `movie_id`, `allocation_id`, `show_date`, `ticket_type_ids` và `theater_id` khi Admin Tổng lập lịch. Gửi `preview_only=true` để lấy `minimum_count`, `existing_count`, `minimum_additional_count`, `maximum_additional_count`; gửi `additional_count` để sinh đúng số suất mới đưa vào form kiểm tra. Chỉ `POST ?action=schedules` mới ghi toàn bộ suất đã xác nhận trong một giao dịch vào `aurora_db`.
   - Khi lưu các suất đã xem trước qua `POST ?action=schedules`, gửi `auto_schedule` gồm `allocation_id`, `expected_count` (tổng chỉ tiêu/ngày) và `expected_new_count` (số suất mới). Backend kiểm tra lại số đã có cộng số mới đúng bằng chỉ tiêu trước khi ghi.
 - `GET ?action=users&account_type=internal` — tài khoản vận hành TMS; chỉ trả về `super_admin`, `cinema_admin`, `supervisor`, `accounting`.
 - `GET ?action=users&account_type=customer` — hồ sơ customer, hạng thành viên, điểm, số lượt đặt vé, tổng chi tiêu và OAuth; chỉ Admin Tổng được truy cập.
@@ -51,10 +65,19 @@ Thời gian TMS dùng múi giờ Việt Nam (`Asia/Ho_Chi_Minh`, UTC+07:00); cá
 - `POST|PUT ?action=users` — tạo/cập nhật tài khoản nội bộ. API từ chối tạo hoặc chuyển đổi sang vai trò `customer`.
 - `POST|PUT ?action=customer-account-status` — khóa, ngừng hoặc mở lại quyền truy cập customer; ghi thay đổi vào `users` và nhật ký `tms_user_activity_logs` trong `aurora_db`.
 - `DELETE ?action=users&id={id}` — xóa tài khoản nội bộ; API không cho phép xóa customer qua nghiệp vụ này.
-- `GET|POST|PUT|DELETE ?action=pos-staff` — quản lý nhân viên POS trong `aurora_db.pos_users`. Mã nhân viên, tên đăng nhập và số điện thoại cùng lấy từ một số điện thoại; mật khẩu khởi tạo mặc định `88888888` nếu không nhập.
+- `GET|POST|PUT|DELETE ?action=pos-staff` — Admin Rạp và Supervisor cùng quản lý nhân viên POS thuộc rạp được phân công trong `aurora_db.pos_users`. Mã nhân viên, tên đăng nhập và số điện thoại cùng lấy từ một số điện thoại; mật khẩu khởi tạo mặc định `88888888` nếu không nhập.
 - `GET ?action=pos-staff-detail&id={id}` — hồ sơ và hoạt động của nhân viên POS.
 - `GET|POST|PUT ?action=pos-work-schedules` — lập ca với quầy và các khu vực nghiệp vụ được chọn cho từng ca.
-- `GET|POST|PUT ?action=pos-sessions` — cấp/mở, tạm dừng, tiếp tục hoặc kết phiên. Quầy và quyền thao tác được lưu theo phiên trong `pos_shifts`, không gắn cố định với tài khoản nhân viên.
+- `GET|POST|PUT ?action=pos-sessions` — Admin Rạp và Supervisor cùng cấp/mở, tạm dừng, tiếp tục hoặc kết phiên trong phạm vi rạp được phân công. Quầy và quyền thao tác được lưu theo phiên trong `pos_shifts`, không gắn cố định với tài khoản nhân viên.
+
+### Kênh trao đổi nội bộ
+
+- `GET ?action=communications` — danh bạ và danh sách hội thoại; trạng thái ghim, tắt thông báo, chưa đọc và lịch sử đã ẩn được lấy từ `aurora_db` theo tài khoản hiện tại.
+- `GET ?action=communications&partner={system:id}` — đọc nội dung hội thoại trong phạm vi còn hiển thị của tài khoản.
+- `POST ?action=communications` với `operation=conversation_pin|conversation_mute|conversation_unread|conversation_delete` — quản lý hội thoại. Xóa hội thoại chỉ ẩn lịch sử đối với người thực hiện; không xóa dữ liệu của thành viên khác và tin nhắn mới sẽ làm hội thoại xuất hiện lại.
+- `POST ?action=communications` với `operation=pin|delete|react` — ghim, thu hồi hoặc thả cảm xúc trên từng tin nhắn.
+- `POST ?action=communications` với `multipart/form-data` — gửi tệp tối đa 25 MB. Nội dung tệp được chia chunk và lưu trực tiếp trong `aurora_db`; backend không tạo bản sao trong `uploads`.
+- `GET ?action=communication-file&id={attachmentId}[&preview=1]` — xem hoặc tải tệp trực tiếp từ `aurora_db`, có kiểm tra quyền theo người tham gia hội thoại.
 
 ### Trung tâm thông báo
 
@@ -106,12 +129,15 @@ Hồ sơ phim do Marketing tạo được lưu trong `movies` với `status = 'd
 
 - Trong TMS Admin Tổng, duyệt và quản lý CTKM được gộp trong mục “CTKM & Khuyến mãi”, gồm tab “Duyệt kế hoạch” và “Quản lý CTKM hệ thống”. “Kế hoạch rạp” chỉ dành cho kế hoạch phim.
 - `GET ?action=marketing-promotions&approval_status=pending_approval` — đọc hàng đợi và thống kê trực tiếp từ `aurora_db.marketing_promotions`; `q` tìm mã/tên/mô tả. Thông tin người lập lấy từ `users`, thông tin phát hành/lượt dùng từ `vouchers`; response có `meta.source = aurora_db`.
+- `GET ?action=promotion-plan-approvals` — hàng đợi Admin Tổng. Thêm `view=approval_detail&id={id}` để đọc hồ sơ, phân công, triển khai, lịch sử và các mục cần bổ sung. `PUT` dùng `operation=review`, `decision`, `note` và `expected_updated_at` từ hồ sơ để phát hiện sửa đồng thời. API chặn phê duyệt hồ sơ thiếu nội dung, điều kiện hoặc hiệu lực hợp lệ.
 - `PUT ?action=marketing-promotions` với body `{ "id": 1, "operation": "review", "decision": "approved|revision_requested", "note": "..." }` — chỉ Admin Tổng được quyết định hồ sơ đang chờ duyệt. Yêu cầu chỉnh sửa bắt buộc có `note`. Cập nhật trạng thái và ghi lịch sử vào `marketing_promotions` cùng `marketing_promotion_history` trong một transaction; lỗi database trả HTTP `500`, hồ sơ đã được xử lý đồng thời trả HTTP `409`.
 - Migration idempotent tạo các cột trạng thái, người gửi/người duyệt, phản hồi và bảng lịch sử trong `aurora_db` là `database/apply_promotion_workflow.php`.
 
 ## Chương trình khuyến mãi và triển khai POS
 
 - `GET|POST|PUT|DELETE ?action=marketing-promotions` — Marketing lập kế hoạch, gửi duyệt, thu hồi, phát hành hoặc tạm dừng; Admin Tổng dùng `operation=review` để duyệt/yêu cầu sửa.
+- `GET|POST|PUT|DELETE ?action=marketing-voucher-plans` — quản lý kế hoạch voucher. Lưu bản nháp với `operation=save`, giới hạn lượt dùng, ưu đãi, ngày áp dụng, đối tượng, điều khoản công bố và `plan_objective` tối đa 500 ký tự cho duyệt nội bộ. Lịch sử tạo/sửa được ghi cùng giao dịch với kế hoạch. Các thao tác tiếp theo gồm `submit`, `withdraw`, `review`, `publish` và `pause`.
+- `GET ?action=voucher-plan-approvals` — hàng đợi riêng của Admin Tổng, hỗ trợ `approval_status` và `q`. Thêm `id` để đọc một hồ sơ và lịch sử xử lý. `PUT` với `operation=review`, `id`, `decision`, `note` ghi quyết định, lịch sử và thông báo trong cùng giao dịch MySQL, yêu cầu quyền phê duyệt voucher.
 - Khi Marketing dùng `operation=publish`, backend tạo/cập nhật `vouchers`, hiển thị chương trình trên Customer và tạo một `promotion_theater_deployments` trạng thái `pending` cho từng rạp.
 - `GET ?action=theater-promotions` — Admin Rạp đọc các kế hoạch được gửi đúng `theater_id` của tài khoản.
 - `PUT ?action=theater-promotions` — hỗ trợ `operation=receive|save_button|activate|pause`. `save_button` nhận `pos_button_label`, `pos_button_color`, `pos_button_icon`, `applies_to=all|ticket|combo` và `pos_sort_order`.
@@ -143,12 +169,14 @@ Schema nghiệp vụ nằm tại `database/product_planning.sql`. Có thể áp 
 
 Các resource `movies`, `screens`, `schedules`, `staff`, `ticket-types`, `products`, `vouchers`, `customers`, `theaters`, `promotions`, `movie-plans`, `movie-allocations` hỗ trợ `GET`; resource được cấp quyền hỗ trợ thêm `POST`, `PUT`, `DELETE` theo nghiệp vụ.
 
+- `POST ?action=movies-sync` — tải lại snapshot danh sách phim trực tiếp từ `aurora_db.movies`, trả cùng dữ liệu và metadata `version`, `row_count`, `last_modified_at`, `server_time`; đồng thời ghi lần đồng bộ thủ công vào `aurora_db.tms_data_sync_state` và Audit Log. Frontend dùng `GET ?action=movies` để tự đồng bộ nền định kỳ, không dùng cache trình duyệt.
+
 ## Vòng đời kế hoạch phim tại rạp
 
 - `GET ?action=movie-plans&lifecycle=active|history|all` — lọc kế hoạch theo ngày máy chủ của `aurora_db`.
 - `GET ?action=movie-allocations&theater_id={id}&lifecycle=active|history|all` — đọc phân bổ theo rạp; mỗi dòng trả thêm `server_date`, `lifecycle_status`, `remaining_days` và `schedule_count`.
 - Khi `expected_end_date` hoặc `allocated_end_date` đã qua, backend giữ nguyên bản ghi nhưng chuyển kế hoạch sang `completed` và phân bổ sang `expired`. Đây là nguồn dữ liệu cho màn “Lịch sử kế hoạch”.
-- `GET ?action=schedule-movies` chỉ trả kế hoạch đã xác nhận, chưa hết hạn và còn thuộc thời gian phân bổ. API tạo suất chiếu cũng kiểm tra lại điều kiện này để không thể lách bằng request thủ công.
+- `GET ?action=schedule-movies` chỉ trả phim có `movie_plans` đã ban hành và `movie_allocations` thuộc đúng rạp. Phim đã có suất chiếu lịch sử nhưng thiếu kế hoạch được backfill nguyên tử vào `aurora_db.movie_plans` và `aurora_db.movie_allocations`; phim không có cả lịch lẫn kế hoạch hợp lệ bị loại khỏi màn Lịch chiếu. Tạo suất mới (thủ công hoặc tự động) bắt buộc phân bổ đã được Admin Rạp xác nhận và ngày chiếu nằm trong thời gian kế hoạch.
 
 Migration chuẩn hóa dữ liệu hiện hữu nằm tại `database/movie_plan_lifecycle.sql`; ứng dụng cũng đồng bộ trạng thái theo cách idempotent khi khởi tạo module kế hoạch.
 

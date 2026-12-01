@@ -33,7 +33,6 @@ interface EmsPayrollItem {
   paidAt: string | null;
   paymentNote: string | null;
 }
-
 interface EmsPayrollSummary {
   totalEmployees: number;
   totalFund: number;
@@ -518,4 +517,3 @@ export default function PayrollAccountingWorkspace({
     </div>
   );
 }
-

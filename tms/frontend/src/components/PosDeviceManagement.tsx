@@ -51,7 +51,7 @@ export default function PosDeviceManagement({apiBase,initialView='devices',notif
 
   const summary=data?.summary||{};
   return <div className="posdev-page">
-    <header className="posdev-hero"><div><span><Database/>AURORA_DB · QUẢN TRỊ THIẾT BỊ</span><h1>Trung tâm thiết bị POS</h1><p>Đăng ký, phê duyệt và giám sát kết nối các máy bán hàng trong toàn hệ thống Aurora Cinema.</p></div><button onClick={openCreate}><Plus/><b>Đăng ký thiết bị</b></button></header>
+    <header className="posdev-hero"><div><h1>Trung tâm thiết bị POS</h1></div><button onClick={openCreate}><Plus/><b>Đăng ký thiết bị</b></button></header>
     <section className="posdev-stats">
       <article className="all"><i><Monitor/></i><div><small>Tổng thiết bị</small><b>{Number(summary.total||0)}</b><span>{Number(summary.approved||0)} đã phê duyệt</span></div></article>
       <article className="online"><i><Activity/></i><div><small>Đang trực tuyến</small><b>{Number(summary.online||0)}</b><span>Heartbeat trong 5 phút</span></div></article>

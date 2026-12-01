@@ -19,6 +19,7 @@ export type ActiveOnlinePayment = {
   qrPayload?: string | null;
   bankId?: string | null;
   bankCode?: string | null;
+  cardType?: string | null;
   accountNo?: string | null;
   accountName?: string | null;
   transferContent?: string | null;

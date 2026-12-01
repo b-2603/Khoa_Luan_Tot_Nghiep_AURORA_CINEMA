@@ -49,21 +49,12 @@ type MembershipCard = {
   expiryNote: string;
 };
 
-type BookingHistoryItem={id:number;code:string;totalAmount:number;status:string;createdAt?:string;startsAt:string;movieTitle:string;posterUrl?:string|null;format?:string|null;ageRating?:string|null;theaterName:string;screenName:string;seats:string;paymentMethod?:string|null;paymentRef?:string|null;ticketCount?:number};
+type BookingHistoryItem={id:number;code:string;totalAmount:number;status:string;startsAt:string;movieTitle:string;theaterName:string;screenName:string;seats:string};
 type LoyaltyTransaction={id:number;order_id?:number|null;points_change:number;balance_after:number;transaction_type:string;description:string;ticket_amount?:number;product_amount?:number;ticket_rate?:number;product_rate?:number;point_value_vnd?:number;created_at:string};
 type LoyaltyOverview={member:{level:string;points:number;lifetimePoints:number;pointValueVnd:number;redeemableValue:number;ticketRate:number;productRate:number;nextLevel:string|null;nextThreshold:number|null;pointsToNext:number}|null;history:LoyaltyTransaction[]};
 
 const salesChannelLabel=(channel?:string)=>channel==='POS'?'Mua trực tiếp tại quầy':channel==='ONLINE'?'Website Aurora':channel||'—';
-const paymentMethodLabel=(method?:string)=>{
-  const m=String(method||'').toUpperCase();
-  if(m==='CASH')return 'Tiền mặt';
-  if(m==='CARD')return 'Thẻ ngân hàng';
-  if(m==='TRANSFER')return 'Chuyển khoản';
-  if(m==='VIETQR')return 'VietQR · Chuyển khoản 24/7';
-  if(m==='MOMO')return 'Ví MoMo';
-  if(m==='QR_VNPAY'||m==='VNPAY')return 'VNPAY-QR';
-  return method||'—';
-};
+const paymentMethodLabel=(method?:string)=>method==='CASH'?'Tiền mặt':method==='CARD'?'Thẻ ngân hàng':method==='TRANSFER'?'Chuyển khoản':method==='QR_VNPAY'?'VNPAY QR':method||'—';
 
 function TicketQr({ticket}:{ticket:ElectronicTicket}){
   const [src,setSrc]=useState('');
@@ -847,37 +838,16 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
               ) : <div style={{ display: 'grid', gap: 14 }}>
                 {bookings.map(booking => {
                   const isPaid = booking.status === 'PAID';
-                  const statusText = isPaid ? 'ĐÃ THANH TOÁN' : booking.status === 'PENDING' ? 'CHỜ THANH TOÁN' : booking.status === 'EXPIRED' ? 'HẾT HẠN' : booking.status === 'CANCELLED' ? 'ĐÃ HỦY' : booking.status;
-                  return <article key={booking.id} className="booking-history-card" style={{ alignItems: 'center' }}>
-                    {booking.posterUrl ? (
-                      <img src={booking.posterUrl} alt={booking.movieTitle} style={{ width: 52, height: 74, objectFit: 'cover', borderRadius: 10, flexShrink: 0, border: '1px solid #e2e8f0' }} />
-                    ) : (
-                      <div style={{ width: 52, height: 74, borderRadius: 10, background: '#fff7dd', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Ticket size={23} color="#f4c04a" /></div>
-                    )}
-                    <div style={{ flex: 1, minWidth: 230 }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: 15, fontWeight: 800, color: '#0d1b2e' }}>{booking.movieTitle}</span>
-                        {booking.ageRating && <span style={{ fontSize: 10, fontWeight: 800, padding: '1px 6px', borderRadius: 4, background: '#fef3c7', color: '#92400e' }}>{booking.ageRating}</span>}
-                        {booking.format && <span style={{ fontSize: 11, color: '#64748b', fontWeight: 600 }}>{booking.format}</span>}
-                      </div>
-                      <div style={{ fontSize: 12.5, color: '#475569', marginTop: 4 }}>{booking.theaterName} · {booking.screenName} · <strong>{formatDateTime(booking.startsAt)}</strong></div>
-                      <div style={{ fontSize: 12, color: '#64748b', marginTop: 3, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                        <span>Ghế: <strong style={{ color: '#0d1b2e' }}>{booking.seats || '—'}</strong></span>
-                        {booking.paymentMethod && <span>· {paymentMethodLabel(booking.paymentMethod)}</span>}
-                        {booking.paymentRef && <span style={{ fontFamily: 'monospace', color: '#15803d', fontWeight: 700 }}>· {booking.paymentRef}</span>}
-                      </div>
+                  return <article key={booking.id} className="booking-history-card">
+                    <div style={{ width: 48, height: 48, borderRadius: 12, background: '#fff7dd', display: 'grid', placeItems: 'center', flexShrink: 0 }}><Ticket size={23} color="#f4c04a" /></div>
+                    <div style={{ flex: 1, minWidth: 210 }}>
+                      <div style={{ fontSize: 15, fontWeight: 800, color: '#0d1b2e' }}>{booking.movieTitle}</div>
+                      <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 5 }}>{booking.theaterName} · {booking.screenName}</div>
+                      <div style={{ fontSize: 12.5, color: '#64748b', marginTop: 3 }}>{formatDateTime(booking.startsAt)} · Ghế {booking.seats || '—'}</div>
                     </div>
-                    <div style={{ minWidth: 126 }}>
-                      <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 700 }}>MÃ ĐẶT VÉ</div>
-                      <div style={{ fontWeight: 800, color: '#0d1b2e', fontSize: 13, fontFamily: 'monospace' }}>{booking.code}</div>
-                      {booking.createdAt && <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{formatDateTime(booking.createdAt)}</div>}
-                    </div>
-                    <div style={{ minWidth: 110 }}>
-                      <div style={{ fontSize: 10.5, color: '#94a3b8', fontWeight: 700 }}>TỔNG TIỀN</div>
-                      <div style={{ fontWeight: 900, color: '#b45309', fontSize: 14.5 }}>{formatMoney(booking.totalAmount)}</div>
-                      {Boolean(booking.ticketCount) && <div style={{ fontSize: 11, color: '#15803d', fontWeight: 700 }}>{booking.ticketCount} vé QR</div>}
-                    </div>
-                    <span style={{ fontSize: 11, fontWeight: 800, padding: '5px 10px', borderRadius: 20, color: isPaid ? '#166534' : booking.status === 'PENDING' ? '#92400e' : '#64748b', background: isPaid ? '#dcfce7' : booking.status === 'PENDING' ? '#fef3c7' : '#f1f5f9' }}>{statusText}</span>
+                    <div style={{ minWidth: 120 }}><div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>MÃ ĐẶT VÉ</div><div style={{ fontWeight: 800, color: '#0d1b2e', fontSize: 13 }}>{booking.code}</div></div>
+                    <div style={{ minWidth: 115 }}><div style={{ fontSize: 11, color: '#94a3b8', fontWeight: 700 }}>TỔNG TIỀN</div><div style={{ fontWeight: 800, color: '#f4c04a', fontSize: 14 }}>{formatMoney(booking.totalAmount)}</div></div>
+                    <span style={{ fontSize: 11, fontWeight: 800, padding: '5px 10px', borderRadius: 20, color: isPaid ? '#166534' : '#f4c04a', background: isPaid ? '#dcfce7' : '#fef3c7' }}>{isPaid ? 'ĐÃ THANH TOÁN' : booking.status}</span>
                     <button type="button" className="booking-detail-open" onClick={()=>void openBookingDetail(booking.id)}><QrCode size={16}/>{isPaid?'Xem vé điện tử':'Xem chi tiết'}<ChevronRight size={15}/></button>
                   </article>;
                 })}

@@ -44,8 +44,8 @@ const dateTime = (value?: string) => { const date = parseDate(value); return dat
 const time = (value?: string) => { const date = parseDate(value); return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('vi-VN', { hour: '2-digit', minute: '2-digit' }).format(date) : '—'; };
 const day = (value?: string) => { const date = parseDate(value); return date && !Number.isNaN(date.getTime()) ? new Intl.DateTimeFormat('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric' }).format(date) : '—'; };
 const statusLabel = (value?: string) => ({ PAID: 'Đã thanh toán', PENDING: 'Chờ thanh toán', CANCELLED: 'Đã hủy', EXPIRED: 'Hết hạn', VALID: 'Sẵn sàng', USED: 'Đã soát vé' }[String(value || '').toUpperCase()] || value || 'Không xác định');
-const channelLabel = (value?: string) => ({ POS: 'Quầy POS', ONLINE: 'Website', WEB: 'Website', WEBSITE: 'Website', APP: 'Ứng dụng', OTA: 'Đối tác OTA' }[String(value || '').toUpperCase()] || value || 'Chưa xác định');
-const paymentLabel = (value?: string) => ({ CASH: 'Tiền mặt', CARD: 'Thẻ ngân hàng', BANK: 'Chuyển khoản', BANK_TRANSFER: 'Chuyển khoản', VIETQR: 'VietQR (24/7)', QR_VNPAY: 'VNPAY-QR', VNPAY: 'VNPAY', MOMO: 'Ví MoMo' }[String(value || '').toUpperCase()] || value || 'Chưa ghi nhận');
+const channelLabel = (value?: string) => ({ POS: 'Quầy POS', WEB: 'Website', APP: 'Ứng dụng', OTA: 'Đối tác OTA' }[String(value || '').toUpperCase()] || value || 'Chưa xác định');
+const paymentLabel = (value?: string) => ({ CASH: 'Tiền mặt', CARD: 'Thẻ', BANK: 'Chuyển khoản', VNPAY: 'VNPay', MOMO: 'MoMo' }[String(value || '').toUpperCase()] || value || 'Chưa ghi nhận');
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'AU';
 
 function BookingDetailDrawer({ apiBase, id, theaterId, onClose }: { apiBase: string; id: number; theaterId?: number; onClose: () => void }) {

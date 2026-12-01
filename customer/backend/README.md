@@ -54,7 +54,8 @@ Public:
 - GET action=promotions
 - GET action=promotion_detail&id=1
 - GET action=ai_assistant&language=vi|en (lịch sử hội thoại, gợi ý nhanh, trạng thái tour)
-- POST action=ai_assistant (`message`, `language`) – tư vấn phim/lịch chiếu/giá vé từ dữ liệu thật
+- POST action=ai_assistant (`message`, `language`, optional `pageContext`, `clientMessageId`) - tư vấn phim, lịch chiếu, phòng chiếu và số ghế trống theo suất gần nhất (tính cả ghế đã đặt, đang giữ hoặc bị khóa) từ aurora_db.
+  - Khi gửi lại sau lỗi mạng, giữ nguyên `clientMessageId`; API trả phản hồi đã lưu mà không tạo tin nhắn trùng. Nút suất chiếu mở bước xác nhận đặt vé hiện có.
 - POST action=ai_mascot_event (`eventType`, `pose`, `trigger`) – ghi tương tác và hành vi linh vật
 
 Authentication:
@@ -115,7 +116,14 @@ Customer:
 - POST action=profile_avatar (multipart field `avatar`, JPG/PNG, tối đa 5 MB)
 - POST action=profile_avatar_delete
 - POST action=change_password
-- POST action=bookings (showtimeId, seatIds[])
+- POST action=bookings (`showtimeId`, `seatIds[]`, `combos[]`, `voucherCode`,
+  `paymentMethod=QR_VNPAY`) - tạo booking/order/giao dịch `PENDING` trong
+  `aurora_db` và trả URL chuyển hướng sang cổng VNPAY.
+- GET action=booking_detail&id={bookingId} - đọc hóa đơn và vé điện tử của
+  chính khách hàng đang đăng nhập từ `aurora_db`.
+- GET action=vnpay_return - xác minh chữ ký phản hồi và đưa khách về trang kết quả.
+- GET action=vnpay_ipn - callback server-to-server; chỉ sau IPN hợp lệ mới cập
+  nhật `PAID`, tạo chứng từ, cộng điểm và phát hành vé QR.
 - GET action=booking_history
 - POST action=apply_voucher (code, total)
 - POST action=ai_onboarding (`operation=STEP|COMPLETE|SKIP`, `step`, `stepKey`)

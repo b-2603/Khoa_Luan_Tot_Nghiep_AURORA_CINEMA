@@ -107,7 +107,13 @@ function formatScheduleDate(date: string, language: Language) {
 // URL media do WAMP trả về có thể chứa khoảng trắng trong đường dẫn dự án.
 // Mã hóa URL trước khi dùng cho thẻ img, video hoặc CSS background-image.
 function normalizeMediaUrl(value: unknown) {
-  return value ? encodeURI(String(value).trim()) : '';
+  const raw = value ? String(value).trim() : '';
+  if (!raw) return '';
+  // API values can already contain %20. Decode once before encoding so the
+  // same URL can safely pass through multiple customer views without turning
+  // %20 into %2520 and breaking local WAMP media paths.
+  try { return encodeURI(decodeURI(raw)); }
+  catch { return encodeURI(raw); }
 }
 
 /* ─── COMPONENT ─────────────────────────────────────────────── */
@@ -486,6 +492,8 @@ export default function App() {
   function handleAssistantNavigate(destination: string) {
     setBooking(null);
     if (destination === 'schedule') handleGoSchedule();
+    else if (destination === 'theaters') handleGoTheaters();
+    else if (destination === 'bookings') openAccountTab('history');
     else if (destination === 'ticket-prices') handleGoTicketPrices();
     else if (destination === 'offers') handleGoOffers();
     else if (destination === 'membership') handleGoMembership();
@@ -501,6 +509,17 @@ export default function App() {
     setCurrentPage('movies');
     setDetailMovie(moviesList.find((item: any) => Number(item.id) === Number(movie.id)) || movie);
     scrollContentToTop();
+  }
+
+  function handleAssistantShowtime(movie: any, showtime: { id: number; startsAt: string; price: number; theaterId: number; theaterName: string }) {
+    const catalogMovie = moviesList.find((item: any) => Number(item.id) === Number(movie.id));
+    const bookingMovie = catalogMovie || mapApiMovie(movie);
+    requestBooking(bookingMovie, {
+      id: Number(showtime.id),
+      theater_id: Number(showtime.theaterId),
+      starts_at: showtime.startsAt,
+      ticket_price: Number(showtime.price),
+    }, showtime.theaterName);
   }
 
   function openFooterPage(page: 'faq' | 'booking-guide' | 'privacy' | 'terms') {
@@ -522,13 +541,8 @@ export default function App() {
   }
 
   /* ── Trang đặt vé – render toàn trang, thay thế toàn bộ layout thông thường ── */
-  const urlSearchParams = new URLSearchParams(window.location.search);
-  if (urlSearchParams.get('vnp_TxnRef') && urlSearchParams.get('vnp_SecureHash')) {
-    window.location.replace(`${API_URL}?action=vnpay_return&${window.location.search.slice(1)}`);
-    return null;
-  }
-  const paymentResult = urlSearchParams.get('vnpay_result');
-  const paymentTxnRef = urlSearchParams.get('txn_ref') || '';
+  const paymentResult=new URLSearchParams(window.location.search).get('vnpay_result');
+  const paymentTxnRef=new URLSearchParams(window.location.search).get('txn_ref')||'';
   if(paymentResult)return <VnpayResultPage apiBase={API_URL} result={paymentResult} txnRef={paymentTxnRef} language={language} onHome={()=>{window.history.replaceState({},'',window.location.pathname);window.location.reload();}}/>;
 
   if (booking) {
@@ -550,7 +564,7 @@ export default function App() {
             setAuthMode('login');
           }}
         />
-        <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} />
+        <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
       </>
     );
   }
@@ -1592,7 +1606,7 @@ export default function App() {
       )}
       <SiteFooter language={language} onNavigate={openFooterPage} />
       </div>
-      <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page={authMode ? `auth-${authMode}` : footerPage ? `footer-${footerPage}` : showAccount ? 'account' : detailMovie ? 'movie-detail' : currentPage} open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} />
+      <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page={authMode ? `auth-${authMode}` : footerPage ? `footer-${footerPage}` : showAccount ? 'account' : detailMovie ? 'movie-detail' : currentPage} open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
       {pendingBooking && !authMode && <BookingConfirmationModal
         movie={pendingBooking.movie}
         showtime={pendingBooking.showtime}

@@ -1,0 +1,74 @@
+.acct-dashboard { display: grid; gap: 15px; color: #173552; }
+.acct-panel { min-width: 0; border: 1px solid #dce6f0; border-radius: 12px; background: #fff; box-shadow: 0 4px 16px #1937550b; }
+.acct-toolbar, .acct-toolbar form, .acct-presets, .acct-context { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.acct-toolbar { justify-content: space-between; padding: 11px 15px; }
+.acct-toolbar form { align-items: end; }
+.acct-toolbar-icon { align-self: center; color: #2764a6; }
+.acct-toolbar label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; }
+.acct-toolbar input { min-height: 37px; padding: 5px 8px; border: 1px solid #cddaea; border-radius: 8px; background: #f8fafd; color: #244660; font: inherit; }
+.acct-btn, .acct-link { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 1px solid #d0dcee; border-radius: 8px; background: #fff; color: #24578c; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.acct-btn { min-height: 37px; padding: 0 11px; }
+.acct-btn.primary { border-color: #225ca2; color: #fff; background: #225ca2; }
+.acct-btn:disabled { opacity: .55; cursor: default; }
+.acct-btn:hover:not(:disabled) { box-shadow: inset 0 0 0 2px #3c7abb3b; }
+.acct-link { padding: 4px 0; border: 0; background: transparent; white-space: nowrap; }
+.acct-link:hover { text-decoration: underline; }
+.acct-context { color: #526980; font-size: 12px; }
+.acct-context span { display: inline-flex; align-items: center; gap: 6px; }
+.acct-context svg { color: #326ca7; }
+.acct-context .acct-link { margin-left: auto; }
+.acct-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; }
+.acct-metric { display: flex; align-items: flex-start; gap: 10px; padding: 14px; }
+.acct-icon { display: grid; width: 38px; height: 38px; flex: none; place-items: center; border-radius: 9px; }
+.acct-icon.blue { background: #e8f1fd; color: #205da2; }
+.acct-icon.green { background: #e3f4ed; color: #206b54; }
+.acct-icon.violet { background: #f0eafb; color: #6643a2; }
+.acct-icon.amber { background: #fff1db; color: #8a5817; }
+.acct-metric div { display: grid; min-width: 0; gap: 5px; }
+.acct-metric div > span, .acct-metric small { color: #526980; font-size: 12px; }
+.acct-metric strong { color: #123657; font-size: 20px; overflow-wrap: anywhere; }
+.acct-analysis, .acct-detail { display: grid; gap: 12px; }
+.acct-analysis { grid-template-columns: minmax(0,1.75fr) minmax(0,1fr); }
+.acct-detail { grid-template-columns: minmax(0,1fr) minmax(0,1.45fr); }
+.acct-section > header { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 13px 15px; border-bottom: 1px solid #e3ebf3; }
+.acct-section > header h2 { margin: 0; color: #1a3d60; font-size: 15px; }
+.acct-section > header span { color: #526b83; font-size: 12px; }
+.acct-empty, .acct-state { display: flex; min-height: 105px; align-items: center; justify-content: center; gap: 8px; margin: 0; padding: 12px; color: #506a82; text-align: center; font-size: 13px; }
+.acct-spin { animation: acct-spin .85s linear infinite; }
+@keyframes acct-spin { to { transform: rotate(360deg); } }
+.acct-legend, .acct-trend-detail { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 10px 15px; color: #48647f; font-size: 12px; }
+.acct-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.acct-legend i { width: 9px; height: 9px; border-radius: 3px; background: #2d69b2; }
+.acct-legend span:nth-child(2) i { background: #20846d; }
+.acct-chart-scroll { overflow-x: auto; padding: 3px 15px; }
+.acct-chart { display: grid; gap: 2px; }
+.acct-chart button { display: grid; width: 100%; min-width: 0; justify-items: center; gap: 5px; padding: 4px 1px; border: 0; border-radius: 5px; color: #4e6881; background: #fff; cursor: pointer; }
+.acct-chart button:hover, .acct-chart button[aria-pressed="true"] { background: #edf4fb; color: #204a75; }
+.acct-bars { position: relative; display: block; width: 100%; max-width: 39px; height: 128px; border-bottom: 1px solid #d9e5f0; }
+.acct-bars i { position: absolute; left: 9%; width: 36%; border-radius: 3px 3px 0 0; background: #2d69b2; }
+.acct-bars i:nth-child(2) { left: 53%; background: #20846d; }
+.acct-chart small { font-size: 10px; }
+.acct-trend-detail { min-height: 36px; margin-top: 5px; border-top: 1px solid #e3ebf3; }
+.acct-trend-detail :is(b,strong) { color: #1a3958; }
+.acct-methods, .acct-work { margin: 0; padding: 0; list-style: none; }
+.acct-methods li { display: grid; gap: 5px; padding: 11px 15px; font-size: 13px; }
+.acct-methods li + li, .acct-work li + li { border-top: 1px solid #e7eef6; }
+.acct-methods li > div:first-child { display: flex; justify-content: space-between; gap: 8px; }
+.acct-methods small, .acct-work small, .acct-table small { color: #536b82; font-size: 12px; }
+.acct-method-track { height: 6px; overflow: hidden; border-radius: 8px; background: #e8f0f8; }
+.acct-method-track i { display: block; height: 100%; border-radius: inherit; background: #2f73bd; }
+.acct-work li > :is(button,div) { display: grid; width: 100%; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 8px; padding: 9px 12px; border: 0; color: #214765; background: #fff; text-align: left; font: inherit; font-size: 13px; }
+.acct-work button { cursor: pointer; }
+.acct-work button:hover { background: #f4f8fd; }
+.acct-work small, .acct-table small { display: block; margin-top: 3px; }
+.acct-work .acct-icon { width: 30px; height: 30px; }
+.acct-work li strong { min-width: 22px; text-align: right; color: #215a94; font-size: 15px; }
+.acct-table-wrap { overflow: auto; }
+.acct-table { width: 100%; min-width: 495px; border-collapse: collapse; font-size: 13px; }
+.acct-table :is(th,td) { padding: 9px 11px; border-bottom: 1px solid #e4ecf5; text-align: left; white-space: nowrap; }
+.acct-table th { background: #f0f5fb; color: #3a5774; }
+.acct-table :is(th,td):last-child { text-align: right; }
+.acct-dashboard :focus-visible { outline: 2px solid #4079b9; outline-offset: 2px; }
+@media (max-width: 1020px) { .acct-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } .acct-detail { grid-template-columns: 1fr; } }
+@media (max-width: 680px) { .acct-analysis { grid-template-columns: 1fr; } .acct-metrics { gap: 6px; } .acct-metric { padding: 9px; gap: 6px; } .acct-metric strong { font-size: 17px; } }
+@media (max-width: 390px) { .acct-metrics { grid-template-columns: 1fr; } }
