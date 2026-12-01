@@ -27,6 +27,8 @@ export interface DetectedFaceBox {
   occlusionReason?: string;
   /** Descriptor của khung hình hiện tại (nếu bắt được mặt) */
   descriptor?: number[];
+  /** Tỉ lệ độ mở mắt trung bình (EAR - Eye Aspect Ratio) phục vụ xác thực chớp mắt Liveness */
+  eyeAspectRatio?: number;
 }
 
 const STORAGE_KEYS = {
@@ -109,7 +111,7 @@ export function getAuthorizedWifiConfig(): NetworkConfig {
   } catch (e) { }
 
   return {
-    authorizedIp: '192.168.1.74',
+    authorizedIp: '192.168.1.5',
     updatedAt: new Date().toISOString(),
     wifiSsidName: 'AURORA-CINEMA-STAFF-5G',
   };
@@ -479,12 +481,23 @@ export async function detectFaceInRealtime(video: HTMLVideoElement): Promise<Det
       };
     }
 
+    const pts = result.landmarks.positions;
+    const calcEar = (idx: number[]) => {
+      if (!pts || pts.length < 48) return 0.3;
+      const dist = (a: number, b: number) => Math.hypot(pts[a].x - pts[b].x, pts[a].y - pts[b].y);
+      const horiz = dist(idx[0], idx[3]);
+      if (horiz <= 0.001) return 0.3;
+      return (dist(idx[1], idx[5]) + dist(idx[2], idx[4])) / (2 * horiz);
+    };
+    const ear = Math.round(((calcEar([36, 37, 38, 39, 40, 41]) + calcEar([42, 43, 44, 45, 46, 47])) / 2) * 1000) / 1000;
+
     return {
       hasFace: true,
       box: { x: box.x, y: box.y, width: box.width, height: box.height },
       confidence,
       isOccluded: false,
-      descriptor: Array.from(result.descriptor)
+      descriptor: Array.from(result.descriptor),
+      eyeAspectRatio: ear
     };
   } catch (e) {
     console.error('Face detection error', e);

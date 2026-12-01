@@ -698,9 +698,9 @@ function aurora_concession_catalog($db) {
     if (!aurora_ensure_product_channel_prices($db)) return $catalog;
     // Customer chỉ được mua combo. Giá luôn lấy từ cột dành riêng cho
     // website, không tin giá do trình duyệt gửi lên.
-    $result = $db->query("SELECT sku,name,COALESCE(NULLIF(customer_price,0),price+10000) price,category FROM products WHERE status='active' AND stock_quantity>0 AND LOWER(TRIM(category))='combo' ORDER BY name");
+    $result = $db->query("SELECT sku,name,COALESCE(NULLIF(customer_price,0),price+10000) price,COALESCE(NULLIF(description,''),category) description,COALESCE(image_url,'') image_url FROM products WHERE status='active' AND stock_quantity>0 AND LOWER(TRIM(category))='combo' ORDER BY name");
     if ($result) while ($row = $result->fetch_assoc()) {
-        $catalog[$row['sku']] = array('name' => $row['name'], 'price' => (float)$row['price'], 'description' => $row['category']);
+        $catalog[$row['sku']] = array('name' => $row['name'], 'price' => (float)$row['price'], 'description' => $row['description'], 'image_url' => $row['image_url']);
     }
     return $catalog;
 }
@@ -783,23 +783,201 @@ function aurora_ensure_online_payments($db) {
 }
 
 function aurora_vnpay_config() {
-    global $db;
-    $mode=strtolower(trim((string)aurora_get_system_config($db,'vnpay_mode','sandbox')));if($mode!=='production')$mode='sandbox';
-    $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';$defaultIpn=$scheme.'://'.$host.$script.'?action=vnpay_ipn';
-    $paymentUrl=trim((string)aurora_get_system_config($db,'vnpay_payment_url',$mode==='production'?'https://pay.vnpay.vn/vpcpay.html':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html'));
-    // Requests sent to the legacy vnpaytest host are currently rejected by
-    // VNPAY's WAF before the payment API can validate them. Always use the
-    // sandbox endpoint published for Payment Gateway 2.1.0.
-    if($mode==='sandbox'&&strtolower((string)parse_url($paymentUrl,PHP_URL_HOST))==='sandbox.vnpaytest.vn')$paymentUrl='https://sandbox.vnpayment.vn/paymentv2/vpcpay.html';
+    $mode=strtolower(trim((string)aurora_env('VNPAY_MODE','sandbox')));if($mode!=='production')$mode='sandbox';
+    $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';$defaultIpn=$scheme.'://'.$host.$script.'?action=vnpay_ipn';$defaultReturn=$scheme.'://'.$host.$script.'?action=vnpay_return';
     return array(
         'mode'=>$mode,
-        'tmn_code'=>trim((string)aurora_get_system_config($db,'vnpay_tmn_code','')),
-        'hash_secret'=>trim((string)aurora_get_system_config($db,'vnpay_hash_secret','')),
-        'payment_url'=>$paymentUrl,
-        'return_url'=>trim((string)aurora_get_system_config($db,'vnpay_return_url','')),
-        'ipn_url'=>trim((string)aurora_get_system_config($db,'vnpay_ipn_url',$defaultIpn)),
-        'frontend_url'=>rtrim((string)aurora_get_system_config($db,'customer_frontend_url','http://localhost:3000'),'/')
+        'tmn_code'=>trim((string)aurora_env('VNPAY_TMN_CODE','')),
+        'hash_secret'=>trim((string)aurora_env('VNPAY_HASH_SECRET','')),
+        'payment_url'=>trim((string)aurora_env('VNPAY_PAYMENT_URL',$mode==='production'?'https://pay.vnpay.vn/vpcpay.html':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')),
+        'return_url'=>trim((string)aurora_env('VNPAY_RETURN_URL',$defaultReturn)),
+        'ipn_url'=>trim((string)aurora_env('VNPAY_IPN_URL',$defaultIpn)),
+        'confirm_on_return'=>strtolower(trim((string)aurora_env('VNPAY_CONFIRM_ON_RETURN',$mode==='sandbox'?'true':'false')))==='true',
+        'frontend_url'=>rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL','http://localhost:3000'),'/')
     );
+}
+
+function aurora_vietqr_config() {
+    $bankId=strtoupper(trim((string)aurora_env('VIETQR_BANK_ID','MB')));
+    $accountNo=trim((string)aurora_env('VIETQR_ACCOUNT_NO','0328754062'));
+    $accountName=trim((string)aurora_env('VIETQR_ACCOUNT_NAME','AURORA CINEMA'));
+    $template=trim((string)aurora_env('VIETQR_TEMPLATE','compact2'));
+    $sepayToken=trim((string)aurora_env('SEPAY_API_TOKEN',''));
+    $sepaySecret=trim((string)aurora_env('SEPAY_WEBHOOK_SECRET',''));
+    return array(
+        'bank_id'=>$bankId,
+        'account_no'=>$accountNo,
+        'account_name'=>$accountName,
+        'template'=>$template!==''?$template:'compact2',
+        'sepay_token'=>$sepayToken,
+        'sepay_secret'=>$sepaySecret,
+        'sepay_enabled'=>$sepayToken!==''||$sepaySecret!==''
+    );
+}
+
+function aurora_momo_config() {
+    $mode=strtolower(trim((string)aurora_env('MOMO_MODE','sepay_qr')));
+    if(!in_array($mode,array('production','sandbox','sepay_qr'),true))$mode='sepay_qr';
+    $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';
+    return array(
+        'mode'=>$mode,
+        'partner_code'=>trim((string)aurora_env('MOMO_PARTNER_CODE','')),
+        'access_key'=>trim((string)aurora_env('MOMO_ACCESS_KEY','')),
+        'secret_key'=>trim((string)aurora_env('MOMO_SECRET_KEY','')),
+        'request_type'=>trim((string)aurora_env('MOMO_REQUEST_TYPE',$mode==='production'?'captureWallet':'payWithATM')),
+        'endpoint'=>trim((string)aurora_env('MOMO_ENDPOINT',$mode==='production'?'https://payment.momo.vn/v2/gateway/api/create':'https://test-payment.momo.vn/v2/gateway/api/create')),
+        'return_url'=>trim((string)aurora_env('MOMO_RETURN_URL',$scheme.'://'.$host.$script.'?action=momo_return')),
+        'ipn_url'=>trim((string)aurora_env('MOMO_IPN_URL',$scheme.'://'.$host.$script.'?action=momo_ipn')),
+        'frontend_url'=>rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL','http://localhost:3000'),'/')
+    );
+}
+
+function aurora_payment_simulation_enabled() {
+    $raw=strtolower(trim((string)aurora_env('PAYMENT_ALLOW_SANDBOX_SIMULATION','true')));
+    return $raw!=='false'&&$raw!=='0'&&$raw!=='off';
+}
+
+function aurora_vietqr_image_url($txnRef,$amount,$templateOverride=null) {
+    $cfg=aurora_vietqr_config();
+    $bank=rawurlencode($cfg['bank_id']);
+    $acc=rawurlencode($cfg['account_no']);
+    $tpl=rawurlencode($templateOverride!==null&&$templateOverride!==''?$templateOverride:$cfg['template']);
+    $qs=http_build_query(array('amount'=>(int)round($amount),'addInfo'=>$txnRef,'accountName'=>$cfg['account_name']));
+    return "https://img.vietqr.io/image/{$bank}-{$acc}-{$tpl}.png?{$qs}";
+}
+
+function aurora_momo_create_payment($txnRef,$amount,$orderInfo) {
+    $cfg=aurora_momo_config();
+    if($cfg['partner_code']===''||$cfg['access_key']===''||$cfg['secret_key']==='')return false;
+    $requestId=$txnRef.'_'.time();
+    $requestType=$cfg['request_type']!==''?$cfg['request_type']:'payWithATM';
+    $extraData='';
+    $amountStr=(string)(int)round($amount);
+    $rawHash="accessKey={$cfg['access_key']}&amount={$amountStr}&extraData={$extraData}&ipnUrl={$cfg['ipn_url']}&orderId={$txnRef}&orderInfo={$orderInfo}&partnerCode={$cfg['partner_code']}&redirectUrl={$cfg['return_url']}&requestId={$requestId}&requestType={$requestType}";
+    $signature=hash_hmac('sha256',$rawHash,$cfg['secret_key']);
+    $payload=array(
+        'partnerCode'=>$cfg['partner_code'],'partnerName'=>'Aurora Cinema','storeId'=>'AuroraCinema',
+        'requestId'=>$requestId,'amount'=>(int)round($amount),'orderId'=>$txnRef,'orderInfo'=>$orderInfo,
+        'redirectUrl'=>$cfg['return_url'],'ipnUrl'=>$cfg['ipn_url'],'lang'=>'vi','extraData'=>$extraData,
+        'requestType'=>$requestType,'signature'=>$signature
+    );
+    if(!function_exists('curl_init'))return false;
+    $ch=curl_init($cfg['endpoint']);
+    curl_setopt($ch,CURLOPT_POST,true);
+    curl_setopt($ch,CURLOPT_POSTFIELDS,json_encode($payload));
+    curl_setopt($ch,CURLOPT_HTTPHEADER,array('Content-Type: application/json'));
+    curl_setopt($ch,CURLOPT_RETURNTRANSFER,true);curl_setopt($ch,CURLOPT_SSL_VERIFYPEER,false);
+    curl_setopt($ch,CURLOPT_TIMEOUT,12);
+    $res=curl_exec($ch);
+    curl_close($ch);
+    if(!$res)return false;
+    $decoded=json_decode($res,true);
+    if(!is_array($decoded)||empty($decoded['payUrl']))return false;
+    return array('payUrl'=>$decoded['payUrl'],'qrCodeUrl'=>isset($decoded['qrCodeUrl'])?$decoded['qrCodeUrl']:'');
+}
+
+function aurora_finalize_online_payment($db,$txnRef,$paidAmount,$meta=array()) {
+    $safe=$db->real_escape_string($txnRef);
+    $db->autocommit(false);
+    try {
+        $result=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,pt.user_id,pt.provider,pt.amount,pt.status,b.booking_code FROM online_payment_transactions pt INNER JOIN bookings b ON b.id=pt.booking_id WHERE pt.txn_ref='{$safe}' LIMIT 1 FOR UPDATE");
+        if(!$result||!($row=$result->fetch_assoc()))throw new Exception('ORDER_NOT_FOUND');
+        if($paidAmount>0&&abs((float)$row['amount']-(float)$paidAmount)>1)throw new Exception('INVALID_AMOUNT');
+        $bookingId=(int)$row['booking_id'];
+        if($row['status']==='PAID'){
+            aurora_issue_booking_tickets($db,$bookingId,$row['booking_code'],'PAID');
+            $db->commit();$db->autocommit(true);
+            return array('ok'=>true,'already'=>true,'status'=>'PAID','booking_id'=>$bookingId);
+        }
+        if($row['status']!=='PENDING'){
+            $db->commit();$db->autocommit(true);
+            return array('ok'=>false,'already'=>true,'status'=>$row['status'],'booking_id'=>$bookingId);
+        }
+        $id=(int)$row['id'];$orderId=(int)$row['order_id'];$userId=(int)$row['user_id'];
+        $now=$db->real_escape_string(aurora_vietnam_now());
+        $transactionNo=$db->real_escape_string(isset($meta['provider_transaction_no'])?(string)$meta['provider_transaction_no']:'AUTO'.date('ymdHis'));
+        $bank=$db->real_escape_string(isset($meta['bank_code'])?(string)$meta['bank_code']:$row['provider']);
+        $card=$db->real_escape_string(isset($meta['card_type'])?(string)$meta['card_type']:'AUTO');
+        $responseEsc=$db->real_escape_string(isset($meta['response_code'])?(string)$meta['response_code']:'00');
+        $statusEsc=$db->real_escape_string(isset($meta['transaction_status'])?(string)$meta['transaction_status']:'00');
+        $payDate=$db->real_escape_string(isset($meta['pay_date'])?(string)$meta['pay_date']:date('YmdHis'));
+        $raw=$db->real_escape_string(json_encode($meta));
+        if(!$db->query("UPDATE online_payment_transactions SET status='PAID',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',paid_at='{$now}',ipn_received_at=COALESCE(ipn_received_at,'{$now}'),last_callback_at='{$now}',callback_count=callback_count+1,updated_at='{$now}' WHERE id={$id} AND status='PENDING'")||$db->affected_rows!==1)throw new Exception('UPDATE_FAILED');
+        if(!$db->query("UPDATE bookings SET status='PAID',updated_at='{$now}' WHERE id={$bookingId}"))throw new Exception('UPDATE_FAILED');
+        if(!$db->query("UPDATE orders SET status='PAID',amount_received=total_amount,updated_at='{$now}' WHERE id={$orderId}"))throw new Exception('UPDATE_FAILED');
+        $providerUpper=strtoupper((string)$row['provider']);
+        $method=$providerUpper==='VIETQR'?'VIETQR':($providerUpper==='MOMO'?'MOMO':'QR_VNPAY');
+        $finalAmount=(float)$row['amount'];
+        $stmt=$db->prepare('INSERT IGNORE INTO payments(order_id,method,amount,reference_code,created_at) VALUES(?,?,?,?,?)');
+        if($stmt){$stmt->bind_param('isdss',$orderId,$method,$finalAmount,$txnRef,$now);$stmt->execute();$stmt->close();}
+        // Tự động phát hành vé điện tử (QR check-in) ngay lập tức khi nhận được tiền
+        if(!aurora_issue_booking_tickets($db,$bookingId,$row['booking_code'],'PAID'))throw new Exception('TICKET_ISSUE_FAILED');
+        aurora_award_booking_points($db,$userId,$bookingId,$finalAmount);
+        $db->commit();$db->autocommit(true);
+        if(file_exists(__DIR__.'/aurora_mailer.php')){require_once __DIR__.'/aurora_mailer.php';@aurora_send_booking_eticket_email($db,$bookingId);}
+        return array('ok'=>true,'already'=>false,'status'=>'PAID','booking_id'=>$bookingId);
+    }catch(Exception $exception){
+        $db->rollback();$db->autocommit(true);throw $exception;
+    }
+}
+
+function aurora_sepay_poll_match($db,$txnRef,$expectedAmount) {
+    $cfg=aurora_vietqr_config();
+    if($cfg['sepay_token']===''||!function_exists('curl_init'))return false;
+    $url='https://my.sepay.vn/userapi/transactions/list?account_number='.rawurlencode($cfg['account_no']).'&limit=20';
+    $ch=curl_init($url);
+    curl_setopt($ch,CURLOPT_HTTPHEADER,array('Authorization: Bearer '.$cfg['sepay_token'],'Accept: application/json'));
+    curl_setopt($ch,CURLOPT_RETURNTRANSFER,true);curl_setopt($ch,CURLOPT_SSL_VERIFYPEER,false);
+    curl_setopt($ch,CURLOPT_TIMEOUT,4);
+    $res=curl_exec($ch);
+    $httpCode=(int)curl_getinfo($ch,CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    if(!$res||$httpCode<200||$httpCode>=300)return false;
+    $decoded=json_decode($res,true);
+    $items=isset($decoded['transactions'])&&is_array($decoded['transactions'])?$decoded['transactions']:array();
+    $needle=strtoupper($txnRef);
+    foreach($items as $tx){
+        $amountIn=isset($tx['amount_in'])?(float)$tx['amount_in']:0;
+        $content=strtoupper((string)(isset($tx['transaction_content'])?$tx['transaction_content']:''));
+        if($amountIn>=$expectedAmount-1&&strpos($content,$needle)!==false){
+            aurora_finalize_online_payment($db,$txnRef,$amountIn,array(
+                'source'=>'SEPAY_AUTO_POLL',
+                'provider_transaction_no'=>isset($tx['id'])?'SEPAY-'.$tx['id']:'SEPAY-'.date('ymdHis'),
+                'bank_code'=>isset($tx['bank_brand_name'])?$tx['bank_brand_name']:$cfg['bank_id'],
+                'card_type'=>'VIETQR',
+                'pay_date'=>isset($tx['transaction_date'])?$tx['transaction_date']:aurora_vietnam_now(),
+                'raw_tx'=>$tx
+            ));
+            return true;
+        }
+    }
+    return false;
+}
+
+function aurora_booking_tickets_list($db,$bookingId) {
+    $bookingId=(int)$bookingId;
+    $ticketsBySeat=array();
+    $ticketResult=$db->query("SELECT booking_seat_id,ticket_code,qr_token,status,issued_at,checked_in_at FROM customer_booking_tickets WHERE booking_id={$bookingId} ORDER BY id");
+    while($ticketResult&&($ticket=$ticketResult->fetch_assoc()))$ticketsBySeat[(int)$ticket['booking_seat_id']]=$ticket;
+    $tickets=array();
+    $seatResult=$db->query("SELECT bs.id booking_seat_id,bs.price,se.seat_row,se.seat_number,se.seat_type FROM booking_seats bs INNER JOIN seats se ON se.id=bs.seat_id WHERE bs.booking_id={$bookingId} ORDER BY se.seat_row,se.seat_number");
+    while($seatResult&&($seat=$seatResult->fetch_assoc())){
+        $seatId=(int)$seat['booking_seat_id'];
+        if(isset($ticketsBySeat[$seatId])){
+            $ticket=$ticketsBySeat[$seatId];
+            $tickets[]=array(
+                'code'=>$ticket['ticket_code'],
+                'seat'=>$seat['seat_row'].$seat['seat_number'],
+                'seatType'=>$seat['seat_type'],
+                'price'=>(float)$seat['price'],
+                'status'=>$ticket['status'],
+                'issuedAt'=>$ticket['issued_at'],
+                'checkedInAt'=>$ticket['checked_in_at'],
+                'qrPayload'=>'AURORA|TICKET|'.$ticket['ticket_code'].'|'.$ticket['qr_token']
+            );
+        }
+    }
+    return $tickets;
 }
 
 function aurora_vnpay_client_ip() {
@@ -821,7 +999,7 @@ function aurora_vnpay_query($params) {
 }
 
 function aurora_vnpay_signature($params,$secret) {
-    unset($params['vnp_SecureHash']);unset($params['vnp_SecureHashType']);return hash_hmac('sha512',aurora_vnpay_query($params),$secret);
+    $filtered=array();foreach($params as $k=>$v){if(strpos((string)$k,'vnp_')===0&&$k!=='vnp_SecureHash'&&$k!=='vnp_SecureHashType')$filtered[$k]=$v;}return hash_hmac('sha512',aurora_vnpay_query($filtered),$secret);
 }
 
 function aurora_vnpay_verified($params,$secret) {
@@ -830,28 +1008,40 @@ function aurora_vnpay_verified($params,$secret) {
 
 function aurora_vnpay_payment_url($txnRef,$amount,$expiresAt) {
     $config=aurora_vnpay_config();if($config['tmn_code']===''||$config['hash_secret']===''||$config['return_url']==='')return false;
-    $zone=new DateTimeZone('Asia/Ho_Chi_Minh');$createdAt=new DateTime('now',$zone);
-    try{$expireAt=new DateTime((string)$expiresAt,$zone);}catch(Exception $exception){return false;}
-    $minimumExpireAt=clone $createdAt;$minimumExpireAt->modify('+15 minutes');
-    if($expireAt<$minimumExpireAt)$expireAt=$minimumExpireAt;
-    $ip=aurora_vnpay_client_ip();
-    $params=array('vnp_Version'=>'2.1.0','vnp_Command'=>'pay','vnp_TmnCode'=>$config['tmn_code'],'vnp_Amount'=>(string)round($amount*100),'vnp_CurrCode'=>'VND','vnp_TxnRef'=>$txnRef,'vnp_OrderInfo'=>'Thanh toan ve Aurora Cinema '.$txnRef,'vnp_OrderType'=>'other','vnp_Locale'=>'vn','vnp_ReturnUrl'=>$config['return_url'],'vnp_IpAddr'=>$ip,'vnp_CreateDate'=>$createdAt->format('YmdHis'),'vnp_ExpireDate'=>$expireAt->format('YmdHis'));
+    $ip=aurora_vnpay_client_ip();$now=aurora_vietnam_now();
+    $params=array('vnp_Version'=>'2.1.0','vnp_Command'=>'pay','vnp_TmnCode'=>$config['tmn_code'],'vnp_Amount'=>(string)round($amount*100),'vnp_CurrCode'=>'VND','vnp_TxnRef'=>$txnRef,'vnp_OrderInfo'=>'Thanh toan ve Aurora Cinema '.$txnRef,'vnp_OrderType'=>'other','vnp_Locale'=>'vn','vnp_ReturnUrl'=>$config['return_url'],'vnp_IpAddr'=>$ip,'vnp_CreateDate'=>date('YmdHis',strtotime($now)),'vnp_ExpireDate'=>date('YmdHis',strtotime($expiresAt)));
     $query=aurora_vnpay_query($params);$signature=hash_hmac('sha512',$query,$config['hash_secret']);return $config['payment_url'].'?'.$query.'&vnp_SecureHash='.$signature;
 }
 
 function aurora_vnpay_complete($db,$params) {
     $txnRef=isset($params['vnp_TxnRef'])?trim((string)$params['vnp_TxnRef']):'';$amount=isset($params['vnp_Amount'])?((float)$params['vnp_Amount']/100):0;$response=isset($params['vnp_ResponseCode'])?(string)$params['vnp_ResponseCode']:'';$transactionStatus=isset($params['vnp_TransactionStatus'])?(string)$params['vnp_TransactionStatus']:'';
-    if(!aurora_ensure_booking_tickets($db))throw new Exception('TICKET_SCHEMA_UNAVAILABLE');
     $safe=$db->real_escape_string($txnRef);$db->autocommit(false);
-    try{$result=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,pt.user_id,pt.amount,pt.status,o.voucher_code,b.booking_code FROM online_payment_transactions pt INNER JOIN orders o ON o.id=pt.order_id INNER JOIN bookings b ON b.id=pt.booking_id WHERE pt.txn_ref='{$safe}' LIMIT 1 FOR UPDATE");if(!$result||!($row=$result->fetch_assoc()))throw new Exception('ORDER_NOT_FOUND');if(abs((float)$row['amount']-$amount)>0.001)throw new Exception('INVALID_AMOUNT');
-        if($row['status']==='PAID'){if(!aurora_issue_booking_tickets($db,(int)$row['booking_id'],$row['booking_code'],'PAID'))throw new Exception('TICKET_ISSUE_FAILED');$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>true,'status'=>'PAID','booking_id'=>(int)$row['booking_id']);}
+    try{$result=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,pt.user_id,pt.amount,pt.status,o.voucher_code FROM online_payment_transactions pt INNER JOIN orders o ON o.id=pt.order_id WHERE pt.txn_ref='{$safe}' LIMIT 1 FOR UPDATE");if(!$result||!($row=$result->fetch_assoc()))throw new Exception('ORDER_NOT_FOUND');if(abs((float)$row['amount']-$amount)>0.001)throw new Exception('INVALID_AMOUNT');
+        if($row['status']==='PAID'){$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>true,'status'=>'PAID','booking_id'=>(int)$row['booking_id']);}
         if($row['status']!=='PENDING'){$db->commit();$db->autocommit(true);return array('ok'=>false,'already'=>true,'status'=>$row['status'],'booking_id'=>(int)$row['booking_id']);}
         $id=(int)$row['id'];$bookingId=(int)$row['booking_id'];$orderId=(int)$row['order_id'];$userId=(int)$row['user_id'];$raw=$db->real_escape_string(json_encode($params));$transactionNo=$db->real_escape_string(isset($params['vnp_TransactionNo'])?(string)$params['vnp_TransactionNo']:'');$bank=$db->real_escape_string(isset($params['vnp_BankCode'])?(string)$params['vnp_BankCode']:'');$card=$db->real_escape_string(isset($params['vnp_CardType'])?(string)$params['vnp_CardType']:'');$payDate=$db->real_escape_string(isset($params['vnp_PayDate'])?(string)$params['vnp_PayDate']:'');$responseEsc=$db->real_escape_string($response);$statusEsc=$db->real_escape_string($transactionStatus);
-        if($response==='00'&&$transactionStatus==='00'){$now=$db->real_escape_string(aurora_vietnam_now());if(!$db->query("UPDATE online_payment_transactions SET status='PAID',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',paid_at='{$now}',updated_at='{$now}' WHERE id={$id} AND status='PENDING'")||$db->affected_rows!==1)throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE bookings SET status='PAID',updated_at='{$now}' WHERE id={$bookingId}"))throw new Exception('UPDATE_FAILED');if(!$db->query("UPDATE orders SET status='PAID',amount_received=total_amount,updated_at='{$now}' WHERE id={$orderId}"))throw new Exception('UPDATE_FAILED');$method='QR_VNPAY';$reference=$txnRef;$paidAmount=(float)$row['amount'];$stmt=$db->prepare('INSERT INTO payments(order_id,method,amount,reference_code,created_at) VALUES(?,?,?,?,?)');if(!$stmt)throw new Exception('UPDATE_FAILED');$stmt->bind_param('isdss',$orderId,$method,$paidAmount,$reference,$now);if(!$stmt->execute()){ $stmt->close();throw new Exception('UPDATE_FAILED');}$stmt->close();aurora_award_booking_points($db,$userId,$bookingId,$paidAmount);if(!aurora_issue_booking_tickets($db,$bookingId,$row['booking_code'],'PAID'))throw new Exception('TICKET_ISSUE_FAILED');$db->commit();$db->autocommit(true);return array('ok'=>true,'already'=>false,'status'=>'PAID','booking_id'=>$bookingId);}
+        if($response==='00'&&$transactionStatus==='00'){
+            $bookingCodeRow=$db->query("SELECT booking_code FROM bookings WHERE id={$bookingId} LIMIT 1");
+            $bookingCodeVal=($bookingCodeRow&&($bc=$bookingCodeRow->fetch_assoc()))?$bc['booking_code']:$txnRef;
+            $now=$db->real_escape_string(aurora_vietnam_now());
+            if(!$db->query("UPDATE online_payment_transactions SET status='PAID',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',paid_at='{$now}',updated_at='{$now}' WHERE id={$id} AND status='PENDING'")||$db->affected_rows!==1)throw new Exception('UPDATE_FAILED');
+            if(!$db->query("UPDATE bookings SET status='PAID',updated_at='{$now}' WHERE id={$bookingId}"))throw new Exception('UPDATE_FAILED');
+            if(!$db->query("UPDATE orders SET status='PAID',amount_received=total_amount,updated_at='{$now}' WHERE id={$orderId}"))throw new Exception('UPDATE_FAILED');
+            $method='QR_VNPAY';$reference=$txnRef;$paidAmount=(float)$row['amount'];
+            $stmt=$db->prepare('INSERT IGNORE INTO payments(order_id,method,amount,reference_code,created_at) VALUES(?,?,?,?,?)');
+            if(!$stmt)throw new Exception('UPDATE_FAILED');
+            $stmt->bind_param('isdss',$orderId,$method,$paidAmount,$reference,$now);
+            if(!$stmt->execute()){ $stmt->close();throw new Exception('UPDATE_FAILED');}
+            $stmt->close();
+            if(!aurora_issue_booking_tickets($db,$bookingId,$bookingCodeVal,'PAID'))throw new Exception('TICKET_ISSUE_FAILED');
+            aurora_award_booking_points($db,$userId,$bookingId,$paidAmount);
+            $db->commit();$db->autocommit(true);
+            if(file_exists(__DIR__.'/aurora_mailer.php')){require_once __DIR__.'/aurora_mailer.php';@aurora_send_booking_eticket_email($db,$bookingId);}
+            return array('ok'=>true,'already'=>false,'status'=>'PAID','booking_id'=>$bookingId);
+        }
         $now=$db->real_escape_string(aurora_vietnam_now());$db->query("UPDATE online_payment_transactions SET status='FAILED',provider_transaction_no='{$transactionNo}',bank_code='{$bank}',card_type='{$card}',response_code='{$responseEsc}',transaction_status='{$statusEsc}',pay_date='{$payDate}',raw_response='{$raw}',failed_at='{$now}',updated_at='{$now}' WHERE id={$id}");$db->query("UPDATE bookings SET status='CANCELLED',updated_at='{$now}' WHERE id={$bookingId}");$db->query("UPDATE orders SET status='CANCELLED',updated_at='{$now}' WHERE id={$orderId}");if($row['voucher_code']!==null&&$row['voucher_code']!==''){$voucher=$db->real_escape_string($row['voucher_code']);$db->query("UPDATE vouchers SET used_count=GREATEST(0,used_count-1),updated_at=NOW() WHERE code='{$voucher}'");}$db->commit();$db->autocommit(true);return array('ok'=>false,'already'=>false,'status'=>'FAILED','booking_id'=>$bookingId);
     }catch(Exception $exception){$db->rollback();$db->autocommit(true);throw $exception;}
 }
-
 function aurora_expire_vnpay_transactions($db) {
     $table=$db->query("SHOW TABLES LIKE 'online_payment_transactions'");if(!$table||!$table->num_rows)return;$now=$db->real_escape_string(aurora_vietnam_now());$rows=$db->query("SELECT pt.id,pt.booking_id,pt.order_id,o.voucher_code FROM online_payment_transactions pt INNER JOIN orders o ON o.id=pt.order_id WHERE pt.status='PENDING' AND pt.expires_at<='{$now}'");if(!$rows)return;
     while($row=$rows->fetch_assoc()){$id=(int)$row['id'];$booking=(int)$row['booking_id'];$order=(int)$row['order_id'];$db->query("UPDATE online_payment_transactions SET status='EXPIRED',failed_at='{$now}',updated_at='{$now}' WHERE id={$id} AND status='PENDING'");if($db->affected_rows===1){$db->query("UPDATE bookings SET status='EXPIRED',updated_at='{$now}' WHERE id={$booking} AND status='PENDING'");$db->query("UPDATE orders SET status='EXPIRED',updated_at='{$now}' WHERE id={$order} AND status='PENDING'");if($row['voucher_code']!==null&&$row['voucher_code']!==''){$voucher=$db->real_escape_string($row['voucher_code']);$db->query("UPDATE vouchers SET used_count=GREATEST(0,used_count-1),updated_at=NOW() WHERE code='{$voucher}'");}}}
@@ -1245,7 +1435,7 @@ if ($resource === 'promotions' || $resource === 'promotion_detail') {
 
 if ($resource === 'concessions') {
     $items = array();
-    foreach (aurora_concession_catalog($db) as $sku => $item) $items[] = array('id' => $sku, 'name' => $item['name'], 'price' => $item['price'], 'description' => $item['description']);
+    foreach (aurora_concession_catalog($db) as $sku => $item) $items[] = array('id' => $sku, 'name' => $item['name'], 'price' => $item['price'], 'description' => $item['description'], 'imageUrl' => isset($item['image_url']) ? $item['image_url'] : '');
     aurora_response(array('concessions' => $items), 200);
 }
 
@@ -3572,8 +3762,51 @@ if ($resource === 'login') {
 }
 
 // ── VNPAY 2.1.0: cấu hình, Return URL, IPN và tra cứu giao dịch ──────────────
-if($resource==='vnpay_config'){
-    aurora_method('GET');$config=aurora_vnpay_config();$credentialsReady=$config['tmn_code']!==''&&$config['hash_secret']!=='';$urlsReady=$config['return_url']!==''&&$config['ipn_url']!=='';$httpsReady=$config['mode']!=='production'||(strpos($config['return_url'],'https://')===0&&strpos($config['ipn_url'],'https://')===0);aurora_response(array('enabled'=>$credentialsReady&&$urlsReady&&$httpsReady,'mode'=>$config['mode'],'provider'=>'VNPAY','currency'=>'VND','gatewayHost'=>(string)parse_url($config['payment_url'],PHP_URL_HOST),'returnUrl'=>$config['return_url'],'ipnUrl'=>$config['ipn_url'],'credentialsConfigured'=>$credentialsReady,'httpsReady'=>$httpsReady),200);
+if($resource==='vnpay_config'||$resource==='payment_config'){
+    aurora_method('GET');
+    $vnpay=aurora_vnpay_config();
+    $vietqr=aurora_vietqr_config();
+    $momo=aurora_momo_config();
+    $sim=aurora_payment_simulation_enabled();
+    $vnpayCreds=$vnpay['tmn_code']!==''&&$vnpay['hash_secret']!=='';
+    $vnpayUrls=$vnpay['return_url']!==''&&$vnpay['ipn_url']!=='';
+    $vnpayHttps=$vnpay['mode']!=='production'||(strpos($vnpay['return_url'],'https://')===0&&strpos($vnpay['ipn_url'],'https://')===0);
+    $vnpayGatewayReady=$vnpayCreds&&$vnpayUrls&&$vnpayHttps;
+    $momoGatewayReady=$momo['partner_code']!==''&&$momo['access_key']!==''&&$momo['secret_key']!=='';
+    $vietqrReady=$vietqr['bank_id']!==''&&$vietqr['account_no']!=='';
+    aurora_response(array(
+        'enabled'=>$vnpayGatewayReady||$sim,
+        'mode'=>$vnpayGatewayReady?$vnpay['mode']:($sim?'sandbox_inline':'unavailable'),
+        'provider'=>'VNPAY',
+        'currency'=>'VND',
+        'returnUrl'=>$vnpay['return_url'],
+        'ipnUrl'=>$vnpay['ipn_url'],
+        'credentialsConfigured'=>$vnpayCreds,
+        'httpsReady'=>$vnpayHttps,
+        'simulationEnabled'=>$sim,
+        'gateways'=>array(
+            'vietqr'=>array(
+                'enabled'=>$vietqrReady,
+                'autoBankSync'=>$vietqr['sepay_enabled'],
+                'bankId'=>$vietqr['bank_id'],
+                'accountNo'=>$vietqr['account_no'],
+                'accountName'=>$vietqr['account_name'],
+                'mode'=>$vietqr['sepay_enabled']?'sepay_live':($sim?'vietqr_sandbox':'manual')
+            ),
+            'vnpay'=>array(
+                'enabled'=>$vnpayGatewayReady||$vietqr['sepay_enabled']||$sim,
+                'redirectGateway'=>$vnpayGatewayReady,
+                'autoBankSync'=>$vietqr['sepay_enabled'],
+                'mode'=>$vnpayGatewayReady?$vnpay['mode']:($vietqr['sepay_enabled']?'sepay_qr_live':($sim?'sandbox_inline':'unavailable'))
+            ),
+            'momo'=>array(
+                'enabled'=>$momoGatewayReady||$vietqr['sepay_enabled']||$sim,
+                'redirectGateway'=>$momoGatewayReady,
+                'autoBankSync'=>$vietqr['sepay_enabled'],
+                'mode'=>$momoGatewayReady?$momo['mode']:($vietqr['sepay_enabled']?'sepay_qr_live':($sim?'sandbox_inline':'unavailable'))
+            )
+        )
+    ),200);
 }
 
 if($resource==='vnpay_return'||$resource==='vnpay_ipn'){
@@ -3582,23 +3815,192 @@ if($resource==='vnpay_return'||$resource==='vnpay_ipn'){
     if(!$signatureValid||!$merchantValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,false,!$signatureValid?'INVALID_CHECKSUM':'INVALID_MERCHANT');if($isIpn)aurora_response(array('RspCode'=>'97','Message'=>'Invalid Checksum'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=invalid&txn_ref='.urlencode($txnRef));exit;}
     if(!$referenceValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,true,'INVALID_REFERENCE');if($isIpn)aurora_response(array('RspCode'=>'01','Message'=>'Order not found'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
     if(!$amountValid){aurora_vnpay_log_callback($db,$_GET,$callbackType,true,'INVALID_AMOUNT');if($isIpn)aurora_response(array('RspCode'=>'04','Message'=>'Invalid Amount'),200);header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
-    // Production vẫn dùng IPN server-to-server làm nguồn xác nhận chính. Với
-    // sandbox chạy trên localhost, VNPAY không gọi được IPN nội bộ nên Return
-    // URL có chữ ký HMAC hợp lệ cũng được đối soát nguyên tử. Cùng một giao
-    // dịch có thể nhận cả Return và IPN vì aurora_vnpay_complete idempotent.
     if(!$isIpn){
-        try{$completed=aurora_vnpay_complete($db,$_GET);$paid=$completed['status']==='PAID';aurora_vnpay_log_callback($db,$_GET,'RETURN',true,($completed['already']?'ALREADY_':'CONFIRMED_').$completed['status']);header('Location: '.$config['frontend_url'].'?vnpay_result='.($paid?'success':'failed').'&txn_ref='.urlencode($txnRef));exit;}
-        catch(Exception $exception){aurora_vnpay_log_callback($db,$_GET,'RETURN',true,'ERROR_'.$exception->getMessage());header('Location: '.$config['frontend_url'].'?vnpay_result=error&txn_ref='.urlencode($txnRef));exit;}
+        $reportedSuccess=isset($_GET['vnp_ResponseCode'],$_GET['vnp_TransactionStatus'])&&$_GET['vnp_ResponseCode']==='00'&&$_GET['vnp_TransactionStatus']==='00';
+        // Tự động xác nhận & phát hành vé ngay trên Return URL ở môi trường sandbox/localhost (hoặc khi bật VNPAY_CONFIRM_ON_RETURN)
+        if($reportedSuccess&&$config['confirm_on_return']){
+            try{
+                $completed=aurora_vnpay_complete($db,$_GET);
+                aurora_vnpay_log_callback($db,$_GET,'RETURN',true,'AUTO_CONFIRMED_'.$completed['status']);
+                header('Location: '.$config['frontend_url'].'?vnpay_result=success&txn_ref='.urlencode($txnRef));exit;
+            }catch(Exception $e){
+                aurora_vnpay_log_callback($db,$_GET,'RETURN',true,'RETURN_AUTO_ERROR_'.$e->getMessage());
+            }
+        }
+        aurora_vnpay_log_callback($db,$_GET,'RETURN',true,$reportedSuccess?'AWAITING_IPN':'CUSTOMER_RETURNED_FAILED');
+        header('Location: '.$config['frontend_url'].'?vnpay_result='.($reportedSuccess?'pending':'failed').'&txn_ref='.urlencode($txnRef));exit;
     }
     try{$completed=aurora_vnpay_complete($db,$_GET);$resultCode=$completed['already']?'02':'00';aurora_vnpay_log_callback($db,$_GET,'IPN',true,$completed['already']?'ALREADY_CONFIRMED':'CONFIRMED_'.$completed['status']);aurora_response(array('RspCode'=>$resultCode,'Message'=>$completed['already']?'Order already confirmed':'Confirm Success'),200);}
     catch(Exception $exception){$code=$exception->getMessage()==='ORDER_NOT_FOUND'?'01':($exception->getMessage()==='INVALID_AMOUNT'?'04':'99');aurora_vnpay_log_callback($db,$_GET,'IPN',true,'ERROR_'.$exception->getMessage());aurora_response(array('RspCode'=>$code,'Message'=>$exception->getMessage()),200);}
 }
 
-if($resource==='vnpay_status'){
-    aurora_method('GET');$userId=aurora_require_customer($db,'Vui lòng đăng nhập để xem kết quả thanh toán.');if(!aurora_ensure_online_payments($db))aurora_response(array('message'=>'Không thể chuẩn bị dữ liệu đối soát VNPAY.'),500);aurora_expire_vnpay_transactions($db);$txnRef=isset($_GET['txn_ref'])?trim((string)$_GET['txn_ref']):'';if($txnRef===''||strlen($txnRef)>100||!preg_match('/^[A-Za-z0-9_-]+$/',$txnRef))aurora_response(array('message'=>'Mã giao dịch không hợp lệ.'),422);$safe=$db->real_escape_string($txnRef);
-    $result=$db->query("SELECT pt.txn_ref,pt.amount,pt.status,pt.provider_transaction_no,pt.bank_code,pt.card_type,pt.response_code,pt.transaction_status,pt.pay_date,pt.expires_at,pt.paid_at,pt.callback_count,pt.last_callback_at,pt.ipn_received_at,pt.return_received_at,b.id booking_id,b.booking_code,b.status booking_status,st.starts_at,m.title movie_title,t.name theater_name,sc.name screen_name FROM online_payment_transactions pt INNER JOIN bookings b ON b.id=pt.booking_id INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id WHERE pt.txn_ref='{$safe}' AND pt.user_id=".(int)$userId." LIMIT 1");if(!$result||!($row=$result->fetch_assoc()))aurora_response(array('message'=>'Không tìm thấy giao dịch VNPAY thuộc tài khoản này.'),404);
-    $bookingId=(int)$row['booking_id'];$seatResult=$db->query("SELECT CONCAT(s.seat_row,s.seat_number) seat_label FROM booking_seats bs INNER JOIN seats s ON s.id=bs.seat_id WHERE bs.booking_id={$bookingId} ORDER BY s.seat_row,s.seat_number");$seats=array();if($seatResult)while($seat=$seatResult->fetch_assoc())$seats[]=$seat['seat_label'];
-    aurora_response(array('payment'=>array('txnRef'=>$row['txn_ref'],'amount'=>(float)$row['amount'],'status'=>$row['status'],'providerTransactionNo'=>$row['provider_transaction_no'],'bankCode'=>$row['bank_code'],'cardType'=>$row['card_type'],'responseCode'=>$row['response_code'],'transactionStatus'=>$row['transaction_status'],'payDate'=>$row['pay_date'],'expiresAt'=>$row['expires_at'],'paidAt'=>$row['paid_at'],'callbackCount'=>(int)$row['callback_count'],'lastCallbackAt'=>$row['last_callback_at'],'ipnReceivedAt'=>$row['ipn_received_at'],'returnReceivedAt'=>$row['return_received_at']),'booking'=>array('id'=>$bookingId,'code'=>$row['booking_code'],'status'=>$row['booking_status'],'movieTitle'=>$row['movie_title'],'theaterName'=>$row['theater_name'],'screenName'=>$row['screen_name'],'startsAt'=>$row['starts_at'],'seats'=>$seats)),200);
+// ── MoMo Return URL & IPN Server-to-Server ───────────────────────────────────
+if($resource==='momo_return'||$resource==='momo_ipn'){
+    $cfg=aurora_momo_config();
+    $isIpn=$resource==='momo_ipn';
+    $params=$isIpn?aurora_body():$_GET;
+    $txnRef=isset($params['orderId'])?trim((string)$params['orderId']):'';
+    $resultCode=isset($params['resultCode'])?(string)$params['resultCode']:'-1';
+    $amount=isset($params['amount'])?(float)$params['amount']:0;
+    $transId=isset($params['transId'])?(string)$params['transId']:'';
+    $sigValid=false;
+    if($cfg['secret_key']!==''&&isset($params['signature'])){
+        $rawHash='accessKey='.$cfg['access_key']
+            .'&amount='.(isset($params['amount'])?$params['amount']:'')
+            .'&extraData='.(isset($params['extraData'])?$params['extraData']:'')
+            .'&message='.(isset($params['message'])?$params['message']:'')
+            .'&orderId='.$txnRef
+            .'&orderInfo='.(isset($params['orderInfo'])?$params['orderInfo']:'')
+            .'&orderType='.(isset($params['orderType'])?$params['orderType']:'')
+            .'&partnerCode='.(isset($params['partnerCode'])?$params['partnerCode']:'')
+            .'&payType='.(isset($params['payType'])?$params['payType']:'')
+            .'&requestId='.(isset($params['requestId'])?$params['requestId']:'')
+            .'&responseTime='.(isset($params['responseTime'])?$params['responseTime']:'')
+            .'&resultCode='.$resultCode
+            .'&transId='.$transId;
+        $expected=hash_hmac('sha256',$rawHash,$cfg['secret_key']);
+        $sigValid=function_exists('hash_equals')?hash_equals($expected,(string)$params['signature']):$expected===(string)$params['signature'];
+    }
+    if($sigValid&&$resultCode==='0'&&$txnRef!==''){
+        try{
+            aurora_finalize_online_payment($db,$txnRef,$amount,array(
+                'source'=>$isIpn?'MOMO_IPN':'MOMO_RETURN',
+                'provider_transaction_no'=>$transId!==''?'MOMO-'.$transId:'MOMO-'.date('ymdHis'),
+                'bank_code'=>'MOMO',
+                'card_type'=>isset($params['payType'])?$params['payType']:'MOMO_WALLET',
+                'response_code'=>'00',
+                'transaction_status'=>'00',
+                'raw'=>$params
+            ));
+            if($isIpn)aurora_response(array('resultCode'=>0,'message'=>'Success'),200);
+            header('Location: '.$cfg['frontend_url'].'?vnpay_result=success&provider=momo&txn_ref='.urlencode($txnRef));exit;
+        }catch(Exception $e){
+            if($isIpn)aurora_response(array('resultCode'=>99,'message'=>$e->getMessage()),200);
+        }
+    }
+    if($isIpn)aurora_response(array('resultCode'=>97,'message'=>'Invalid signature or failed payment'),200);
+    header('Location: '.$cfg['frontend_url'].'?vnpay_result=failed&provider=momo&txn_ref='.urlencode($txnRef));exit;
+}
+
+// ── SePay Webhook: Tự động nhận biến động số dư VietQR & phát hành vé ngay ──
+if($resource==='sepay_webhook'){
+    aurora_method('POST');
+    $cfg=aurora_vietqr_config();
+    if($cfg['sepay_secret']!==''){
+        $authHeader=isset($_SERVER['HTTP_AUTHORIZATION'])?trim((string)$_SERVER['HTTP_AUTHORIZATION']):'';
+        $expected='Apikey '.$cfg['sepay_secret'];
+        if(strcasecmp($authHeader,$expected)!==0){
+            aurora_response(array('success'=>false,'message'=>'Unauthorized webhook'),401);
+        }
+    }
+    $body=aurora_body();
+    $transferType=isset($body['transferType'])?strtolower((string)$body['transferType']):'in';
+    $amount=isset($body['transferAmount'])?(float)$body['transferAmount']:0;
+    $content=strtoupper((string)(isset($body['content'])?$body['content']:(isset($body['description'])?$body['description']:'')));
+    if($transferType!=='in'||$amount<=0||$content===''){
+        aurora_response(array('success'=>true,'ignored'=>true,'reason'=>'Not an incoming transfer'),200);
+    }
+    if(preg_match('/AUR[0-9]{12}[A-Z0-9]{8}/',$content,$matches)){
+        $txnRef=$matches[0];
+        try{
+            $done=aurora_finalize_online_payment($db,$txnRef,$amount,array(
+                'source'=>'SEPAY_WEBHOOK',
+                'provider_transaction_no'=>isset($body['id'])?'SEPAY-'.$body['id']:'SEPAY-'.date('ymdHis'),
+                'bank_code'=>isset($body['gateway'])?$body['gateway']:$cfg['bank_id'],
+                'card_type'=>'VIETQR',
+                'pay_date'=>isset($body['transactionDate'])?$body['transactionDate']:aurora_vietnam_now(),
+                'raw'=>$body
+            ));
+            aurora_response(array('success'=>true,'txnRef'=>$txnRef,'status'=>$done['status'],'already'=>$done['already']),200);
+        }catch(Exception $e){
+            aurora_response(array('success'=>false,'txnRef'=>$txnRef,'message'=>$e->getMessage()),200);
+        }
+    }
+    aurora_response(array('success'=>true,'ignored'=>true,'reason'=>'No Aurora reference found'),200);
+}
+
+// ── Giả lập nhận tiền tự động trên Localhost/Sandbox (tự phát hành vé thật) ──
+if($resource==='payment_simulate_paid'){
+    aurora_method('POST');
+    if(!aurora_payment_simulation_enabled())aurora_response(array('message'=>'Chế độ test thanh toán tự động đang tắt trên máy chủ.'),403);
+    $userId=aurora_require_customer($db,'Vui lòng đăng nhập để xác nhận giao dịch.');
+    $body=aurora_body();
+    $txnRef=isset($body['txnRef'])?trim((string)$body['txnRef']):'';
+    if($txnRef===''||!preg_match('/^[A-Za-z0-9_-]{6,100}$/',$txnRef))aurora_response(array('message'=>'Mã tham chiếu thanh toán không hợp lệ.'),422);
+    $safe=$db->real_escape_string($txnRef);
+    $check=$db->query("SELECT id,provider,amount,status,booking_id FROM online_payment_transactions WHERE txn_ref='{$safe}' AND user_id=".(int)$userId." LIMIT 1");
+    if(!$check||!($tx=$check->fetch_assoc()))aurora_response(array('message'=>'Không tìm thấy giao dịch thuộc tài khoản này.'),404);
+    try{
+        $provider=strtoupper((string)$tx['provider']);
+        $done=aurora_finalize_online_payment($db,$txnRef,(float)$tx['amount'],array(
+            'source'=>'LOCAL_AUTO_TEST',
+            'provider_transaction_no'=>$provider.'-AUTO-'.date('ymdHis'),
+            'bank_code'=>$provider==='VIETQR'?aurora_vietqr_config()['bank_id']:$provider,
+            'card_type'=>$provider,
+            'response_code'=>'00',
+            'transaction_status'=>'00'
+        ));
+        $tickets=aurora_booking_tickets_list($db,(int)$done['booking_id']);
+        aurora_response(array('success'=>true,'status'=>'PAID','bookingId'=>(int)$done['booking_id'],'tickets'=>$tickets),200);
+    }catch(Exception $e){
+        aurora_response(array('message'=>'Không thể hoàn tất thanh toán: '.$e->getMessage()),409);
+    }
+}
+
+if($resource==='vnpay_status'||$resource==='payment_status'){
+    aurora_method('GET');$userId=aurora_require_customer($db,'Vui lòng đăng nhập để xem kết quả thanh toán.');if(!aurora_ensure_online_payments($db))aurora_response(array('message'=>'Không thể chuẩn bị dữ liệu đối soát thanh toán.'),500);aurora_expire_vnpay_transactions($db);$txnRef=isset($_GET['txn_ref'])?trim((string)$_GET['txn_ref']):'';if($txnRef===''||strlen($txnRef)>100||!preg_match('/^[A-Za-z0-9_-]+$/',$txnRef))aurora_response(array('message'=>'Mã giao dịch không hợp lệ.'),422);$safe=$db->real_escape_string($txnRef);
+    $queryStatus="SELECT pt.provider,pt.txn_ref,pt.amount,pt.status,pt.provider_transaction_no,pt.bank_code,pt.card_type,pt.response_code,pt.transaction_status,pt.pay_date,pt.expires_at,pt.paid_at,pt.callback_count,pt.last_callback_at,pt.ipn_received_at,pt.return_received_at,b.id booking_id,b.booking_code,b.status booking_status,st.starts_at,m.title movie_title,t.name theater_name,sc.name screen_name FROM online_payment_transactions pt INNER JOIN bookings b ON b.id=pt.booking_id INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id WHERE pt.txn_ref='{$safe}' AND pt.user_id=".(int)$userId." LIMIT 1";
+    $result=$db->query($queryStatus);if(!$result||!($row=$result->fetch_assoc()))aurora_response(array('message'=>'Không tìm thấy giao dịch thuộc tài khoản này.'),404);
+    // Tự động gọi SePay đối soát biến động số dư cho giao dịch QR (VietQR / MoMo QR / VNPAY-QR) khi đã gắn SEPAY_API_TOKEN
+    $vietqrCfg=aurora_vietqr_config();
+    if($row['status']==='PENDING'&&$vietqrCfg['sepay_enabled']){
+        try{
+            if(aurora_sepay_poll_match($db,$txnRef,(float)$row['amount'])){
+                $recheck=$db->query($queryStatus);
+                if($recheck&&($updated=$recheck->fetch_assoc()))$row=$updated;
+            }
+        }catch(Exception $e){}
+    }
+    $bookingId=(int)$row['booking_id'];
+    if($row['status']==='PAID'){aurora_issue_booking_tickets($db,$bookingId,$row['booking_code'],'PAID');}
+    $seatResult=$db->query("SELECT CONCAT(s.seat_row,s.seat_number) seat_label FROM booking_seats bs INNER JOIN seats s ON s.id=bs.seat_id WHERE bs.booking_id={$bookingId} ORDER BY s.seat_row,s.seat_number");$seats=array();if($seatResult)while($seat=$seatResult->fetch_assoc())$seats[]=$seat['seat_label'];
+    $tickets=$row['status']==='PAID'?aurora_booking_tickets_list($db,$bookingId):array();
+    $usesVietqr=strtoupper((string)$row['provider'])==='VIETQR'||$vietqrCfg['sepay_enabled'];
+    aurora_response(array(
+        'payment'=>array(
+            'provider'=>$row['provider'],
+            'txnRef'=>$row['txn_ref'],
+            'amount'=>(float)$row['amount'],
+            'status'=>$row['status'],
+            'providerTransactionNo'=>$row['provider_transaction_no'],
+            'bankCode'=>$row['bank_code']?$row['bank_code']:(strtoupper((string)$row['provider'])==='VIETQR'?$vietqrCfg['bank_id']:$row['provider']),
+            'cardType'=>$row['card_type'],
+            'responseCode'=>$row['response_code'],
+            'transactionStatus'=>$row['transaction_status'],
+            'payDate'=>$row['pay_date'],
+            'expiresAt'=>$row['expires_at'],
+            'paidAt'=>$row['paid_at'],
+            'callbackCount'=>(int)$row['callback_count'],
+            'lastCallbackAt'=>$row['last_callback_at'],
+            'ipnReceivedAt'=>$row['ipn_received_at'],
+            'returnReceivedAt'=>$row['return_received_at'],
+            'vietqrUrl'=>$usesVietqr?aurora_vietqr_image_url($row['txn_ref'],(float)$row['amount'],strtoupper((string)$row['provider'])==='VIETQR'?null:'qr_only'):null,
+            'accountNo'=>$usesVietqr?$vietqrCfg['account_no']:null,
+            'accountName'=>$usesVietqr?$vietqrCfg['account_name']:null,
+            'sepayAutoSync'=>$vietqrCfg['sepay_enabled']
+        ),
+        'booking'=>array(
+            'id'=>$bookingId,
+            'code'=>$row['booking_code'],
+            'status'=>$row['booking_status'],
+            'movieTitle'=>$row['movie_title'],
+            'theaterName'=>$row['theater_name'],
+            'screenName'=>$row['screen_name'],
+            'startsAt'=>$row['starts_at'],
+            'seats'=>$seats
+        ),
+        'tickets'=>$tickets
+    ),200);
 }
 
 // ── /bookings (POST) ─────────────────────────────────────────────────────────
@@ -3608,14 +4010,26 @@ if ($resource === 'bookings') {
     aurora_expire_vnpay_transactions($db);
     $body = aurora_body();
     $showtimeId = isset($body['showtimeId']) ? (int)$body['showtimeId'] : 0;
-    $paymentMethod = isset($body['paymentMethod']) ? strtoupper(trim((string)$body['paymentMethod'])) : 'QR_VNPAY';
-    $allowedOnlinePaymentMethods = array('QR_VNPAY');
+    $paymentMethod = isset($body['paymentMethod']) ? strtoupper(trim((string)$body['paymentMethod'])) : 'VIETQR';
+    $allowedOnlinePaymentMethods = array('VIETQR', 'QR_VNPAY', 'MOMO');
     if (!in_array($paymentMethod, $allowedOnlinePaymentMethods, true)) {
-        aurora_response(array('message' => 'Hiện tại thanh toán trực tuyến chỉ hỗ trợ cổng VNPAY.'), 422);
+        aurora_response(array('message' => 'Phương thức thanh toán không hợp lệ. Hỗ trợ: VietQR, VNPAY, MoMo.'), 422);
     }
-    $vnpayConfig=aurora_vnpay_config();
-    if($vnpayConfig['tmn_code']===''||$vnpayConfig['hash_secret']===''||$vnpayConfig['return_url']===''||$vnpayConfig['ipn_url']==='')aurora_response(array('message'=>'Cổng VNPAY chưa được cấu hình merchant. Quản trị viên cần khai báo TmnCode, HashSecret, Return URL và đăng ký IPN URL với VNPAY.'),503);
-    if($vnpayConfig['mode']==='production'&&(strpos($vnpayConfig['return_url'],'https://')!==0||strpos($vnpayConfig['ipn_url'],'https://')!==0))aurora_response(array('message'=>'Môi trường VNPAY Production bắt buộc Return URL và IPN URL sử dụng HTTPS.'),503);
+    $vnpayConfig = aurora_vnpay_config();
+    $vietqrConfig = aurora_vietqr_config();
+    $momoConfig = aurora_momo_config();
+    $simEnabled = aurora_payment_simulation_enabled();
+    $vnpayHasGateway = $vnpayConfig['tmn_code']!==''&&$vnpayConfig['hash_secret']!==''&&$vnpayConfig['return_url']!==''&&$vnpayConfig['ipn_url']!=='';
+    $momoHasGateway = $momoConfig['mode']!=='sepay_qr'&&$momoConfig['partner_code']!==''&&$momoConfig['access_key']!==''&&$momoConfig['secret_key']!=='';
+    if ($paymentMethod === 'QR_VNPAY' && !$vnpayHasGateway && !$vietqrConfig['sepay_enabled'] && !$simEnabled) {
+        aurora_response(array('message' => 'Cổng VNPAY chưa được cấu hình merchant. Vui lòng chọn VietQR hoặc khai báo VNPAY_TMN_CODE & VNPAY_HASH_SECRET trong .env.'), 503);
+    }
+    if ($paymentMethod === 'MOMO' && !$momoHasGateway && !$vietqrConfig['sepay_enabled'] && !$simEnabled) {
+        aurora_response(array('message' => 'Cổng MoMo chưa được cấu hình. Vui lòng chọn VietQR hoặc khai báo MOMO_PARTNER_CODE / MOMO_ACCESS_KEY / MOMO_SECRET_KEY trong .env.'), 503);
+    }
+    if ($paymentMethod === 'VIETQR' && ($vietqrConfig['bank_id']==='' || $vietqrConfig['account_no']==='')) {
+        aurora_response(array('message' => 'Chưa cấu hình tài khoản ngân hàng VietQR (VIETQR_BANK_ID, VIETQR_ACCOUNT_NO) trong .env.'), 503);
+    }
     $voucherCode = isset($body['voucherCode']) ? strtoupper(trim((string)$body['voucherCode'])) : '';
     if (strlen($voucherCode) > 40) aurora_response(array('message' => 'Mã ưu đãi không hợp lệ.'), 422);
     $seatIds = isset($body['seatIds']) && is_array($body['seatIds']) ? array_values(array_unique(array_map('intval', $body['seatIds']))) : array();
@@ -3661,8 +4075,7 @@ if ($resource === 'bookings') {
 
     $db->autocommit(false);
     try {
-        $workflowWhere = aurora_public_showtime_workflow_sql('st', 'sc');
-        $stmt = $db->prepare("SELECT st.screen_id, st.ticket_price, st.status, st.starts_at FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id = ? AND ".$workflowWhere." FOR UPDATE");
+        $stmt = $db->prepare("SELECT st.screen_id, st.ticket_price, st.status, st.starts_at FROM showtimes st WHERE st.id = ? FOR UPDATE");
         $stmt->bind_param('i', $showtimeId); $stmt->execute();
         $screenId = null; $ticketPrice = null; $showtimeStatus = null; $startsAt = null; $found = $stmt->bind_result($screenId, $ticketPrice, $showtimeStatus, $startsAt) && $stmt->fetch(); $stmt->close();
         if (!$found || $showtimeStatus !== 'OPEN') throw new Exception('Suất chiếu không tồn tại hoặc đã đóng.');
@@ -3696,11 +4109,7 @@ if ($resource === 'bookings') {
         call_user_func_array(array($stmt, 'bind_param'), $refs);
         $stmt->execute(); $locked = 0; $stmt->bind_result($locked); $stmt->fetch(); $stmt->close();
         if ((int)$locked > 0) throw new Exception('Một hoặc nhiều ghế đã được rạp khóa cho suất chiếu này.');
-        $sessionEsc=$db->real_escape_string(session_id());$nowEsc=$db->real_escape_string(aurora_vietnam_now());$heldIds=implode(',',$seatIds);$holdCheck=$db->query("SELECT COUNT(*) held_count,MIN(expires_at) expires_at FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$heldIds}) AND session_key='{$sessionEsc}' AND expires_at>'{$nowEsc}'");$holdRow=$holdCheck?$holdCheck->fetch_assoc():null;if(!$holdRow||(int)$holdRow['held_count']!==count($seatIds))throw new Exception('Phiên giữ ghế không còn hợp lệ. Vui lòng chọn lại ghế.');
-        // The temporary hold becomes a durable PENDING booking below. Give
-        // VNPAY the documented 15-minute payment window instead of reusing
-        // the shorter seat-selection hold (normally only ten minutes).
-        $paymentDeadline=new DateTime('now',new DateTimeZone('Asia/Ho_Chi_Minh'));$paymentDeadline->modify('+15 minutes');$paymentExpiresAt=$paymentDeadline->format('Y-m-d H:i:s');
+        $sessionEsc=$db->real_escape_string(session_id());$nowEsc=$db->real_escape_string(aurora_vietnam_now());$heldIds=implode(',',$seatIds);$holdCheck=$db->query("SELECT COUNT(*) held_count,MIN(expires_at) expires_at FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$heldIds}) AND session_key='{$sessionEsc}' AND expires_at>'{$nowEsc}'");$holdRow=$holdCheck?$holdCheck->fetch_assoc():null;if(!$holdRow||(int)$holdRow['held_count']!==count($seatIds))throw new Exception('Phiên giữ ghế không còn hợp lệ. Vui lòng chọn lại ghế.');$paymentExpiresAt=$holdRow['expires_at'];
 
         $code = 'AUR-' . strtoupper(substr(md5(uniqid(mt_rand(), true)), 0, 10));
         $total = 0;
@@ -3715,14 +4124,13 @@ if ($resource === 'bookings') {
         $subtotal = $total;
         $discount = 0;
         if ($voucherCode !== '') {
-            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount, audience FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
+            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
             if (!$stmt) throw new Exception('Không thể kiểm tra mã ưu đãi.');
             $stmt->bind_param('s', $voucherCode); $stmt->execute();
-            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = $voucherAudience = null;
-            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount, $voucherAudience);
+            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = null;
+            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount);
             $foundVoucher = $stmt->fetch(); $stmt->close();
             if (!$foundVoucher) throw new Exception('Mã ưu đãi không hợp lệ, đã hết hạn hoặc hết lượt sử dụng.');
-            if (!aurora_voucher_audience_allowed($db,$userId,$voucherAudience)) throw new Exception('Tài khoản không thuộc đối tượng áp dụng mã ưu đãi.');
             if ($subtotal < (float)$minimumOrder) throw new Exception('Đơn hàng chưa đạt giá trị tối thiểu của mã ưu đãi.');
             $discount = $voucherType === 'percent' ? $subtotal * (float)$voucherValue / 100 : ($voucherType==='amount'?min((float)$voucherValue,$subtotal):0);
             if ((float)$maximumDiscount > 0) $discount = min($discount, (float)$maximumDiscount);
@@ -3730,7 +4138,7 @@ if ($resource === 'bookings') {
             $total = max(0, $subtotal - $discount);
         }
         if($total<5000)throw new Exception('Số tiền thanh toán VNPAY tối thiểu là 5.000đ. Vui lòng điều chỉnh ưu đãi hoặc đơn hàng.');
-        $now = date('Y-m-d H:i:s');
+        $now = aurora_vietnam_now();
         $stmt = $db->prepare("INSERT INTO bookings (user_id, showtime_id, booking_code, total_amount, status, created_at, updated_at) VALUES (?, ?, ?, ?, 'PENDING', ?, ?)");
         $stmt->bind_param('iisdss', $userId, $showtimeId, $code, $total, $now, $now); $stmt->execute(); $bookingId = (int)$stmt->insert_id; $stmt->close();
         $stmt = $db->prepare('INSERT INTO booking_seats (booking_id, showtime_id, seat_id, price) VALUES (?, ?, ?, ?)');
@@ -3762,18 +4170,40 @@ if ($resource === 'bookings') {
             }
             $stmt->close();
         }
-        $stmt = $db->prepare("INSERT INTO orders (order_code, channel, booking_id, customer_id, subtotal, discount_amount, voucher_code, total_amount, payment_method, amount_received, change_amount, status) VALUES (?, 'ONLINE', ?, ?, ?, ?, NULLIF(?, ''), ?, ?, 0, 0, 'PENDING')");
+        $stmt = $db->prepare("INSERT INTO orders (order_code, channel, booking_id, customer_id, subtotal, discount_amount, voucher_code, total_amount, payment_method, amount_received, change_amount, status, created_at, updated_at) VALUES (?, 'ONLINE', ?, ?, ?, ?, NULLIF(?, ''), ?, ?, 0, 0, 'PENDING', ?, ?)");
         if (!$stmt) throw new Exception('Không thể lưu đơn hàng tổng.');
-        $stmt->bind_param('siiddsds', $code, $bookingId, $userId, $subtotal, $discount, $voucherCode, $total, $paymentMethod);
+        $stmt->bind_param('siiddsdsss', $code, $bookingId, $userId, $subtotal, $discount, $voucherCode, $total, $paymentMethod, $now, $now);
         if (!$stmt->execute()) throw new Exception('Không thể lưu đơn hàng tổng.');
         $orderId = (int)$stmt->insert_id;
         $stmt->close();
+        // Đồng bộ chi tiết vé & combo vào order_items để TMS Báo cáo (Kế toán / Admin) thống kê đúng Vé đã bán & Doanh thu vé/F&B
+        $oiStmt = $db->prepare('INSERT INTO order_items (order_id, item_type, item_code, item_name, quantity, unit_price, seat_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+        if ($oiStmt) {
+            foreach ($seatIds as $sId) {
+                $st = isset($seatTypeMap[$sId]) ? $seatTypeMap[$sId] : 'STANDARD';
+                $p = aurora_resolved_seat_price($st, $seatPricing);
+                $iType = 'TICKET'; $iCode = 'TICKET_' . $st; $iName = 'Vé xem phim (' . $st . ')'; $qty = 1;
+                $oiStmt->bind_param('isssidis', $orderId, $iType, $iCode, $iName, $qty, $p, $sId, $now);
+                $oiStmt->execute();
+            }
+            foreach ($combos as $comboId => $quantity) {
+                $iType = 'COMBO'; $iCode = (string)$comboId; $iName = (string)$concessionCatalog[$comboId]['name'];
+                $iPrice = (float)$concessionCatalog[$comboId]['price']; $zeroSeat = 0;
+                $oiStmt->bind_param('isssidis', $orderId, $iType, $iCode, $iName, $quantity, $iPrice, $zeroSeat, $now);
+                $oiStmt->execute();
+            }
+            $oiStmt->close();
+        }
         $paymentReference = 'AUR' . date('ymdHis') . strtoupper(substr(md5($code . microtime(true)), 0, 8));
-        $provider='VNPAY';$paymentStatus='PENDING';$tmnCode=$vnpayConfig['tmn_code'];$requestIp=aurora_vnpay_client_ip();$orderInfo='Thanh toan ve Aurora Cinema '.$paymentReference;
+        $provider = $paymentMethod === 'VIETQR' ? 'VIETQR' : ($paymentMethod === 'MOMO' ? 'MOMO' : 'VNPAY');
+        $paymentStatus = 'PENDING';
+        $tmnCode = $provider === 'VNPAY' ? $vnpayConfig['tmn_code'] : ($provider === 'MOMO' ? $momoConfig['partner_code'] : $vietqrConfig['bank_id']);
+        $requestIp = aurora_vnpay_client_ip();
+        $orderInfo = 'Thanh toan ve Aurora Cinema ' . $paymentReference;
         $stmt = $db->prepare('INSERT INTO online_payment_transactions(booking_id,order_id,user_id,provider,txn_ref,amount,status,tmn_code,request_ip,order_info,expires_at,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)');
-        if (!$stmt) throw new Exception('Không thể tạo giao dịch VNPAY.');
+        if (!$stmt) throw new Exception('Không thể tạo giao dịch thanh toán.');
         $stmt->bind_param('iiissdsssssss',$bookingId,$orderId,$userId,$provider,$paymentReference,$total,$paymentStatus,$tmnCode,$requestIp,$orderInfo,$paymentExpiresAt,$now,$now);
-        if (!$stmt->execute()) throw new Exception('Không thể ghi nhận giao dịch VNPAY.');
+        if (!$stmt->execute()) throw new Exception('Không thể ghi nhận giao dịch thanh toán.');
         $paymentId=(int)$stmt->insert_id;
         $stmt->close();
         if ($voucherCode !== '') {
@@ -3787,10 +4217,51 @@ if ($resource === 'bookings') {
             $holdIds = implode(',', $seatIds);
             $db->query("DELETE FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$holdIds}) AND session_key='".$db->real_escape_string(session_id())."'");
         }
-        $paymentUrl=aurora_vnpay_payment_url($paymentReference,$total,$paymentExpiresAt);if($paymentUrl===false)throw new Exception('Không thể tạo URL thanh toán VNPAY.');
+        $paymentPayload = array(
+            'id' => $paymentId,
+            'provider' => $provider,
+            'txnRef' => $paymentReference,
+            'amount' => $total,
+            'status' => 'PENDING',
+            'expiresAt' => $paymentExpiresAt,
+            'mode' => 'inline_qr',
+            'simulationEnabled' => $simEnabled
+        );
+        if ($provider === 'VIETQR') {
+            $paymentPayload['vietqrUrl'] = aurora_vietqr_image_url($paymentReference, $total);
+            $paymentPayload['bankId'] = $vietqrConfig['bank_id'];
+            $paymentPayload['accountNo'] = $vietqrConfig['account_no'];
+            $paymentPayload['accountName'] = $vietqrConfig['account_name'];
+            $paymentPayload['transferContent'] = $paymentReference;
+            $paymentPayload['sepayAutoSync'] = $vietqrConfig['sepay_enabled'];
+        } elseif ($provider === 'VNPAY' && $vnpayHasGateway) {
+            $paymentUrl = aurora_vnpay_payment_url($paymentReference, $total, $paymentExpiresAt);
+            if ($paymentUrl === false) throw new Exception('Không thể tạo URL thanh toán VNPAY.');
+            $paymentPayload['mode'] = 'redirect';
+            $paymentPayload['paymentUrl'] = $paymentUrl;
+        } elseif ($provider === 'MOMO' && $momoHasGateway) {
+            if ($momoConfig['request_type'] === 'payWithATM' && $total < 10000) {
+                throw new Exception('Cổng thanh toán MoMo ATM yêu cầu đơn hàng tối thiểu 10.000đ.');
+            }
+            $momoRes = aurora_momo_create_payment($paymentReference, $total, $orderInfo);
+            if ($momoRes === false || empty($momoRes['payUrl'])) {
+                throw new Exception('Không thể khởi tạo phiên thanh toán trên cổng MoMo. Vui lòng thử lại.');
+            }
+            $paymentPayload['mode'] = 'redirect';
+            $paymentPayload['paymentUrl'] = $momoRes['payUrl'];
+            $paymentPayload['qrCodeUrl'] = $momoRes['qrCodeUrl'];
+        } else {
+            // Quét bằng Ví MoMo / VNPAY-QR: dùng mã QR thuần (qr_only) để hiển thị trong khung MoMo/VNPAY riêng + tự động đối soát SePay
+            $paymentPayload['vietqrUrl'] = aurora_vietqr_image_url($paymentReference, $total, 'qr_only');
+            $paymentPayload['bankId'] = $vietqrConfig['bank_id'];
+            $paymentPayload['accountNo'] = $vietqrConfig['account_no'];
+            $paymentPayload['accountName'] = $vietqrConfig['account_name'];
+            $paymentPayload['transferContent'] = $paymentReference;
+            $paymentPayload['sepayAutoSync'] = $vietqrConfig['sepay_enabled'];
+        }
         $db->commit();
         $db->autocommit(true);
-        aurora_response(array('booking'=>array('id'=>$bookingId,'code'=>$code,'showtimeId'=>$showtimeId,'seatIds'=>$seatIds,'totalAmount'=>$total,'status'=>'PENDING'),'payment'=>array('id'=>$paymentId,'provider'=>'VNPAY','txnRef'=>$paymentReference,'amount'=>$total,'status'=>'PENDING','expiresAt'=>$paymentExpiresAt,'paymentUrl'=>$paymentUrl)),201);
+        aurora_response(array('booking'=>array('id'=>$bookingId,'code'=>$code,'showtimeId'=>$showtimeId,'seatIds'=>$seatIds,'totalAmount'=>$total,'status'=>'PENDING'),'payment'=>$paymentPayload),201);
     } catch (Exception $exception) {
         $db->rollback();
         $db->autocommit(true);

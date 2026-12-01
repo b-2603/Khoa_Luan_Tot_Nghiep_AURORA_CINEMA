@@ -12,7 +12,7 @@
 import {
   AlertCircle, ArrowLeft, Calendar, Check, ChevronLeft, ChevronRight,
   Clock, CreditCard, Film, Gift, Info, MapPin, QrCode,
-  RefreshCw, ShieldCheck, Sparkles, Tag, Ticket, User, X,
+  RefreshCw, ShieldCheck, Smartphone, Sparkles, Tag, Ticket, User, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AutoPaymentTicketStep, { type ActiveOnlinePayment } from './AutoPaymentTicketStep';
@@ -30,8 +30,8 @@ type Showtime = {
   theater_id: number; theater_name: string; theater_address: string; city: string;
   starts_at: string; ends_at: string; ticket_price: number; status: string; show_date: string;
 };
-type PayMethod = 'qr_vnpay';
-type Combo = { id: string; name: string; price: number; description: string };
+type PayMethod = 'vietqr' | 'qr_vnpay' | 'momo';
+type Combo = { id: string; name: string; price: number; description: string; imageUrl?: string };
 type VoucherSuggestion = { id: number; code: string; name: string; discountType?: string; discountValue?: number };
 
 type Props = {
@@ -470,10 +470,18 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   const [comboQuantities, setComboQuantities] = useState<Record<string, number>>({});
   const [combos, setCombos] = useState<Combo[]>([]);
   const [voucherSuggestions, setVoucherSuggestions] = useState<VoucherSuggestion[]>([]);
-  const [payMethod, setPayMethod] = useState<PayMethod>('qr_vnpay');
+  const [payMethod, setPayMethod] = useState<PayMethod>('vietqr');
   const [vnpayConfig,setVnpayConfig]=useState<{
     enabled:boolean; mode:string; credentialsConfigured:boolean; httpsReady:boolean;
+    simulationEnabled?: boolean;
+    gateways?: {
+      vietqr?: { enabled: boolean; autoBankSync: boolean; bankId: string; accountNo: string; accountName: string; mode: string };
+      vnpay?: { enabled: boolean; redirectGateway: boolean; mode: string };
+      momo?: { enabled: boolean; redirectGateway: boolean; mode: string };
+    };
   }|null>(null);
+  const [activePayment, setActivePayment] = useState<ActiveOnlinePayment | null>(null);
+  const [activeBooking, setActiveBooking] = useState<{ id: number; code: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [timeLeft, setTimeLeft] = useState(HOLD_SECONDS);
@@ -491,13 +499,15 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   useEffect(() => {
     fetch(`${API}?action=concessions`).then(r => r.json()).then(res => setCombos(Array.isArray(res.concessions) ? res.concessions : [])).catch(() => setCombos([]));
     fetch(`${API}?action=promotions`, { credentials:'include', cache:'no-store' }).then(r => r.json()).then(res => setVoucherSuggestions(Array.isArray(res.promotions) ? res.promotions : [])).catch(() => setVoucherSuggestions([]));
-    fetch(`${API}?action=vnpay_config`,{credentials:'include',cache:'no-store'})
+    fetch(`${API}?action=payment_config`,{credentials:'include',cache:'no-store'})
       .then(r=>r.json())
       .then(result=>setVnpayConfig({
         enabled:Boolean(result.enabled), mode:String(result.mode||'sandbox'),
         credentialsConfigured:Boolean(result.credentialsConfigured), httpsReady:Boolean(result.httpsReady),
+        simulationEnabled:Boolean(result.simulationEnabled),
+        gateways: result.gateways || undefined,
       }))
-      .catch(()=>setVnpayConfig({enabled:false,mode:'unavailable',credentialsConfigured:false,httpsReady:false}));
+      .catch(()=>setVnpayConfig({enabled:true,mode:'sandbox_inline',credentialsConfigured:false,httpsReady:true,simulationEnabled:true}));
   }, []);
 
   /* ── Load suất chiếu theo phim ── */
@@ -676,10 +686,20 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
       });
       const data = await res.json();
       if (!res.ok) { setError(data.message || t('Đặt vé thất bại.','Booking failed.',lang)); return; }
-      if(!data.payment?.paymentUrl)throw new Error(t('VNPAY không trả về địa chỉ thanh toán hợp lệ.','VNPAY did not return a valid payment URL.',lang));
-      sessionStorage.setItem('aurora-vnpay-pending',JSON.stringify({txnRef:data.payment.txnRef,bookingCode:data.booking?.code,amount:data.payment.amount,expiresAt:data.payment.expiresAt}));
-      window.location.assign(data.payment.paymentUrl);
-    } catch(submitError) { setError(submitError instanceof Error?submitError.message:t('Không thể kết nối cổng VNPAY.','Unable to connect to VNPAY.',lang)); }
+      if (data.payment?.mode === 'redirect' && data.payment?.paymentUrl) {
+        sessionStorage.setItem('aurora-vnpay-pending',JSON.stringify({txnRef:data.payment.txnRef,bookingCode:data.booking?.code,amount:data.payment.amount,expiresAt:data.payment.expiresAt}));
+        window.location.assign(data.payment.paymentUrl);
+        return;
+      }
+      if (!data.payment?.txnRef || !data.booking?.id) {
+        throw new Error(t('Không nhận được thông tin giao dịch thanh toán hợp lệ.','Invalid payment transaction response.',lang));
+      }
+      if (timerRef.current) clearInterval(timerRef.current);
+      setActiveBooking({ id: Number(data.booking.id), code: String(data.booking.code || '') });
+      setActivePayment(data.payment as ActiveOnlinePayment);
+      setStep(4);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch(submitError) { setError(submitError instanceof Error?submitError.message:t('Không thể khởi tạo thanh toán.','Unable to start payment.',lang)); }
     finally { setSubmitting(false); }
   }
 
@@ -710,19 +730,25 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   }
 
   /* ── CTA label & disabled ── */
+  const payMethodLabel = payMethod === 'vietqr' ? 'VIETQR' : payMethod === 'momo' ? 'MOMO' : 'VNPAY';
+  const selectedGatewayEnabled = payMethod === 'vietqr'
+    ? (vnpayConfig?.gateways?.vietqr?.enabled ?? true)
+    : payMethod === 'momo'
+    ? (vnpayConfig?.gateways?.momo?.enabled ?? Boolean(vnpayConfig?.simulationEnabled))
+    : (vnpayConfig?.gateways?.vnpay?.enabled ?? Boolean(vnpayConfig?.enabled));
   const ctaLabel = step === 1
     ? t('Chọn suất chiếu','Select Showtime',lang)
     : step === 2
     ? t('TIẾP TỤC →','CONTINUE →',lang)
     : step === 3
-    ? (submitting ? t('ĐANG KẾT NỐI VNPAY...','CONNECTING TO VNPAY...',lang) : t('THANH TOÁN QUA VNPAY','PAY WITH VNPAY',lang))
+    ? (submitting ? t(`ĐANG TẠO MÃ ${payMethodLabel}...`,`CREATING ${payMethodLabel}...`,lang) : t(`THANH TOÁN QUA ${payMethodLabel}`,`PAY WITH ${payMethodLabel}`,lang))
     : '';
   const ctaDisabled = step === 1
     ? !selectedShowtime
     : step === 2
     ? selectedSeatIds.length === 0
     : step === 3
-    ? submitting||vnpayConfig?.enabled!==true
+    ? submitting || !selectedGatewayEnabled
     : false;
 
   function handleCTA() {
@@ -838,6 +864,23 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
 
         {/* LEFT: nội dung theo bước */}
         <main style={{ flex:1, minWidth:0, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', padding:'24px 28px' }}>
+
+          {/* ─── BƯỚC 4: THANH TOÁN QR TỰ ĐỘNG & VÉ ĐIỆN TỬ ─── */}
+          {step === 4 && activePayment && activeBooking && (
+            <AutoPaymentTicketStep
+              apiBase={API}
+              lang={lang}
+              initialPayment={activePayment}
+              bookingId={activeBooking.id}
+              bookingCode={activeBooking.code}
+              movieTitle={movie.title}
+              theaterName={selectedTheater || selectedShowtime?.theater_name || 'Aurora Cinema'}
+              screenName={selectedShowtime?.screen_name || 'Phòng chiếu'}
+              startsAt={selectedShowtime?.starts_at || ''}
+              seatsDisplay={selectedSeats.map((s) => `${s.seat_row}${s.seat_number}`)}
+              onDone={onClose}
+            />
+          )}
 
           {/* ─── BƯỚC 3: THANH TOÁN ─── */}
           {step === 3 && (
@@ -1183,12 +1226,28 @@ function PaymentStep({
   const ticketPrice = showtime.ticket_price;
   const PAY_METHODS: Array<{ id: PayMethod; title: string; desc: string; accent: string; bg: string; icon: JSX.Element }> = [
     {
-      id: 'qr_vnpay',
-      title: 'VNPAY Payment Gateway',
-      desc: t('Thanh toán thật trên cổng VNPAY bằng QR, thẻ ATM hoặc tài khoản ngân hàng', 'Real payment on VNPAY by QR, ATM card or bank account', lang),
+      id: 'vietqr',
+      title: 'VietQR · Chuyển khoản 24/7',
+      desc: t('Quét mã bằng mọi app ngân hàng', 'Scan with any banking app', lang),
       accent: '#0d1b2e',
       bg: '#f1f5f9',
-      icon: <QrCode size={20} color="#0d1b2e" />,
+      icon: <QrCode size={19} color="#0d1b2e" />,
+    },
+    {
+      id: 'momo',
+      title: 'Ví MoMo',
+      desc: t('Mở app MoMo quét mã QR thanh toán', 'Scan QR using MoMo app', lang),
+      accent: '#a50064',
+      bg: '#fdf2f8',
+      icon: <Smartphone size={19} color="#a50064" />,
+    },
+    {
+      id: 'qr_vnpay',
+      title: 'VNPAY-QR',
+      desc: t('Quét mã VNPAY-QR / ứng dụng ngân hàng', 'Pay via VNPAY-QR / banking app', lang),
+      accent: '#005baa',
+      bg: '#eff6ff',
+      icon: <CreditCard size={19} color="#005baa" />,
     },
   ];
 
@@ -1346,12 +1405,20 @@ function PaymentStep({
                   }}
                 >
                   <div style={{
-                    width: 44, height: 44, borderRadius: 10,
+                    width: 64, height: 64, borderRadius: 12, overflow: 'hidden',
                     background: hasQty ? '#fde68a' : '#f8fafc',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 24, flexShrink: 0, border: '1px solid #e2e8f0',
+                    fontSize: 26, flexShrink: 0, border: '1px solid #e2e8f0',
                   }}>
-                    {combo.id.includes('cheese') ? '🧀' : combo.id.includes('family') ? '🎉' : '🍿'}
+                    {combo.imageUrl ? (
+                      <img
+                        src={combo.imageUrl}
+                        alt={combo.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                      />
+                    ) : (
+                      combo.id.includes('cheese') ? '🧀' : combo.id.includes('family') ? '🎉' : '🍿'
+                    )}
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 800, color: '#0d1b2e' }}>{combo.name}</div>
@@ -1569,12 +1636,6 @@ function PaymentStep({
               </label>
             );
           })}
-        </div>
-
-        <div className={`checkout-qr-note ${vnpayConfig?.enabled?'ready':'unavailable'}`} style={{ marginTop: 16, padding: '16px 18px', borderRadius: 12, display: 'flex', alignItems: 'center', gap: 14 }}>
-          <div style={{ width: 46, height: 46, background: '#ffffff', border: '1px solid #dbe4ec', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><ShieldCheck size={23} color={vnpayConfig?.enabled?'#15803d':'#b45309'}/></div>
-          <div style={{flex:1}}><div style={{fontSize:12.5,fontWeight:850,color:'#0d1b2e'}}>{vnpayConfig===null?t('Đang kiểm tra kết nối VNPAY…','Checking VNPAY connection…',lang):vnpayConfig.enabled?t(`Cổng VNPAY ${vnpayConfig.mode==='production'?'Production':'Sandbox'} đã sẵn sàng`,`VNPAY ${vnpayConfig.mode==='production'?'Production':'Sandbox'} is ready`,lang):!vnpayConfig.credentialsConfigured?t('Chưa có thông tin merchant VNPAY','VNPAY merchant credentials are missing',lang):!vnpayConfig.httpsReady?t('Return URL / IPN URL chưa dùng HTTPS','Return URL / IPN URL must use HTTPS',lang):t('Cổng VNPAY chưa sẵn sàng','VNPAY gateway is unavailable',lang)}</div><p style={{margin:'4px 0 0',fontSize:11.5,lineHeight:1.5,color:'#64748b'}}>{vnpayConfig?.enabled?t('Bạn sẽ được chuyển sang trang bảo mật VNPAY. Vé chỉ phát hành sau khi Aurora xác minh callback có chữ ký hợp lệ và đúng số tiền.','You will be redirected to VNPAY. Tickets are issued only after Aurora verifies a signed callback and the exact amount.',lang):!vnpayConfig?.credentialsConfigured?t('Cần khai báo TmnCode và HashSecret thật do VNPAY cấp; hệ thống không tự tạo hoặc giả lập thông tin merchant.','The VNPAY-issued TmnCode and HashSecret are required; Aurora never invents or simulates merchant credentials.',lang):t('Production yêu cầu Return URL và IPN URL công khai qua HTTPS, đồng thời đăng ký IPN URL trong VNPAY Merchant Admin.','Production requires public HTTPS Return and IPN URLs, with the IPN URL registered in VNPAY Merchant Admin.',lang)}</p></div>
-          {vnpayConfig?.enabled&&<span style={{padding:'5px 8px',borderRadius:99,background:'#dcfce7',color:'#15803d',fontSize:10,fontWeight:900}}>ONLINE</span>}
         </div>
       </div>
 

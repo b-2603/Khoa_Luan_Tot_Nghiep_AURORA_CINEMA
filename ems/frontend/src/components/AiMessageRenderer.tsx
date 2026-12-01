@@ -38,14 +38,12 @@ function renderInlineText(text: string, isLight = false): React.ReactNode[] {
     if (token.startsWith('`') && token.endsWith('`')) {
       const code = token.slice(1, -1);
       parts.push(
-        <code 
-          key={`c-${match.index}`} 
-          className={isLight
-            ? 'px-1.5 py-0.5 mx-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 font-mono text-[11px] inline-block'
-            : 'px-1.5 py-0.5 mx-0.5 rounded bg-slate-950/80 text-cyan-300 border border-slate-700/80 font-mono text-[11px] inline-block shadow-2xs'}
+        <span
+          key={`c-${match.index}`}
+          className={isLight ? 'font-semibold text-slate-900' : 'font-semibold text-amber-200'}
         >
           {code}
-        </code>
+        </span>
       );
     } else if (token.startsWith('**') && token.endsWith('**')) {
       const boldText = token.slice(2, -2);

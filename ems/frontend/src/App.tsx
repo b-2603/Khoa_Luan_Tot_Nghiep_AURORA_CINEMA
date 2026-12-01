@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { User } from './types';
-import { getCurrentUser } from './services/storage';
+import { getCurrentUser, logoutUser, getSessionBootTs, setSessionBootTs } from './services/storage';
+import { API_BASE_URL } from './services/apiClient';
 import { Navbar } from './components/Navbar';
 import { Sidebar, NavTab } from './components/Sidebar';
 import { OpenAiKeyModal } from './components/OpenAiKeyModal';
@@ -33,7 +34,42 @@ export function App() {
   const handleUserChange = (user: User | null) => {
     setCurrentUser(user);
     setActiveTab('dashboard');
+    if (user) {
+      fetch(`${API_BASE_URL}/health`)
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (data && typeof data.boot_ts === 'number') {
+            setSessionBootTs(data.boot_ts);
+          }
+        })
+        .catch(() => { /* ignore */ });
+    }
   };
+
+  // Kiểm tra backend/XAMPP mỗi lần mở lại trang: nếu XAMPP đã tắt hoặc vừa khởi động lại -> tự đăng xuất về màn hình Đăng nhập
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    const savedBootTs = getSessionBootTs();
+    fetch(`${API_BASE_URL}/health`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(data => {
+        if (!active) return;
+        const liveBootTs = data && typeof data.boot_ts === 'number' ? data.boot_ts : null;
+        if (!liveBootTs || !savedBootTs || Math.abs(liveBootTs - savedBootTs) > 5) {
+          logoutUser();
+          setCurrentUser(null);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        logoutUser();
+        setCurrentUser(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // If NOT logged in, render authentic Login & Registration screen FIRST!
   if (!currentUser) {

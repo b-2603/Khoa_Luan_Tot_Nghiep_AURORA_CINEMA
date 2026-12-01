@@ -823,9 +823,30 @@ if ($action === 'login' && $requestMethod === 'POST') {
         }
         $stmt->close();
         if (count($matchedUsers) > 1) {
-            jsonResponse(array('success' => false, 'message' => 'Thông tin đăng nhập khớp với nhiều tài khoản. Vui lòng dùng tên tài khoản TMS.'), 400);
+            // Ưu tiên tài khoản quản trị TMS chính thức, loại bỏ tài khoản đồng bộ POS (pos_*) hoặc customer trùng SĐT
+            $tmsPrimary = array();
+            foreach ($matchedUsers as $mUser) {
+                $isPosShadow = strpos((string)$mUser['username'], 'pos_') === 0;
+                $isCustomer = $mUser['role'] === 'customer';
+                if (!$isPosShadow && !$isCustomer && $mUser['status'] === 'active') {
+                    $tmsPrimary[] = $mUser;
+                }
+            }
+            if (count($tmsPrimary) === 1) {
+                $user = $tmsPrimary[0];
+            } elseif (count($tmsPrimary) > 1) {
+                $rolePriority = array('super_admin' => 1, 'director' => 1, 'cinema_admin' => 2, 'accounting' => 3, 'marketing_manager' => 4, 'supervisor' => 5);
+                usort($tmsPrimary, function ($a, $b) use ($rolePriority) {
+                    $pa = isset($rolePriority[$a['role']]) ? $rolePriority[$a['role']] : 99;
+                    $pb = isset($rolePriority[$b['role']]) ? $rolePriority[$b['role']] : 99;
+                    return $pa - $pb;
+                });
+                $user = $tmsPrimary[0];
+            } else {
+                jsonResponse(array('success' => false, 'message' => 'Thông tin đăng nhập khớp với nhiều tài khoản. Vui lòng dùng tên tài khoản TMS.'), 400);
+            }
         }
-        if (count($matchedUsers) === 1) $user = $matchedUsers[0];
+        if (!$user && count($matchedUsers) === 1) $user = $matchedUsers[0];
     }
 
     if ($user) {
@@ -1436,6 +1457,12 @@ if ($action === 'cinema-system-theaters' && in_array($requestMethod, array('POST
     requireAdmin();
     $controller->requireRbacPermission('screens', $requestMethod === 'POST' ? 'create' : 'update');
     $controller->createCinemaTheater();
+}
+
+if ($action === 'cinema-system-screens' && $requestMethod === 'POST') {
+    requireAdmin();
+    $controller->requireRbacPermission('screens', 'create');
+    $controller->createCinemaScreen();
 }
 
 if ($action === 'report' || $action === 'reports') {

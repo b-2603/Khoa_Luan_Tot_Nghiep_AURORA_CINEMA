@@ -227,27 +227,85 @@ export default function PosSalesScreen({
 
   async function lookupMember(){if(memberQuery.trim().length<3)return;setSubmitting(true);setError('');try{const response=await fetch(`${API_URL}?action=member_lookup&q=${encodeURIComponent(memberQuery.trim())}`,{credentials:'include'});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setMemberResults(result.data||[]);if(!(result.data||[]).length)setError('Không tìm thấy thành viên Aurora phù hợp.');}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể tra cứu thành viên.');}finally{setSubmitting(false)}}
 
-  async function submitOrder() {
+  async function submitOrder(paymentRef?: string) {
     if (ticketFlowStep !== 'order') { setError('Vui lòng hoàn tất chọn ghế và loại vé trước khi thanh toán.'); return; }
     if (!selectedShowtime || selectedSeats.length === 0) { setError('Vui lòng chọn suất chiếu và ít nhất một ghế.'); return; }
     if (paymentMethod === 'CASH' && received < total) { setError('Số tiền khách đưa chưa đủ.'); return; }
     setSubmitting(true); setError('');
     try {
       await seatHoldQueue.current;
-      const response = await fetch(`${API_URL}?action=sales_order`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ showtime_id: selectedShowtime.id, seat_ids: selectedSeats, tickets:selectedSeatObjects.map(seat=>({seat_id:seat.id,ticket_type_id:ticketForSeat(seat)?.id||0})),combos: Object.entries(comboQuantities).filter(([, quantity]) => quantity > 0).map(([code, quantity]) => ({ code, quantity })), customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId, payment_method: paymentMethod, amount_received: received }) });
+      const resolvedMethod = paymentMethod === 'TRANSFER' && paymentRef ? 'VIETQR' : paymentMethod;
+      const response = await fetch(`${API_URL}?action=sales_order`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ showtime_id: selectedShowtime.id, seat_ids: selectedSeats, tickets:selectedSeatObjects.map(seat=>({seat_id:seat.id,ticket_type_id:ticketForSeat(seat)?.id||0})),combos: Object.entries(comboQuantities).filter(([, quantity]) => quantity > 0).map(([code, quantity]) => ({ code, quantity })), customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId, payment_method: resolvedMethod, payment_ref: paymentRef || '', amount_received: received }) });
       const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể hoàn tất giao dịch.');
-      setReceipt(result.data);setPaymentOpen(false);setSelectedSeats([]);setSeatTicketTypes({});setComboQuantities({});setAmountReceived('');
+      setReceipt(result.data);setPaymentOpen(false);setPosQr(null);setSelectedSeats([]);setSeatTicketTypes({});setComboQuantities({});setAmountReceived('');
     } catch (requestError) { setError(requestError instanceof Error ? requestError.message : 'Không thể hoàn tất giao dịch.'); }
     finally { setSubmitting(false); }
   }
 
   async function submitProductOrder(paymentRef?: string){
     if(total<=0){setError('Vui lòng chọn ít nhất một sản phẩm.');return;}if(paymentMethod==='CASH'&&received<total){setError('Số tiền khách đưa chưa đủ.');return;}setSubmitting(true);setError('');
-    try{const response=await fetch(`${API_URL}?action=product_order`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({sales_area:workspace,items:Object.entries(comboQuantities).filter(([,q])=>q>0).map(([code,quantity])=>({code,quantity})),customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId,payment_method:paymentMethod,amount_received:received})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setReceipt(result.data);setPaymentOpen(false);setComboQuantities({});setAmountReceived('');setRedeemPoints(0);setSelectedPromotionId(null);await loadCatalog(selectedDate,workspace);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể hoàn tất đơn hàng.');}finally{setSubmitting(false);}
+    const resolvedMethod = paymentMethod === 'TRANSFER' && paymentRef ? 'VIETQR' : paymentMethod;
+    try{const response=await fetch(`${API_URL}?action=product_order`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({sales_area:workspace,items:Object.entries(comboQuantities).filter(([,q])=>q>0).map(([code,quantity])=>({code,quantity})),customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId,payment_method:resolvedMethod,payment_ref:paymentRef||'',amount_received:received})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setReceipt(result.data);setPaymentOpen(false);setPosQr(null);setComboQuantities({});setAmountReceived('');setRedeemPoints(0);setSelectedPromotionId(null);await loadCatalog(selectedDate,workspace);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể hoàn tất đơn hàng.');}finally{setSubmitting(false);}
   }
 
-  async function submitCurrentOrder(){if(selectedSeats.length>0){await submitOrder();return;}await submitProductOrder()}
+  async function submitCurrentOrder(paymentRef?: string){if(selectedSeats.length>0){await submitOrder(paymentRef);return;}await submitProductOrder(paymentRef)}
+
+  // Tự động tạo mã VietQR thật khi thu ngân chọn "Chuyển khoản" trên màn hình thanh toán POS
+  useEffect(() => {
+    if (!paymentOpen || paymentMethod !== 'TRANSFER' || total < 1000) {
+      setPosQr(null);
+      posQrSettledRef.current = false;
+      return;
+    }
+    let active = true;
+    posQrSettledRef.current = false;
+    setPosQrLoading(true);
+    fetch(`${API_URL}?action=pos_vietqr_init`, {
+      method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: total }),
+    })
+      .then((r) => readApiResponse(r))
+      .then((res) => { if (active && res.success && res.data) setPosQr(res.data); })
+      .catch(() => { if (active) setPosQr(null); })
+      .finally(() => { if (active) setPosQrLoading(false); });
+    return () => { active = false; };
+  }, [paymentOpen, paymentMethod, total]);
+
+  // Tự động kiểm tra SePay mỗi 3 giây → khách chuyển tiền thật xong tự động chốt đơn & in vé ngay!
+  useEffect(() => {
+    if (!paymentOpen || paymentMethod !== 'TRANSFER' || !posQr || !posQr.sepay_enabled) return;
+    let active = true;
+    const poll = window.setInterval(async () => {
+      if (!active || posQrSettledRef.current || submitting) return;
+      try {
+        const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' });
+        const json = await readApiResponse(res);
+        if (active && json.success && json.data?.paid && !posQrSettledRef.current) {
+          posQrSettledRef.current = true;
+          window.clearInterval(poll);
+          await submitCurrentOrder(json.data.transaction_no || posQr.txn_ref);
+        }
+      } catch {}
+    }, 3000);
+    return () => { active = false; window.clearInterval(poll); };
+  }, [paymentOpen, paymentMethod, posQr, submitting]);
+
+  async function manualCheckPosQr() {
+    if (!posQr || posQrChecking || submitting) return;
+    setPosQrChecking(true); setError('');
+    try {
+      const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' });
+      const json = await readApiResponse(res);
+      if (json.success && json.data?.paid && !posQrSettledRef.current) {
+        posQrSettledRef.current = true;
+        await submitCurrentOrder(json.data.transaction_no || posQr.txn_ref);
+      } else {
+        setError('Chưa nhận được giao dịch chuyển khoản với mã ' + posQr.txn_ref);
+      }
+    } catch { setError('Không thể kiểm tra giao dịch VietQR.'); }
+    finally { setPosQrChecking(false); }
+  }
 
   function openPayment(){
     if(selectedSeats.length>0&&ticketFlowStep!=='order'){setWorkspace('box_ticket');setError('Vui lòng hoàn tất loại vé trước khi thanh toán.');return;}
@@ -256,7 +314,62 @@ export default function PosSalesScreen({
   }
 
   async function lookupBooking(){setSubmitting(true);setError('');setBooking(null);try{const response=await fetch(`${API_URL}?action=online_booking_lookup&code=${encodeURIComponent(bookingCode.trim())}`,{credentials:'include'});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setBooking(result.data);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không tìm thấy vé.');}finally{setSubmitting(false);}}
-  async function redeemBooking(){setSubmitting(true);setError('');try{const response=await fetch(`${API_URL}?action=online_booking_redeem`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:bookingCode.trim()})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setBooking(current=>current?{...current,can_redeem:false,redeemed_at:result.data.redeemed_at}:current);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể đổi vé.');}finally{setSubmitting(false);}}
+  function printRedeemedTicket(item: Record<string, unknown>) {
+    const win = window.open('', '_blank', 'width=420,height=680');
+    if (!win) {
+      setError('Trình duyệt đang chặn cửa sổ in vé (Popup). Vui lòng cho phép mở popup để in vé.');
+      return;
+    }
+    const esc = (v: unknown) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const code = String(item.booking_code || bookingCode || '');
+    const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=${encodeURIComponent(`AURORA|BOOKING|${code}`)}`;
+    const printedAt = new Date().toLocaleString('vi-VN');
+    win.document.write(`<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><title>Vé xem phim - ${esc(code)}</title>
+<style>
+  @page { size: 80mm auto; margin: 4mm; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; width: 72mm; margin: 0 auto; color: #0f172a; padding: 8px; }
+  .brand { text-align: center; border-bottom: 2px dashed #0f172a; padding-bottom: 8px; margin-bottom: 10px; }
+  .brand h1 { margin: 0; font-size: 16px; letter-spacing: 1px; }
+  .brand p { margin: 2px 0 0; font-size: 11px; color: #475569; }
+  .movie { font-size: 15px; font-weight: 800; text-align: center; margin: 8px 0; text-transform: uppercase; }
+  .grid { width: 100%; border-collapse: collapse; font-size: 12px; margin: 8px 0; }
+  .grid td { padding: 4px 0; vertical-align: top; }
+  .grid td:first-child { color: #475569; width: 42%; }
+  .grid td:last-child { font-weight: 700; text-align: right; }
+  .seat-box { text-align: center; border: 1.5px solid #0f172a; border-radius: 6px; padding: 6px; margin: 10px 0; font-size: 14px; font-weight: 800; }
+  .qr { text-align: center; margin: 10px 0; }
+  .qr img { width: 132px; height: 132px; }
+  .code { text-align: center; font-family: monospace; font-size: 13px; font-weight: 800; letter-spacing: 1px; }
+  .foot { border-top: 1px dashed #94a3b8; margin-top: 10px; padding-top: 8px; font-size: 10px; color: #475569; text-align: center; line-height: 1.5; }
+  @media print { .no-print { display: none; } }
+</style></head><body>
+  <div class="brand">
+    <h1>★ AURORA CINEMA ★</h1>
+    <p>${esc(item.theater_name || theaterName)} · ${esc(counter)}</p>
+    <p>VÉ XEM PHIM (ĐỔI VÉ ONLINE)</p>
+  </div>
+  <div class="movie">${esc(item.movie_title)}</div>
+  <div class="seat-box">${esc(item.screen_name)} — GHẾ: ${esc(item.seats)}</div>
+  <table class="grid">
+    <tr><td>Suất chiếu:</td><td>${esc(item.starts_at)}</td></tr>
+    <tr><td>Khách hàng:</td><td>${esc(item.customer_name || 'Khách online')}</td></tr>
+    <tr><td>Đã thanh toán:</td><td>${esc(money(Number(item.total_amount || 0)))}</td></tr>
+    <tr><td>Thu ngân in vé:</td><td>${esc(staffName)}</td></tr>
+    <tr><td>Thời gian in:</td><td>${esc(printedAt)}</td></tr>
+  </table>
+  <div class="qr"><img src="${qrUrl}" alt="QR"/></div>
+  <div class="code">${esc(code)}</div>
+  <div class="foot">Vui lòng xuất trình vé này tại cửa soát vé.<br/>Chúc Quý khách xem phim vui vẻ!</div>
+  <div class="no-print" style="text-align:center;margin-top:12px;">
+    <button onclick="window.print()" style="padding:8px 16px;font-weight:700;cursor:pointer;">In vé</button>
+  </div>
+  <script>window.onload=function(){setTimeout(function(){window.print();},350);};</script>
+</body></html>`);
+    win.document.close();
+  }
+
+  async function redeemBooking(){setSubmitting(true);setError('');try{const response=await fetch(`${API_URL}?action=online_booking_redeem`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:bookingCode.trim()})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);const updated=booking?{...booking,can_redeem:false,redeemed_at:result.data.redeemed_at}:null;setBooking(updated);if(updated)printRedeemedTicket(updated);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể đổi vé.');}finally{setSubmitting(false);}}
 
   function updateProductQuantity(product:Combo,delta:number){setError('');setComboQuantities(current=>{const next=Math.max(0,Math.min(product.stock_quantity,(current[product.code]||0)+delta));return{...current,[product.code]:next}})}
   function startNewProductOrder(){clearOrder();void loadCatalog(selectedDate,workspace)}
@@ -271,7 +384,7 @@ export default function PosSalesScreen({
   const topMenu=<div className="pos-operation-toolbar"><nav className="pos-operation-menu" aria-label="Khu vực nghiệp vụ POS">{operationMenu.map(item=>{const Icon=item.icon;return <button type="button" key={item.key} className={workspace===item.key?'active':''} disabled={!item.granted} title={item.granted?item.description:'Chưa được Admin Rạp cấp quyền trong phiên này'} onClick={()=>{setTicketMode('sales');setWorkspace(item.key);setError('')}}><span><Icon size={19}/></span><span><b>{item.label}</b><small>{item.granted?item.description:'Chưa được cấp quyền'}</small></span>{item.granted?<Check className="access-check" size={15}/>:<LockKeyhole className="access-lock" size={15}/>}</button>})}</nav>{memberToolbar}</div>;
 
   const paymentPage=paymentOpen?<div className="pos-sales-layout pos-payment-page">
-    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" disabled={submitting} onClick={()=>{setPaymentOpen(false);setError('')}}><ArrowLeft size={16}/>Quay lại giỏ hàng</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
+    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" disabled={submitting} onClick={()=>{setPaymentOpen(false);setError('')}}><ArrowLeft size={16}/>Quay lại giỏ hàng</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">Thanh toán tại quầy</span></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
     <main className="payment-page-main">
     <section className="pos-payment-dialog payment-page-card" aria-labelledby="pos-payment-title">
       <header className="payment-dialog-head"><div><span><CircleDollarSign size={20}/></span><div><small>THANH TOÁN TẠI QUẦY</small><h2 id="pos-payment-title">Thanh toán đơn hàng</h2><p>Kiểm tra tổng tiền, chọn phương thức và xác nhận giao dịch.</p></div></div></header>
@@ -286,7 +399,28 @@ export default function PosSalesScreen({
           <div className="payment-section-title"><span>BƯỚC 1</span><div><h3>Chọn phương thức thanh toán</h3><p>Giao dịch chỉ được ghi vào aurora_db sau khi xác nhận.</p></div></div>
           <div className="payment-method-grid">{([['CASH','Tiền mặt','Nhập số tiền khách đưa',Banknote],['CARD','Thẻ','Thanh toán qua máy POS',CreditCard],['TRANSFER','Chuyển khoản','Quét mã và xác nhận',QrCode]] as const).map(([method,label,description,Icon])=><button type="button" key={method} className={paymentMethod===method?'active':''} onClick={()=>{setPaymentMethod(method);setError('')}}><span><Icon size={22}/></span><div><b>{label}</b><small>{description}</small></div>{paymentMethod===method&&<Check size={18}/>}</button>)}</div>
           <div className="payment-method-panel">
-            {paymentMethod==='CASH'?<><div className="payment-section-title compact"><span>BƯỚC 2</span><div><h3>Nhận tiền từ khách</h3><p>Nhập số tiền thực nhận để hệ thống tính tiền thừa.</p></div></div><label className="payment-cash-field"><span>Tiền khách đưa</span><div><input autoFocus type="number" min="0" step="1000" value={amountReceived} onChange={event=>{setAmountReceived(event.target.value);setError('')}} placeholder="0"/><b>đ</b></div></label><div className="payment-cash-suggestions">{cashSuggestions.map(value=><button type="button" key={value} onClick={()=>setAmountReceived(String(value))}>{value===total?'Vừa đủ':money(value)}</button>)}</div><div className={`payment-change ${received>=total&&total>0?'ready':'due'}`}><span>{received>=total?'Tiền thừa trả khách':'Còn thiếu'}</span><strong>{money(received>=total?change:total-received)}</strong></div></>:paymentMethod==='CARD'?<div className="payment-external-note"><span><CreditCard size={27}/></span><div><b>Sẵn sàng thanh toán thẻ</b><p>Thực hiện giao dịch trên máy POS, sau đó nhấn “Xác nhận thanh toán” để ghi nhận đơn.</p></div></div>:<div className="payment-external-note transfer"><span><QrCode size={27}/></span><div><b>Xác nhận chuyển khoản</b><p>Kiểm tra giao dịch đã thành công với đúng số tiền <strong>{money(total)}</strong> trước khi xác nhận.</p></div></div>}
+            {paymentMethod==='CASH'?<><div className="payment-section-title compact"><span>BƯỚC 2</span><div><h3>Nhận tiền từ khách</h3><p>Nhập số tiền thực nhận để hệ thống tính tiền thừa.</p></div></div><label className="payment-cash-field"><span>Tiền khách đưa</span><div><input autoFocus type="number" min="0" step="1000" value={amountReceived} onChange={event=>{setAmountReceived(event.target.value);setError('')}} placeholder="0"/><b>đ</b></div></label><div className="payment-cash-suggestions">{cashSuggestions.map(value=><button type="button" key={value} onClick={()=>setAmountReceived(String(value))}>{value===total?'Vừa đủ':money(value)}</button>)}</div><div className={`payment-change ${received>=total&&total>0?'ready':'due'}`}><span>{received>=total?'Tiền thừa trả khách':'Còn thiếu'}</span><strong>{money(received>=total?change:total-received)}</strong></div></>:paymentMethod==='CARD'?<div className="payment-external-note"><span><CreditCard size={27}/></span><div><b>Sẵn sàng thanh toán thẻ</b><p>Thực hiện giao dịch trên máy POS, sau đó nhấn “Xác nhận thanh toán” để ghi nhận đơn.</p></div></div>:<div style={{display:'flex',gap:18,alignItems:'center',flexWrap:'wrap',padding:'14px 16px',background:'#f8fafc',border:'1px solid #e2e8f0',borderRadius:14}}>
+              <div style={{width:210,minHeight:210,background:'#ffffff',borderRadius:12,border:'1px solid #e2e8f0',display:'flex',alignItems:'center',justifyContent:'center',padding:8,flexShrink:0}}>
+                {posQrLoading?<LoaderCircle size={28} className="spin-icon"/>:posQr?.vietqr_url?<img src={posQr.vietqr_url} alt="VietQR POS" style={{width:'100%',height:'auto',borderRadius:8}}/>:<QrCode size={42} color="#64748b"/>}
+              </div>
+              <div style={{flex:1,minWidth:210,display:'flex',flexDirection:'column',gap:8}}>
+                <div style={{display:'flex',alignItems:'center',gap:8,fontSize:13,fontWeight:800,color:'#0d1b2e'}}>
+                  <LoaderCircle size={15} className="spin-icon" color="#16a34a"/>
+                  <span>Đang chờ khách quét mã VietQR…</span>
+                </div>
+                <div style={{fontSize:12.5,color:'#334155',lineHeight:1.6}}>
+                  <div>Ngân hàng: <strong>{posQr?.bank_id||'MB'}</strong> · STK: <strong>{posQr?.account_no||'0395852972'}</strong></div>
+                  <div>Chủ TK: <strong>{posQr?.account_name||'TONG HIEU KHIEM'}</strong></div>
+                  <div>Số tiền: <strong style={{color:'#b45309'}}>{money(total)}</strong></div>
+                  <div>Nội dung: <strong style={{fontFamily:'monospace',color:'#0d1b2e'}}>{posQr?.txn_ref||'Đang tạo…'}</strong></div>
+                </div>
+                <div>
+                  <button type="button" onClick={()=>void manualCheckPosQr()} disabled={posQrChecking||!posQr} style={{padding:'7px 14px',borderRadius:8,border:'1px solid #0d1b2e',background:'#ffffff',color:'#0d1b2e',fontSize:12,fontWeight:700,cursor:'pointer'}}>
+                    {posQrChecking?'Đang kiểm tra…':'Kiểm tra giao dịch ngay'}
+                  </button>
+                </div>
+              </div>
+            </div>}
           </div>
         </div>
         <aside className="payment-order-summary"><div className="payment-summary-icon"><ShoppingCart size={22}/></div><small>TỔNG THANH TOÁN</small><strong>{money(total)}</strong><span>{unifiedCartCount} sản phẩm trong giỏ</span><dl>{ticketTotal>0&&<div><dt>Vé xem phim</dt><dd>{money(ticketTotal)}</dd></div>}{comboSubtotal>0&&<div><dt>Bắp nước & hàng hóa</dt><dd>{money(comboSubtotal)}</dd></div>}{memberDiscount>0&&<div className="discount"><dt>Ưu đãi thành viên</dt><dd>-{money(memberDiscount)}</dd></div>}{selectedPromotion&&<div className="discount promotion"><dt>{selectedPromotion.label}</dt><dd>{promotionDiscount>0?`-${money(promotionDiscount)}`:(selectedPromotion.benefit_title||'Đã áp dụng')}</dd></div>}{loyaltyDiscount>0&&<div className="discount loyalty"><dt>Dùng {appliedRedeemPoints.toLocaleString('vi-VN')} điểm</dt><dd>-{money(loyaltyDiscount)}</dd></div>}<div className="total"><dt>Tổng cộng</dt><dd>{money(total)}</dd></div></dl>{selectedMember&&<div className="payment-member"><UserCheck size={17}/><span><small>{selectedMember.membership_level} · Sau giao dịch dự kiến còn {(selectedMember.points-appliedRedeemPoints).toLocaleString('vi-VN')} điểm</small><b>{selectedMember.full_name}</b></span></div>}</aside>
@@ -300,7 +434,7 @@ export default function PosSalesScreen({
   if(paymentOpen)return paymentPage;
 
   if(workspace!=='box_ticket') return <div className="pos-sales-layout role-workspace">
-    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/> Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
+    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/> Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">{user?.counter_role_name||'Nhân viên POS'}</span></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
     {topMenu}<main className="role-workspace-main">
       <section className="product-workspace product-sales-pro">
         <div className="product-catalog">
@@ -323,11 +457,11 @@ export default function PosSalesScreen({
   const currentMovie=movies.find(movie=>movie.id===selectedMovieId);
   return <div className="pos-sales-layout pos-ticket-redesign">
     <header className="pos-sales-header pos-sales-header-sales">
-      <div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/>Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong></div></div>
+      <div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/>Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">Quầy vé · Giao dịch trực tiếp</span></div></div>
       <div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span><button type="button" className="pos-icon-btn" title="Làm mới giao dịch" onClick={clearOrder}><RotateCcw size={17}/></button></div>
     </header>
     {topMenu}
-    {ticketMode==='redeem'?<main className="role-workspace-main ticket-service-workspace"><section className="redeem-panel"><div className="role-panel-title"><QrCode size={24}/><div><small>BOX TICKET</small><h1>Đổi vé online</h1><p>Tra cứu mã đặt vé đã thanh toán và xác nhận giao vé cho khách.</p></div><button type="button" className="ticket-return-button" onClick={()=>setTicketMode('sales')}><Ticket size={16}/>Bán vé tại quầy</button></div><div className="booking-search"><input value={bookingCode} onChange={e=>setBookingCode(e.target.value.toUpperCase())} placeholder="Nhập mã đặt vé, ví dụ AUR-8F2K9M"/><button onClick={()=>void lookupBooking()} disabled={submitting||bookingCode.trim().length<5}><Search size={17}/>Tra cứu</button></div>{error&&<div className="pos-sales-error">{error}</div>}{booking&&<article className="booking-result"><header><span>{String(booking.booking_code)}</span><b>{booking.redeemed_at?'Đã đổi vé':'Sẵn sàng đổi vé'}</b></header><h2>{String(booking.movie_title)}</h2><dl><div><dt>Suất chiếu</dt><dd>{String(booking.starts_at)}</dd></div><div><dt>Phòng / ghế</dt><dd>{String(booking.screen_name)} · {String(booking.seats)}</dd></div><div><dt>Khách hàng</dt><dd>{String(booking.customer_name||'Khách online')}</dd></div><div><dt>Tổng tiền</dt><dd>{money(Number(booking.total_amount))}</dd></div></dl><button className="pos-pay-button" disabled={!booking.can_redeem||submitting} onClick={()=>void redeemBooking()}><Check size={18}/>{booking.redeemed_at?'VÉ ĐÃ ĐƯỢC XÁC NHẬN':'XÁC NHẬN ĐỔI VÉ'}</button></article>}</section></main>:<>
+    {ticketMode==='redeem'?<main className="role-workspace-main ticket-service-workspace"><section className="redeem-panel"><div className="role-panel-title"><QrCode size={24}/><div><small>BOX TICKET</small><h1>Đổi vé online</h1><p>Tra cứu mã đặt vé đã thanh toán và xác nhận giao vé cho khách.</p></div><button type="button" className="ticket-return-button" onClick={()=>setTicketMode('sales')}><Ticket size={16}/>Bán vé tại quầy</button></div><div className="booking-search"><input value={bookingCode} onChange={e=>setBookingCode(e.target.value.toUpperCase())} placeholder="Nhập mã đặt vé, ví dụ AUR-8F2K9M"/><button onClick={()=>void lookupBooking()} disabled={submitting||bookingCode.trim().length<5}><Search size={17}/>Tra cứu</button></div>{error&&<div className="pos-sales-error">{error}</div>}{booking&&<article className="booking-result"><header><span>{String(booking.booking_code)}</span><b>{booking.redeemed_at?'Đã đổi vé':'Sẵn sàng đổi vé'}</b></header><h2>{String(booking.movie_title)}</h2><dl><div><dt>Suất chiếu</dt><dd>{String(booking.starts_at)}</dd></div><div><dt>Phòng / ghế</dt><dd>{String(booking.screen_name)} · {String(booking.seats)}</dd></div><div><dt>Khách hàng</dt><dd>{String(booking.customer_name||'Khách online')}</dd></div><div><dt>Tổng tiền</dt><dd>{money(Number(booking.total_amount))}</dd></div></dl><div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:14}}><button className="pos-pay-button" style={{flex:'1 1 240px',minHeight:48}} disabled={!booking.can_redeem||submitting} onClick={()=>void redeemBooking()}><Check size={18}/>{booking.redeemed_at?'VÉ ĐÃ ĐƯỢC XÁC NHẬN':'XÁC NHẬN ĐỔI VÉ & IN VÉ'}</button>{Boolean(booking.redeemed_at)&&<button type="button" className="pos-pay-button" style={{background:'#1d4ed8',color:'#fff',flex:'0 0 auto',minHeight:48,padding:'12px 24px'}} onClick={()=>printRedeemedTicket(booking)}><Printer size={18}/>IN LẠI VÉ</button>}</div></article>}</section></main>:<>
       <main className="pos-sales-workspace ticket-workspace">
         <section className={`pos-sales-catalog ticket-stage ${ticketFlowStep==='seats'?'seat-map-stage':''}`}>
           {ticketFlowStep==='movies'&&<>
@@ -360,7 +494,7 @@ export default function PosSalesScreen({
           {selectedShowtime&&<div className="live-cart-showtime"><span><Film size={18}/></span><div><b>{selectedShowtime.movie_title}</b><small>{time(selectedShowtime.starts_at)} · {selectedShowtime.screen_name} · {selectedShowtime.format}</small></div></div>}
           <section className="live-cart-section"><header><span><Ticket size={15}/>Vé xem phim</span><b>{selectedSeats.length}</b></header>{selectedSeatObjects.length?<div className="live-cart-lines">{selectedSeatObjects.map(seat=><article key={seat.id}><span className={`cart-seat-badge ${seat.type.toLowerCase()}`}><Armchair size={14}/>{seat.row}{seat.number}</span><div><b>{ticketForSeat(seat)?.name||'Chưa chọn loại vé'}</b><small>{seat.type==='COUPLE'?'Ghế đôi':seat.type==='VIP'?'Ghế VIP':'Ghế thường'}</small></div><strong>{money(seatPrice(seat))}</strong></article>)}</div>:<div className="live-cart-empty"><Armchair size={21}/><span><b>Chưa có vé trong giỏ</b><small>Chọn ghế trên sơ đồ để thêm vé.</small></span></div>}</section>
           {cartProducts.length>0&&<section className="live-cart-section"><header><span><Package size={15}/>Bắp nước & hàng hóa</span><b>{cartCount}</b></header><div className="live-cart-lines product-lines">{cartProducts.map(product=><article key={product.code}><span className={`cart-product-icon ${product.sales_area||'concession'}`}>{product.sales_area==='merchandise'?<Gift size={15}/>:<Coffee size={15}/>}</span><div><b>{product.name}</b><small>{money(productPrice(product))} / {product.unit||'sản phẩm'}</small></div><div className="cart-line-quantity"><button type="button" aria-label={`Giảm ${product.name}`} onClick={()=>updateProductQuantity(product,-1)}><Minus size={11}/></button><b>{comboQuantities[product.code]}</b><button type="button" aria-label={`Tăng ${product.name}`} disabled={(comboQuantities[product.code]||0)>=product.stock_quantity} onClick={()=>updateProductQuantity(product,1)}><Plus size={11}/></button></div><strong>{money(productPrice(product)*comboQuantities[product.code])}</strong><button type="button" className="cart-line-remove" title="Xóa sản phẩm" onClick={()=>setComboQuantities(current=>({...current,[product.code]:0}))}><Trash2 size={13}/></button></article>)}</div></section>}
-
+          {ticketFlowStep!=='order'&&<div className="live-cart-notice"><LockKeyhole size={16}/><span><b>Giỏ hàng đang cập nhật</b><small>{selectedSeats.length?'Ghế đang được giữ trong 10 phút. Hoàn tất loại vé để thanh toán.':'Vé đã chọn sẽ xuất hiện ngay tại đây.'}</small></span></div>}
           <div className="live-cart-totals cart-total-only">{promotionDiscount>0&&<div className="promotion-cart-discount"><span>{selectedPromotion?.label}</span><b>-{money(promotionDiscount)}</b></div>}<div className="grand"><span>TỔNG CỘNG</span><b>{money(total)}</b></div></div>
           {error&&<div className="pos-sales-error">{error}</div>}{ticketFlowStep==='order'?<button type="button" className="pos-pay-button cart-payment-button" disabled={submitting||!selectedShowtime||selectedSeats.length===0||total<=0} onClick={openPayment}><CreditCard size={18}/>THANH TOÁN<ChevronRight size={18}/></button>:<button type="button" className="live-cart-disabled" disabled><ShoppingCart size={16}/>{selectedSeats.length?'HOÀN TẤT CHỌN VÉ ĐỂ THANH TOÁN':'CHỌN GHẾ ĐỂ THÊM VÉ'}</button>}
         </div>}</aside>

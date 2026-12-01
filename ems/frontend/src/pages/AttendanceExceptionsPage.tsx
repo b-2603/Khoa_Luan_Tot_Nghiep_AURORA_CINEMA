@@ -42,7 +42,8 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
   
   // Submit modal form states
   const [targetDate, setTargetDate] = useState(getTodayDateString());
-  const [type, setType] = useState<'late_justification' | 'leave_request' | 'shift_swap'>('late_justification');
+  const [type, setType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification');
+  const [otHours, setOtHours] = useState<number>(2);
   const [reason, setReason] = useState('');
   const [proofImage, setProofImage] = useState<string | undefined>(undefined);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
@@ -102,7 +103,35 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
         a.date === exc.targetDate
       );
 
-      if (targetAtt) {
+      if (exc.type === 'overtime_request') {
+        const matchOt = exc.reason.match(/\[OT\s*\+?(\d+(?:\.\d+)?)\s*giờ\]/i);
+        const approvedOt = Number(exc.otHours || (matchOt ? parseFloat(matchOt[1]) : 2)) || 2;
+        if (targetAtt) {
+          const baseHrs = Math.max(8, Number(targetAtt.hoursWorked || 8));
+          const updatedAtt: Attendance = {
+            ...targetAtt,
+            hoursWorked: Math.round((baseHrs + approvedOt) * 10) / 10,
+            note: `${targetAtt.note || ''} | [OT ĐÃ DUYỆT: +${approvedOt}h bởi ${reviewerName} — ${exc.reason}]`.trim(),
+          };
+          saveAttendance(updatedAtt);
+          saveAttendanceApi(updatedAtt);
+        } else {
+          const newOtAtt: Attendance = {
+            id: `att-ot-${Date.now()}`,
+            userId: exc.userId,
+            userName: exc.userName,
+            staffCode: exc.staffCode,
+            date: exc.targetDate,
+            checkIn: '08:00',
+            checkOut: '18:00',
+            status: 'on_time',
+            hoursWorked: Math.round((8 + approvedOt) * 10) / 10,
+            note: `[OT ĐÃ DUYỆT: +${approvedOt}h bởi ${reviewerName} — ${exc.reason}]`,
+          };
+          saveAttendance(newOtAtt);
+          saveAttendanceApi(newOtAtt);
+        }
+      } else if (targetAtt) {
         const updatedAtt: Attendance = {
           ...targetAtt,
           note: `${targetAtt.note || ''} | [Quản lý ${reviewerName} đã duyệt ${exc.typeTitle}: ${exc.reason}]`.trim(),
@@ -114,7 +143,9 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
 
     setExceptions(getAttendanceExceptions());
     showToast(status === 'approved' 
-      ? '✓ Đã phê duyệt đơn và đồng bộ miễn trừ sang Bảng Chấm Công!' 
+      ? (exc?.type === 'overtime_request'
+          ? '✓ Đã phê duyệt Tăng Ca (OT) và cộng giờ OT tự động vào Bảng Chấm Công & Tính Lương!'
+          : '✓ Đã phê duyệt đơn và đồng bộ miễn trừ sang Bảng Chấm Công!')
       : '✕ Đã từ chối đơn giải trình.'
     );
   };
@@ -127,9 +158,14 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
       late_justification: 'Giải trình Đi Muộn',
       leave_request: 'Đơn Xin Nghỉ Phép',
       shift_swap: 'Yêu Cầu Đổi Ca Trực',
+      overtime_request: 'Đăng Ký Tăng Ca (OT)',
     };
 
     if (!reason.trim()) return;
+
+    const formattedReason = type === 'overtime_request'
+      ? `[OT +${otHours} giờ] ${reason.trim()}`
+      : reason.trim();
 
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
@@ -144,7 +180,8 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
       staffCode: user.phone || user.staffCode || '0901234567',
       type,
       typeTitle: typeTitles[type] || 'Giải trình Chấm công',
-      reason: reason.trim(),
+      otHours: type === 'overtime_request' ? otHours : undefined,
+      reason: formattedReason,
       targetDate,
       proofImage,
       status: 'pending' as const,
@@ -488,11 +525,48 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
                   onChange={(e) => setType(e.target.value as any)}
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-amber-500"
                 >
+                  <option value="overtime_request">⚡ Đăng Ký Tăng Ca (OT) — Được Quản Lý Gọi Hỗ Trợ</option>
                   <option value="late_justification">Giải trình Đi Muộn (Xe hỏng, ngập nước, hỗ trợ khách...)</option>
                   <option value="leave_request">Đơn Xin Nghỉ Phép Đột Xuất</option>
                   <option value="shift_swap">Yêu Cầu Hoán Đổi Ca Trực</option>
                 </select>
               </div>
+
+              {type === 'overtime_request' && (
+                <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl space-y-2">
+                  <label className="block text-xs font-bold text-amber-900">
+                    Số giờ Tăng Ca (OT) đăng ký:
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[1, 1.5, 2, 3, 4].map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setOtHours(h)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                          otHours === h
+                            ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                        }`}
+                      >
+                        +{h} giờ
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={8}
+                      step={0.5}
+                      value={otHours}
+                      onChange={(e) => setOtHours(Math.max(0.5, Math.min(8, Number(e.target.value) || 1)))}
+                      className="w-20 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-mono font-bold text-slate-900 text-center"
+                    />
+                  </div>
+                  <p className="text-[11px] text-amber-800">
+                    Khi Quản lý duyệt, hệ thống tự động cộng <strong>+{otHours} giờ OT</strong> vào bảng chấm công và tính lương hệ số tăng ca (x1.5 ngày thường / x1.8 cuối tuần / x3.0 ngày lễ).
+                  </p>
+                </div>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">

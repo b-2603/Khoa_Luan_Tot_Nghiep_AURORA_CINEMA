@@ -5313,6 +5313,170 @@ class AdminController
         jsonResponse(array('success'=>true,'message'=>($isEditing?'Đã cập nhật ':'Đã tạo ').$name.' cùng '.count($normalizedScreens).' phòng chiếu.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status,'total_screens'=>count($normalizedScreens))),$isEditing?200:201);
     }
 
+    /**
+     * Admin Tổng thêm phòng chiếu mới cho một rạp đang có và tự động tạo sơ đồ ghế
+     * theo số lượng từng phân loại (STANDARD, VIP, COUPLE) vào aurora_db.
+     */
+    public function createCinemaScreen()
+    {
+        requireAdmin();
+        if ($this->getCurrentRole() !== 'super_admin') {
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền thêm phòng chiếu mới cho rạp.'), 403);
+        }
+
+        $input = requestJson();
+        $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
+        $name = trim(isset($input['name']) ? (string)$input['name'] : '');
+        $screenCode = strtoupper(trim(isset($input['screen_code']) ? (string)$input['screen_code'] : ''));
+        $screenType = strtoupper(trim(isset($input['screen_type']) ? (string)$input['screen_type'] : '2D'));
+        $status = strtolower(trim(isset($input['status']) ? (string)$input['status'] : 'active'));
+        $standardSeats = isset($input['standard_seats']) ? (int)$input['standard_seats'] : 0;
+        $vipSeats = isset($input['vip_seats']) ? (int)$input['vip_seats'] : 0;
+        $coupleSeats = isset($input['couple_seats']) ? (int)$input['couple_seats'] : 0;
+        $seatsPerRow = isset($input['seats_per_row']) ? (int)$input['seats_per_row'] : 12;
+
+        if ($theaterId <= 0) {
+            jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp cần thêm phòng chiếu.'), 422);
+        }
+        $theater = $this->row('SELECT id, name, theater_code, status FROM theaters WHERE id=' . $theaterId . ' LIMIT 1');
+        if (!$theater) {
+            jsonResponse(array('success' => false, 'message' => 'Không tìm thấy cụm rạp trong aurora_db.'), 404);
+        }
+
+        $allowedTypes = array('2D', '3D', 'IMAX', '4DX', 'VIP', 'STANDARD');
+        if (!in_array($screenType, $allowedTypes, true)) $screenType = '2D';
+        if (!in_array($status, array('active', 'inactive'), true)) $status = 'active';
+        if ($seatsPerRow < 6 || $seatsPerRow > 24) {
+            jsonResponse(array('success' => false, 'message' => 'Số ghế mỗi hàng phải từ 6 đến 24.'), 422);
+        }
+        if ($standardSeats < 0 || $vipSeats < 0 || $coupleSeats < 0) {
+            jsonResponse(array('success' => false, 'message' => 'Số lượng ghế theo phân loại không được âm.'), 422);
+        }
+        $totalSeats = $standardSeats + $vipSeats + $coupleSeats;
+        if ($totalSeats < 10 || $totalSeats > 500) {
+            jsonResponse(array('success' => false, 'message' => 'Tổng số ghế của phòng chiếu phải từ 10 đến 500 ghế.'), 422);
+        }
+
+        $existingCount = (int)$this->scalar('SELECT COUNT(*) FROM screens WHERE theater_id=' . $theaterId);
+        if ($name === '') {
+            $name = 'Phòng ' . str_pad((string)($existingCount + 1), 2, '0', STR_PAD_LEFT);
+        }
+        if ($screenCode === '') {
+            $screenCode = 'P' . str_pad((string)($existingCount + 1), 2, '0', STR_PAD_LEFT);
+        }
+        $nameEsc = $this->db->real_escape_string($name);
+        $codeEsc = $this->db->real_escape_string($screenCode);
+        if ((int)$this->scalar("SELECT COUNT(*) FROM screens WHERE theater_id={$theaterId} AND (LOWER(name)=LOWER('{$nameEsc}') OR UPPER(screen_code)=UPPER('{$codeEsc}'))") > 0) {
+            jsonResponse(array('success' => false, 'message' => 'Tên phòng hoặc mã phòng đã tồn tại trong rạp này. Vui lòng chọn tên/mã khác.'), 409);
+        }
+
+        // Tạo danh sách nhãn hàng ghế chuẩn rạp chiếu phim (bỏ chữ I để tránh nhầm với số 1)
+        $rowLabels = array('A','B','C','D','E','F','G','H','J','K','L','M','N','P','Q','R','S','T','U','V','W','X','Y','Z','AA','AB','AC','AD');
+        $generatedSeats = array();
+        $rowCursor = 0;
+
+        // 1) Hàng đầu: Ghế Thường (STANDARD)
+        $remStd = $standardSeats;
+        while ($remStd > 0) {
+            $rowLabel = isset($rowLabels[$rowCursor]) ? $rowLabels[$rowCursor] : ('R' . ($rowCursor + 1));
+            $take = min($seatsPerRow, $remStd);
+            for ($n = 1; $n <= $take; $n++) {
+                $generatedSeats[] = array('row' => $rowLabel, 'number' => $n, 'type' => 'STANDARD');
+            }
+            $remStd -= $take;
+            $rowCursor++;
+        }
+
+        // 2) Hàng giữa: Ghế VIP (VIP)
+        $remVip = $vipSeats;
+        while ($remVip > 0) {
+            $rowLabel = isset($rowLabels[$rowCursor]) ? $rowLabels[$rowCursor] : ('R' . ($rowCursor + 1));
+            $take = min($seatsPerRow, $remVip);
+            for ($n = 1; $n <= $take; $n++) {
+                $generatedSeats[] = array('row' => $rowLabel, 'number' => $n, 'type' => 'VIP');
+            }
+            $remVip -= $take;
+            $rowCursor++;
+        }
+
+        // 3) Hàng cuối: Ghế Đôi (COUPLE — mỗi hàng tối đa floor(seatsPerRow / 2) ghế đôi, tối thiểu 4)
+        $couplePerRow = max(4, (int)floor($seatsPerRow / 2));
+        $remCouple = $coupleSeats;
+        while ($remCouple > 0) {
+            $rowLabel = isset($rowLabels[$rowCursor]) ? $rowLabels[$rowCursor] : ('R' . ($rowCursor + 1));
+            $take = min($couplePerRow, $remCouple);
+            for ($n = 1; $n <= $take; $n++) {
+                $generatedSeats[] = array('row' => $rowLabel, 'number' => $n, 'type' => 'COUPLE');
+            }
+            $remCouple -= $take;
+            $rowCursor++;
+        }
+
+        $typeEsc = $this->db->real_escape_string($screenType);
+        $statusEsc = $this->db->real_escape_string($status);
+        $screenId = 0;
+
+        if (!$this->beginDbTransaction()) {
+            jsonResponse(array('success' => false, 'message' => 'Không thể mở giao dịch lưu phòng chiếu.'), 500);
+        }
+        try {
+            $insertScreenSql = "INSERT INTO screens (theater_id, name, total_seats, screen_code, screen_type, projector_status, sound_system_status, hvac_temperature, lamp_hours, status)
+                VALUES ({$theaterId}, '{$nameEsc}', {$totalSeats}, '{$codeEsc}', '{$typeEsc}', 'online', 'online', 22.0, 0, '{$statusEsc}')";
+            if (!$this->db->query($insertScreenSql)) {
+                throw new Exception($this->db->error);
+            }
+            $screenId = (int)$this->db->insert_id;
+
+            $seatStmt = $this->db->prepare('INSERT INTO seats (screen_id, seat_row, seat_number, seat_type) VALUES (?, ?, ?, ?)');
+            if (!$seatStmt) throw new Exception($this->db->error);
+            foreach ($generatedSeats as $seat) {
+                $sRow = $seat['row'];
+                $sNum = (int)$seat['number'];
+                $sType = $seat['type'];
+                $seatStmt->bind_param('isis', $screenId, $sRow, $sNum, $sType);
+                if (!$seatStmt->execute()) throw new Exception($seatStmt->error);
+            }
+            $seatStmt->close();
+
+            $newTotalScreens = (int)$this->scalar('SELECT COUNT(*) FROM screens WHERE theater_id=' . $theaterId);
+            if (!$this->db->query("UPDATE theaters SET total_screens={$newTotalScreens}, status=IF(status='inactive' AND '{$statusEsc}'='active','active',status) WHERE id={$theaterId}")) {
+                throw new Exception($this->db->error);
+            }
+
+            $actor = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'admin_tong';
+            $actorEsc = $this->db->real_escape_string($actor);
+            $detailEsc = $this->db->real_escape_string("Thêm phòng {$name} ({$screenCode}, {$screenType}) cho {$theater['name']} với {$totalSeats} ghế (Thường: {$standardSeats}, VIP: {$vipSeats}, Đôi: {$coupleSeats}).");
+            $this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username, action_name, theater_id, screen_id, detail, created_at) VALUES ('{$actorEsc}', 'SCREEN_CREATED', {$theaterId}, {$screenId}, '{$detailEsc}', NOW())");
+
+            if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
+        } catch (Exception $error) {
+            $this->rollbackDbTransaction();
+            jsonResponse(array('success' => false, 'message' => 'Không thể tạo phòng chiếu trong aurora_db: ' . $error->getMessage()), 500);
+        }
+
+        jsonResponse(array(
+            'success' => true,
+            'message' => "Đã tạo {$name} ({$screenCode}) cho {$theater['name']} kèm sơ đồ {$totalSeats} ghế ({$rowCursor} hàng).",
+            'data' => array(
+                'id' => $screenId,
+                'theater_id' => $theaterId,
+                'name' => $name,
+                'screen_code' => $screenCode,
+                'screen_type' => $screenType,
+                'total_seats' => $totalSeats,
+                'status' => $status,
+                'seat_summary' => array(
+                    'total' => $totalSeats,
+                    'standard' => $standardSeats,
+                    'vip' => $vipSeats,
+                    'couple' => $coupleSeats,
+                    'rows' => $rowCursor,
+                    'seats_per_row' => $seatsPerRow
+                )
+            )
+        ), 201);
+    }
+
     public function updateShowtimeSeatLocks()
     {
         requireAdmin();

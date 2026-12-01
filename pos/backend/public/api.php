@@ -1,4 +1,6 @@
 <?php
+@ini_set('display_errors', '0');
+@ini_set('html_errors', '0');
 // POS still runs on the supplied PHP 5.2 WAMP stack. Keep this entrypoint
 // backwards-compatible while enforcing a database-backed employee session.
 if (session_id() === '') {
@@ -817,29 +819,47 @@ if ($action === 'sales_seats' && $requestMethod === 'GET') {
 
 if ($action === 'online_booking_lookup' && $requestMethod === 'GET') {
     $posUser=requirePosCapability('redeem_online_booking');
-    $code=isset($_GET['code'])?strtoupper(trim((string)$_GET['code'])):'';
-    if (!preg_match('/^[A-Z0-9-]{5,30}$/',$code)) jsonResponse(array('success'=>false,'message'=>'Mã đặt vé không hợp lệ.'),422);
+    $rawCode=isset($_GET['code'])?trim((string)$_GET['code']):'';
+    // Hỗ trợ quét chuỗi QR (VD: AURORA|TICKET|AUR-...|TOKEN) hoặc nhập trực tiếp Mã vé / Mã đặt vé / Mã đơn
+    $code=strtoupper($rawCode);
+    if (strpos($code,'|')!==false) {
+        $parts=explode('|',$code);
+        foreach ($parts as $part) {
+            $p=trim($part);
+            if (preg_match('/^(AUR|ORD|BK)[A-Z0-9-]{4,30}$/',$p)) { $code=$p; break; }
+        }
+    }
+    if (!preg_match('/^[A-Z0-9-]{5,45}$/',$code)) jsonResponse(array('success'=>false,'message'=>'Mã đặt vé hoặc mã vé không hợp lệ.'),422);
     $safe=$db->real_escape_string($code);$theaterId=(int)$posUser['theater_id'];
-    $sql="SELECT b.id,b.booking_code,b.total_amount,b.status,b.created_at,st.starts_at,m.title movie_title,sc.name screen_name,t.name theater_name,u.full_name customer_name,u.phone customer_phone,GROUP_CONCAT(CONCAT(s.seat_row,s.seat_number) ORDER BY s.seat_row,s.seat_number SEPARATOR ', ') seats,(SELECT pr.redeemed_at FROM pos_booking_redemptions pr WHERE pr.booking_id=b.id LIMIT 1) redeemed_at FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id LEFT JOIN users u ON u.id=b.user_id LEFT JOIN booking_seats bs ON bs.booking_id=b.id LEFT JOIN seats s ON s.id=bs.seat_id WHERE b.booking_code='{$safe}' AND sc.theater_id={$theaterId} GROUP BY b.id LIMIT 1";
+    $sql="SELECT b.id,b.booking_code,b.total_amount,b.status,b.created_at,st.starts_at,m.title movie_title,sc.name screen_name,t.name theater_name,u.full_name customer_name,u.phone customer_phone,GROUP_CONCAT(DISTINCT CONCAT(s.seat_row,s.seat_number) ORDER BY s.seat_row,s.seat_number SEPARATOR ', ') seats,(SELECT pr.redeemed_at FROM pos_booking_redemptions pr WHERE pr.booking_id=b.id LIMIT 1) redeemed_at FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id LEFT JOIN users u ON u.id=b.user_id LEFT JOIN booking_seats bs ON bs.booking_id=b.id LEFT JOIN seats s ON s.id=bs.seat_id LEFT JOIN customer_booking_tickets cbt ON cbt.booking_id=b.id LEFT JOIN orders o ON o.booking_id=b.id WHERE sc.theater_id={$theaterId} AND (UPPER(b.booking_code)='{$safe}' OR UPPER(cbt.ticket_code)='{$safe}' OR UPPER(cbt.qr_token)='{$safe}' OR UPPER(o.order_code)='{$safe}') GROUP BY b.id LIMIT 1";
     $row=$db->query($sql);$booking=$row?$row->fetch_assoc():null;
     if(!$booking)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy vé online tại rạp này.'),404);
-    $booking['id']=(int)$booking['id'];$booking['total_amount']=(float)$booking['total_amount'];$booking['can_redeem']=$booking['status']==='PAID'&&empty($booking['redeemed_at']);
+    $booking['id']=(int)$booking['id'];$booking['total_amount']=(float)$booking['total_amount'];$booking['can_redeem']=strtoupper((string)$booking['status'])==='PAID'&&empty($booking['redeemed_at']);
     jsonResponse(array('success'=>true,'data'=>$booking));
 }
 
 if ($action === 'online_booking_redeem' && $requestMethod === 'POST') {
     $posUser=requirePosCapability('redeem_online_booking');$shift=posCurrentShift($db,(int)$posUser['id']);
     if(!$shift||$shift['status']!=='active')jsonResponse(array('success'=>false,'message'=>'Cần mở phiên bán hàng trước khi đổi vé.'),409);
-    $input=requestJson();$code=isset($input['code'])?strtoupper(trim((string)$input['code'])):'';$note=isset($input['note'])?trim((string)$input['note']):'';
+    $input=requestJson();$rawCode=isset($input['code'])?trim((string)$input['code']):'';$note=isset($input['note'])?trim((string)$input['note']):'';
+    $code=strtoupper($rawCode);
+    if (strpos($code,'|')!==false) {
+        $parts=explode('|',$code);
+        foreach ($parts as $part) {
+            $p=trim($part);
+            if (preg_match('/^(AUR|ORD|BK)[A-Z0-9-]{4,30}$/',$p)) { $code=$p; break; }
+        }
+    }
     $safe=$db->real_escape_string($code);$theaterId=(int)$posUser['theater_id'];
-    $result=$db->query("SELECT b.id,b.status FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens sc ON sc.id=st.screen_id WHERE b.booking_code='{$safe}' AND sc.theater_id={$theaterId} LIMIT 1");$booking=$result?$result->fetch_assoc():null;
+    $result=$db->query("SELECT b.id,b.status FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens sc ON sc.id=st.screen_id LEFT JOIN customer_booking_tickets cbt ON cbt.booking_id=b.id LEFT JOIN orders o ON o.booking_id=b.id WHERE sc.theater_id={$theaterId} AND (UPPER(b.booking_code)='{$safe}' OR UPPER(cbt.ticket_code)='{$safe}' OR UPPER(cbt.qr_token)='{$safe}' OR UPPER(o.order_code)='{$safe}') LIMIT 1");$booking=$result?$result->fetch_assoc():null;
     if(!$booking)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy vé online tại rạp này.'),404);
-    if($booking['status']!=='PAID')jsonResponse(array('success'=>false,'message'=>'Chỉ vé đã thanh toán mới được đổi tại quầy.'),409);
+    if(strtoupper((string)$booking['status'])!=='PAID')jsonResponse(array('success'=>false,'message'=>'Chỉ vé đã thanh toán mới được đổi tại quầy.'),409);
     $bookingId=(int)$booking['id'];$userId=(int)$posUser['id'];$shiftId=(int)$shift['id'];$noteEsc=$db->real_escape_string(substr($note,0,255));
     if(!$db->query("INSERT INTO pos_booking_redemptions (booking_id,theater_id,pos_user_id,pos_shift_id,redeemed_at,note) VALUES ({$bookingId},{$theaterId},{$userId},{$shiftId},NOW(),'{$noteEsc}')")){
         if($db->errno===1062)jsonResponse(array('success'=>false,'message'=>'Vé này đã được đổi trước đó.'),409);
         jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhận đổi vé.'),500);
     }
+    @$db->query("UPDATE customer_booking_tickets SET checked_in_at=COALESCE(checked_in_at,NOW()) WHERE booking_id={$bookingId}");
     jsonResponse(array('success'=>true,'message'=>'Đã xác nhận vé online và ghi nhận trong aurora_db.','data'=>array('booking_id'=>$bookingId,'redeemed_at'=>date('Y-m-d H:i:s'))));
 }
 
@@ -1020,7 +1040,8 @@ if ($action === 'pos_vietqr_check' && $requestMethod === 'GET') {
     $ch = curl_init($url);
     curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: Bearer ' . $cfg['sepay_token'], 'Accept: application/json'));
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 4);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 6);
     $res = curl_exec($ch);
     $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);

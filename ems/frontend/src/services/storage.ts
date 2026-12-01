@@ -30,10 +30,14 @@ function setItem<T>(key: string, val: T): void {
   localStorage.setItem(key, JSON.stringify(val));
 }
 
-// Current User Session
+const SESSION_BOOT_KEY = 'aurora_ems_boot_ts';
+
+// Current User Session (chỉ lưu trong sessionStorage — đóng trình duyệt hoặc tắt/khởi động lại XAMPP sẽ về màn hình đăng nhập)
 export function getCurrentUser(): User | null {
   try {
-    const item = localStorage.getItem(KEYS.CURRENT_USER);
+    // Xóa key cũ ở localStorage để tránh tự đăng nhập lại sau khi tắt hệ thống
+    localStorage.removeItem(KEYS.CURRENT_USER);
+    const item = sessionStorage.getItem(KEYS.CURRENT_USER);
     return item ? JSON.parse(item) : null;
   } catch {
     return null;
@@ -41,15 +45,34 @@ export function getCurrentUser(): User | null {
 }
 
 export function setCurrentUser(user: User | null): void {
+  localStorage.removeItem(KEYS.CURRENT_USER);
   if (user) {
-    setItem(KEYS.CURRENT_USER, user);
+    sessionStorage.setItem(KEYS.CURRENT_USER, JSON.stringify(user));
   } else {
-    localStorage.removeItem(KEYS.CURRENT_USER);
+    sessionStorage.removeItem(KEYS.CURRENT_USER);
+    sessionStorage.removeItem(SESSION_BOOT_KEY);
   }
 }
 
 export function logoutUser(): void {
   localStorage.removeItem(KEYS.CURRENT_USER);
+  sessionStorage.removeItem(KEYS.CURRENT_USER);
+  sessionStorage.removeItem(SESSION_BOOT_KEY);
+}
+
+export function getSessionBootTs(): number | null {
+  try {
+    const v = sessionStorage.getItem(SESSION_BOOT_KEY);
+    return v ? Number(v) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function setSessionBootTs(ts: number): void {
+  try {
+    sessionStorage.setItem(SESSION_BOOT_KEY, String(ts));
+  } catch { /* ignore */ }
 }
 
 export function initializeStorage() {
@@ -89,7 +112,7 @@ export function initializeStorage() {
         : (current.staffCode && !current.staffCode.startsWith('AR-') ? current.staffCode : '0395852972');
       if (current.staffCode !== updatedStaffCode) {
         current.staffCode = updatedStaffCode;
-        setItem(KEYS.CURRENT_USER, current);
+        setCurrentUser(current);
       }
     }
     

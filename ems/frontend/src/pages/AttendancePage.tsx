@@ -256,7 +256,15 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   // Submit Exception Modal (Tab 2)
   const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
   const [excDate, setExcDate] = useState(todayStr);
-  const [excType, setExcType] = useState<'late_justification' | 'leave_request' | 'shift_swap'>('late_justification');
+  const [excType, setExcType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification');
+  const [excOtHours, setExcOtHours] = useState<number>(2);
+  // Quản lý điều động Tăng Ca (OT) trực tiếp cho nhân viên
+  const [isDispatchOtModalOpen, setIsDispatchOtModalOpen] = useState(false);
+  const [dispatchOtUserId, setDispatchOtUserId] = useState<string>('');
+  const [dispatchOtHours, setDispatchOtHours] = useState<number>(2);
+  const [dispatchOtMessage, setDispatchOtMessage] = useState<string>(
+    'Hôm nay rạp đông khách quá, em ở lại tăng ca hỗ trợ nhé — Quản lý đã mở lệnh OT trên hệ thống, em vào bấm Chấm công OT để tự động tính lương!'
+  );
   const [excReason, setExcReason] = useState('');
   const [excProofImage, setExcProofImage] = useState<string | undefined>(undefined);
 
@@ -324,7 +332,8 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const hasAssignedShiftToday = Boolean(todayAssignedSchedule);
 
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
-  const [verifyActionType, setVerifyActionType] = useState<'check_in' | 'check_out'>('check_in');
+  const [verifyActionType, setVerifyActionType] = useState<'check_in' | 'check_out' | 'ot_check_in'>('check_in');
+  const [pendingOtOrder, setPendingOtOrder] = useState<AttendanceException | null>(null);
 
   // Network State
   const [currentNetworkIp, setCurrentNetworkIp] = useState<string>('Đang dò mạng...');
@@ -355,6 +364,8 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   }>({ hasFace: false, confidence: 0 });
   const [isAutoPunching, setIsAutoPunching] = useState(false);
   const autoPunchLockRef = useRef(false);
+  const [blinkVerified, setBlinkVerified] = useState(false);
+  const [liveEar, setLiveEar] = useState<number | null>(null);
   const [activeCameraName, setActiveCameraName] = useState<string>('');
   const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]);
   const [selectedCameraId, setSelectedCameraId] = useState<string>('');
@@ -441,8 +452,13 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     let isMounted = true;
     let trackInterval: any = null;
     let consecutiveMatchCount = 0;
+    let baselineEar = 0;
+    let eyeClosedSeen = false;
+    let livenessPassed = false;
     autoPunchLockRef.current = false;
     setIsAutoPunching(false);
+    setBlinkVerified(false);
+    setLiveEar(null);
 
     trackInterval = setInterval(async () => {
       const video = videoRef.current;
@@ -457,6 +473,27 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
         setLastScanResult(null);
         setIsAutoPunching(false);
         return;
+      }
+
+      // Xác thực Liveness (Chớp mắt thật bằng tỉ lệ mở mắt EAR trên 12 điểm mốc mắt)
+      if (typeof track.eyeAspectRatio === 'number' && track.eyeAspectRatio > 0) {
+        const ear = track.eyeAspectRatio;
+        setLiveEar(ear);
+        if (!livenessPassed) {
+          if (baselineEar === 0) {
+            baselineEar = ear;
+          } else if (!eyeClosedSeen && ear > baselineEar) {
+            baselineEar = baselineEar * 0.7 + ear * 0.3;
+          }
+          const closeThreshold = Math.min(0.245, baselineEar * 0.84);
+          const reopenThreshold = Math.min(0.255, baselineEar * 0.89);
+          if (ear < closeThreshold) {
+            eyeClosedSeen = true;
+          } else if (eyeClosedSeen && ear >= reopenThreshold) {
+            livenessPassed = true;
+            setBlinkVerified(true);
+          }
+        }
       }
 
       if (!isWifiValid || !enrolledFace) {
@@ -478,18 +515,22 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
         return;
       }
 
+      setLastScanResult(result);
+      if (!livenessPassed) {
+        return;
+      }
+
       consecutiveMatchCount += 1;
       if (consecutiveMatchCount >= 2 && !autoPunchLockRef.current) {
         autoPunchLockRef.current = true;
-        setLastScanResult(result);
         setIsAutoPunching(true);
         setTimeout(() => {
           if (isMounted && executeVerifiedPunchRef.current) {
             executeVerifiedPunchRef.current(result);
           }
-        }, 450);
+        }, 400);
       }
-    }, 450);
+    }, 240);
 
     return () => {
       isMounted = false;
@@ -555,6 +596,25 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     }, 200);
   };
 
+  const startOtVerification = (otOrder: AttendanceException) => {
+    if (!isWifiValid) {
+      showToast('⚠️ Bạn chưa kết nối Wi-Fi nội bộ tại rạp — không thể xác thực Tăng Ca (OT)!', 'error');
+      return;
+    }
+    if (!currentShiftAttendance?.checkIn) {
+      showToast('⚠️ Bạn cần Check-in ca làm việc chính hôm nay trước khi chấm công Tăng Ca (OT)!', 'error');
+      return;
+    }
+    setPendingOtOrder(otOrder);
+    setVerifyActionType('ot_check_in');
+    setIsVerifyModalOpen(true);
+    setLastScanResult(null);
+    autoPunchLockRef.current = false;
+    setTimeout(() => {
+      initCameraStream();
+    }, 200);
+  };
+
   const handleEnrollFace = async () => {
     const video = videoRef.current;
     if (!video || !selectedUser) return;
@@ -596,6 +656,16 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     const hh = String(now.getHours()).padStart(2, '0');
     const mm = String(now.getMinutes()).padStart(2, '0');
     const currentTimeStr = `${hh}:${mm}`;
+
+    if (verifyActionType === 'ot_check_in') {
+      if (pendingOtOrder) {
+        void handleStaffConfirmOtCheckIn(pendingOtOrder);
+        setPendingOtOrder(null);
+      }
+      setIsVerifyModalOpen(false);
+      stopCameraStream();
+      return;
+    }
 
     if (verifyActionType === 'check_in') {
       if (isInActiveShift) {
@@ -741,7 +811,36 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
         a.date === exc.targetDate
       );
 
-      if (targetAtt) {
+      if (exc.type === 'overtime_request') {
+        const matchOt = exc.reason.match(/\[OT\s*\+?(\d+(?:\.\d+)?)\s*giờ\]/i);
+        const approvedOt = Number(exc.otHours || (matchOt ? parseFloat(matchOt[1]) : 2)) || 2;
+        if (targetAtt) {
+          const baseHrs = Math.max(8, Number(targetAtt.hoursWorked || 8));
+          const updatedAtt: Attendance = {
+            ...targetAtt,
+            hoursWorked: Math.round((baseHrs + approvedOt) * 10) / 10,
+            note: `${targetAtt.note || ''} | [OT ĐÃ DUYỆT: +${approvedOt}h bởi ${reviewerName} — ${exc.reason}]`.trim(),
+          };
+          saveAttendance(updatedAtt);
+          saveAttendanceApi(updatedAtt);
+        } else {
+          const newOtAtt: Attendance = {
+            id: `att-ot-${Date.now()}`,
+            userId: exc.userId,
+            userName: exc.userName,
+            staffCode: exc.staffCode,
+            date: exc.targetDate,
+            checkIn: '08:00',
+            checkOut: '18:00',
+            status: 'on_time',
+            hoursWorked: Math.round((8 + approvedOt) * 10) / 10,
+            note: `[OT ĐÃ DUYỆT: +${approvedOt}h bởi ${reviewerName} — ${exc.reason}]`,
+          };
+          saveAttendance(newOtAtt);
+          saveAttendanceApi(newOtAtt);
+        }
+        setAttendances(getAttendances());
+      } else if (targetAtt) {
         const updatedAtt: Attendance = {
           ...targetAtt,
           status: 'on_time', // Miễn trừ đi muộn, chuyển sang đúng giờ
@@ -755,7 +854,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
     setExceptions(getAttendanceExceptions());
     showToast(status === 'approved' 
-      ? '✓ Đã phê duyệt đơn và đồng bộ miễn trừ đi muộn sang Bảng Chấm Công!' 
+      ? (exc?.type === 'overtime_request'
+          ? '✓ Đã duyệt Tăng Ca (OT) và cộng giờ OT tự động vào Bảng Chấm Công & Tính Lương!'
+          : '✓ Đã phê duyệt đơn và đồng bộ miễn trừ đi muộn sang Bảng Chấm Công!')
       : '✕ Đã từ chối đơn giải trình.',
       status === 'approved' ? 'success' : 'info'
     );
@@ -830,6 +931,97 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     showToast('Đã gửi đơn giải trình thành công tới Quản lý rạp! Đơn đang chờ duyệt.', 'success');
   };
 
+  // Quản lý gửi lệnh điều động Tăng Ca (OT) trực tiếp cho 1 nhân viên (không cần duyệt lại)
+  const handleDispatchOtOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetStaff = users.find(u => u.id === dispatchOtUserId) || users.find(u => u.role === 'staff');
+    if (!targetStaff) {
+      showToast('Vui lòng chọn nhân viên cần điều động tăng ca.', 'error');
+      return;
+    }
+    const todayStr = getTodayDateString();
+    const managerName = currentUser?.name || 'Quản lý rạp';
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const yyyy = now.getFullYear();
+
+    const newOtOrder = {
+      userId: targetStaff.id,
+      userName: targetStaff.name,
+      staffCode: targetStaff.phone || targetStaff.staffCode || targetStaff.id,
+      type: 'overtime_request' as const,
+      typeTitle: 'Lệnh Tăng Ca (OT) từ Quản Lý',
+      otHours: dispatchOtHours,
+      reason: `[LỆNH OT +${dispatchOtHours} giờ | Quản lý ${managerName}] ${dispatchOtMessage.trim()}`,
+      targetDate: todayStr,
+      status: 'pending' as const,
+      submittedAt: `${dd}/${month}/${yyyy} ${hh}:${mm}`,
+    };
+
+    saveAttendanceException(newOtOrder);
+    await submitAttendanceExceptionApi(newOtOrder);
+    setExceptions(getAttendanceExceptions());
+    setIsDispatchOtModalOpen(false);
+    showToast(`⚡ Đã mở lệnh Tăng Ca (+${dispatchOtHours}h OT) cho ${targetStaff.name}! Nhân viên chỉ cần vào bấm Chấm công OT là tự tính lương.`, 'success');
+  };
+
+  // Nhân viên bấm Chấm công Tăng Ca (OT) theo lệnh Quản lý đã mở -> TỰ TÍNH CÔNG OT NGAY KHÔNG CẦN DUYỆT LẠI
+  const handleStaffConfirmOtCheckIn = async (otOrder: AttendanceException) => {
+    const user = selectedUser || currentUser || users[0];
+    if (!user) return;
+    const matchOt = otOrder.reason.match(/OT\s*\+?(\d+(?:\.\d+)?)\s*giờ/i);
+    const hoursToAdd = Number(otOrder.otHours || (matchOt ? parseFloat(matchOt[1]) : 2)) || 2;
+    const now = new Date();
+    const currentTimeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    const todayStr = otOrder.targetDate || getTodayDateString();
+
+    // 1. Đánh dấu lệnh OT đã hoàn tất chấm công (approved)
+    const comment = `Nhân viên ${user.name} đã xác nhận Chấm công Tăng Ca (+${hoursToAdd}h OT) lúc ${currentTimeStr} theo lệnh Quản lý.`;
+    updateAttendanceExceptionStatus(otOrder.id, 'approved', user.name, comment);
+    await handleExceptionActionApi(otOrder.id, 'approved', comment);
+
+    // 2. Cộng thẳng giờ OT vào bảng chấm công hôm nay (local + MySQL aurora_db)
+    const allAtts = getAttendances();
+    const targetAtt = allAtts.find(
+      a =>
+        (a.userId === user.id || a.staffCode === user.phone || a.staffCode === user.staffCode || a.userName.toLowerCase() === user.name.toLowerCase()) &&
+        a.date === todayStr
+    );
+
+    if (targetAtt) {
+      const baseHrs = Math.max(8, Number(targetAtt.hoursWorked || 8));
+      const updatedAtt: Attendance = {
+        ...targetAtt,
+        hoursWorked: Math.round((baseHrs + hoursToAdd) * 10) / 10,
+        note: `${targetAtt.note || ''} | [CHẤM CÔNG OT: +${hoursToAdd}h lúc ${currentTimeStr} — ${otOrder.reason}]`.trim(),
+      };
+      saveAttendance(updatedAtt);
+      await saveAttendanceApi(updatedAtt);
+    } else {
+      const newOtAtt: Attendance = {
+        id: `att-ot-${Date.now()}`,
+        userId: user.id,
+        userName: user.name,
+        staffCode: user.phone || user.staffCode || user.id,
+        date: todayStr,
+        checkIn: selectedShift.startTime || '08:00',
+        checkOut: currentTimeStr,
+        status: 'on_time',
+        hoursWorked: Math.round((8 + hoursToAdd) * 10) / 10,
+        note: `[CHẤM CÔNG OT: +${hoursToAdd}h lúc ${currentTimeStr} — ${otOrder.reason}]`,
+      };
+      saveAttendance(newOtAtt);
+      await saveAttendanceApi(newOtAtt);
+    }
+
+    setAttendances(getAttendances());
+    setExceptions(getAttendanceExceptions());
+    showToast(`✓ Đã chấm công Tăng Ca (+${hoursToAdd}h OT) thành công! Hệ thống đã cộng thẳng vào công & bảng lương.`, 'success');
+  };
+
   // Nộp đơn ngoại lệ từ Tab 2
   const handleSubmitNewException = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -840,7 +1032,12 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
       late_justification: 'Giải trình Đi Muộn',
       leave_request: 'Đơn Xin Nghỉ Phép',
       shift_swap: 'Yêu Cầu Đổi Ca Trực',
+      overtime_request: 'Đăng Ký Tăng Ca (OT)',
     };
+
+    const formattedReason = excType === 'overtime_request'
+      ? `[OT +${excOtHours} giờ] ${excReason.trim()}`
+      : excReason.trim();
 
     const now = new Date();
     const hh = String(now.getHours()).padStart(2, '0');
@@ -852,10 +1049,11 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     const newExc = {
       userId: user.id,
       userName: user.name,
-      staffCode: user.staffCode || user.id,
+      staffCode: user.phone || user.staffCode || user.id,
       type: excType,
       typeTitle: typeTitles[excType] || 'Ngoại Lệ Chấm Công',
-      reason: excReason.trim(),
+      otHours: excType === 'overtime_request' ? excOtHours : undefined,
+      reason: formattedReason,
       targetDate: excDate,
       proofImage: excProofImage,
       status: 'pending' as const,
@@ -1030,12 +1228,15 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const totalDayPenalties = staffMonitorRows.reduce((sum, r) => sum + r.wageDetail.penaltyAmount, 0);
   const monitorDateHoliday = checkIsHoliday(monitorDate);
 
-  // KPI Tab 2 (Exceptions)
-  const pendingExceptionsCount = exceptions.filter(e => e.status === 'pending').length;
-  const approvedExceptionsCount = exceptions.filter(e => e.status === 'approved').length;
-  const rejectedExceptionsCount = exceptions.filter(e => e.status === 'rejected').length;
+  // KPI Tab 2 (Exceptions — tách hoàn toàn Lệnh OT do Quản lý chủ động gọi ra khỏi Đơn giải trình)
+  const isManagerOtDispatch = (e: AttendanceException) =>
+    Boolean(e.reason?.includes('[LỆNH OT') || e.typeTitle?.includes('Lệnh Tăng Ca'));
+  const regularExceptions = exceptions.filter(e => !isManagerOtDispatch(e));
+  const pendingExceptionsCount = regularExceptions.filter(e => e.status === 'pending').length;
+  const approvedExceptionsCount = regularExceptions.filter(e => e.status === 'approved').length;
+  const rejectedExceptionsCount = regularExceptions.filter(e => e.status === 'rejected').length;
 
-  const filteredExceptions = exceptions.filter(e => {
+  const filteredExceptions = regularExceptions.filter(e => {
     const matchesStatus = excStatusFilter === 'all' || e.status === excStatusFilter;
     const matchesType = excTypeFilter === 'all' || e.type === excTypeFilter;
     return matchesStatus && matchesType;
@@ -1088,6 +1289,19 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
+                    const firstStaff = users.find(u => u.role === 'staff');
+                    if (firstStaff && !dispatchOtUserId) setDispatchOtUserId(firstStaff.id);
+                    setIsDispatchOtModalOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl shadow-xs transition cursor-pointer"
+                  title="Mở lệnh gọi nhân viên ở lại tăng ca (OT) hôm nay"
+                >
+                  <span>⚡ Gọi Tăng Ca (OT)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
                     setWifiInputIp(authorizedConfig.authorizedIp || '10.106.193.65');
                     setWifiInputSsid(authorizedConfig.wifiSsidName || 'AURORA-CINEMA-STAFF-5G');
                     setIsWifiModalOpen(true);
@@ -1097,20 +1311,6 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 >
                   <Wifi className={`w-3.5 h-3.5 ${isWifiValid ? 'text-emerald-600' : 'text-slate-400'}`} />
                   <span className="hidden sm:inline">Wi-Fi rạp</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveSubTab(activeSubTab === 'punch' ? 'monitor' : 'punch')}
-                  className={`flex items-center gap-1.5 px-3 py-2 border text-xs font-semibold rounded-xl transition cursor-pointer ${
-                    activeSubTab === 'punch'
-                      ? 'bg-slate-900 text-white border-slate-900'
-                      : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200'
-                  }`}
-                  title="Mở máy quét điểm danh Face ID"
-                >
-                  <Scan className="w-3.5 h-3.5" />
-                  <span>{activeSubTab === 'punch' ? 'Đóng Kiosk' : 'Kiosk Face ID'}</span>
                 </button>
 
                 <button
@@ -1169,7 +1369,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-500">
-                    {exceptions.length}
+                    {regularExceptions.length}
                   </span>
                 )}
               </button>
@@ -1591,7 +1791,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
             {/* Status Segmented Tabs */}
             <div className="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl self-start">
               {[
-                { key: 'all' as const, label: 'Tất cả', count: exceptions.length },
+                { key: 'all' as const, label: 'Tất cả', count: regularExceptions.length },
                 { key: 'pending' as const, label: 'Chờ duyệt', count: pendingExceptionsCount },
                 { key: 'approved' as const, label: 'Đã duyệt', count: approvedExceptionsCount },
                 { key: 'rejected' as const, label: 'Từ chối', count: rejectedExceptionsCount },
@@ -1618,13 +1818,14 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
               ))}
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
               <select
                 value={excTypeFilter}
                 onChange={(e) => setExcTypeFilter(e.target.value)}
                 className="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:bg-white focus:outline-none focus:border-amber-400 cursor-pointer"
               >
                 <option value="all">Tất cả loại đơn</option>
+                <option value="overtime_request">⚡ Đăng ký Tăng Ca (OT)</option>
                 <option value="late_justification">Giải trình đi muộn</option>
                 <option value="leave_request">Đơn nghỉ phép</option>
                 <option value="shift_swap">Đề xuất đổi ca</option>
@@ -1632,7 +1833,22 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsSubmitModalOpen(true)}
+                onClick={() => {
+                  setExcType('overtime_request');
+                  setExcOtHours(2);
+                  setIsSubmitModalOpen(true);
+                }}
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap shadow-xs"
+              >
+                <span>⚡ Đăng ký Tăng Ca (OT)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setExcType('late_justification');
+                  setIsSubmitModalOpen(true);
+                }}
                 className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs rounded-xl transition flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5 text-amber-400" />
@@ -1754,9 +1970,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
       )}
 
       {/* =================================================================== */}
-      {/* TAB 3: KIOSK ĐIỂM DANH FACE ID TRỰC TIẾP TẠI RẠP PHIM                 */}
+      {/* TAB 3: KIOSK ĐIỂM DANH FACE ID TRỰC TIẾP TẠI RẠP PHIM (CHỈ NHÂN VIÊN) */}
       {/* =================================================================== */}
-      {activeSubTab === 'punch' && (
+      {activeSubTab === 'punch' && !isManager && (
         <div className="space-y-4 animate-in fade-in duration-150">
           <div className="bg-gradient-to-r from-amber-500/10 via-slate-50 to-emerald-500/10 border border-amber-200/80 rounded-2xl p-5 shadow-xs">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
@@ -1974,6 +2190,161 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* LỆNH ĐIỀU ĐỘNG TĂNG CA (OT) TỪ QUẢN LÝ — HIỂN THỊ FULL-WIDTH PHÍA DƯỚI KHI QUẢN LÝ MỞ LỆNH */}
+            {(() => {
+              const todayStr = getTodayDateString();
+              const activeUser = selectedUser || currentUser;
+              const todayOt = activeUser
+                ? exceptions.find(
+                    e =>
+                      isManagerOtDispatch(e) &&
+                      e.targetDate === todayStr &&
+                      (e.userId === activeUser.id || e.staffCode === activeUser.phone || e.staffCode === activeUser.staffCode) &&
+                      e.status !== 'rejected'
+                  )
+                : undefined;
+              if (!todayOt) return null;
+
+              const matchOt = todayOt.reason.match(/OT\s*\+?(\d+(?:\.\d+)?)\s*giờ/i);
+              const otH = Number(todayOt.otHours || (matchOt ? parseFloat(matchOt[1]) : 2)) || 2;
+
+              if (todayOt.status === 'approved') {
+                return (
+                  <div className="mt-4 flex items-center justify-between gap-3 bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-2.5">
+                    <div className="text-xs font-bold text-emerald-800">
+                      ✓ Đã chấm công Tăng Ca (+{otH} giờ OT) hôm nay — Đã cộng thẳng vào bảng công & lương!
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div className="mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-amber-50 border-2 border-amber-400 rounded-xl px-4 py-3 shadow-xs">
+                  <div className="space-y-0.5">
+                    <div className="text-xs font-extrabold text-amber-900">
+                      ⚡ QUẢN LÝ ĐIỀU ĐỘNG TĂNG CA (OT) HÔM NAY (+{otH} giờ)
+                    </div>
+                    <p className="text-xs text-amber-800 leading-snug">
+                      {todayOt.reason.replace(/^\[[^\]]+\]\s*/, '')}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => startOtVerification(todayOt)}
+                    className="px-4 py-2.5 bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-slate-950 font-extrabold text-xs rounded-xl shadow-sm transition cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    ⚡ Xác Thực Face ID & Chấm Công OT (+{otH}h)
+                  </button>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* =================================================================== */}
+      {/* MODAL: QUẢN LÝ MỞ LỆNH GỌI TĂNG CA (OT) CHO NHÂN VIÊN              */}
+      {/* =================================================================== */}
+      {isDispatchOtModalOpen && isManager && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+          <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">⚡ Gọi Nhân Viên Tăng Ca (OT) Hôm Nay</h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Mở lệnh OT trực tiếp — nhân viên bấm Chấm công OT là tự động tính công ngay, không cần duyệt lại
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsDispatchOtModalOpen(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleDispatchOtOrder} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Chọn nhân viên được gọi tăng ca <span className="text-rose-500">*</span>:
+                </label>
+                <select
+                  value={dispatchOtUserId}
+                  onChange={(e) => setDispatchOtUserId(e.target.value)}
+                  required
+                  className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500"
+                >
+                  <option value="">-- Chọn nhân viên --</option>
+                  {users.filter(u => u.role === 'staff' && u.status === 'active').map(st => (
+                    <option key={st.id} value={st.id}>
+                      {st.name} ({st.phone || st.staffCode}) — {st.department}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Số giờ tăng ca (OT) điều động:
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
+                  {[1, 1.5, 2, 3, 4].map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => setDispatchOtHours(h)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                        dispatchOtHours === h
+                          ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-xs'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                      }`}
+                    >
+                      +{h} giờ
+                    </button>
+                  ))}
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={8}
+                    step={0.5}
+                    value={dispatchOtHours}
+                    onChange={(e) => setDispatchOtHours(Math.max(0.5, Math.min(8, Number(e.target.value) || 1)))}
+                    className="w-20 px-2 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-mono font-bold text-center"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Lời nhắn thông báo cho nhân viên:
+                </label>
+                <textarea
+                  rows={3}
+                  value={dispatchOtMessage}
+                  onChange={(e) => setDispatchOtMessage(e.target.value)}
+                  required
+                  className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-amber-500 resize-none"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsDispatchOtModalOpen(false)}
+                  className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 text-xs font-semibold rounded-xl cursor-pointer"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-extrabold rounded-xl shadow-xs cursor-pointer"
+                >
+                  ⚡ Gửi Lệnh Tăng Ca (+{dispatchOtHours}h)
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -1998,7 +2369,9 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
               <Scan className="w-6 h-6" />
             </div>
             <h3 className="text-base font-bold text-slate-900">
-              Điểm danh {verifyActionType === 'check_in' ? 'vào ca' : 'tan ca'} Face ID
+              {verifyActionType === 'ot_check_in'
+                ? 'Xác thực Tăng Ca (OT) Face ID'
+                : `Điểm danh ${verifyActionType === 'check_in' ? 'vào ca' : 'tan ca'} Face ID`}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               {selectedUser?.name} • <span className="font-medium text-slate-700">{selectedShift.name}</span>
@@ -2012,6 +2385,16 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
               }`}>
                 <Wifi className="w-3 h-3" />
                 {isWifiValid ? 'Wi-Fi rạp hợp lệ' : 'Chưa vào Wi-Fi rạp (Bị khóa)'}
+              </span>
+
+              <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
+                blinkVerified
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200/80'
+                  : 'bg-amber-50 text-amber-800 border-amber-200/80'
+              }`}>
+                {blinkVerified
+                  ? 'Xác thực sinh trắc học đạt chuẩn'
+                  : 'Vui lòng chớp mắt để xác thực sinh trắc học'}
               </span>
 
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium border bg-emerald-50 text-emerald-700 border-emerald-200/80">
@@ -2507,6 +2890,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     onChange={(e) => setExcType(e.target.value as any)}
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-bold text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
                   >
+                    <option value="overtime_request">⚡ Đăng Ký Tăng Ca (OT)</option>
                     <option value="late_justification">Giải trình Đi Muộn</option>
                     <option value="leave_request">Đơn Xin Nghỉ Phép</option>
                     <option value="shift_swap">Yêu Cầu Đổi Ca Trực</option>
@@ -2526,6 +2910,42 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                   />
                 </div>
               </div>
+
+              {excType === 'overtime_request' && (
+                <div className="p-3 bg-amber-50/90 border border-amber-200 rounded-xl space-y-2">
+                  <label className="block text-xs font-bold text-amber-900">
+                    Chọn số giờ Tăng Ca (OT) được Quản lý gọi:
+                  </label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {[1, 1.5, 2, 3, 4].map((h) => (
+                      <button
+                        key={h}
+                        type="button"
+                        onClick={() => setExcOtHours(h)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
+                          excOtHours === h
+                            ? 'bg-amber-500 text-slate-950 border-amber-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:border-amber-400'
+                        }`}
+                      >
+                        +{h} giờ
+                      </button>
+                    ))}
+                    <input
+                      type="number"
+                      min={0.5}
+                      max={8}
+                      step={0.5}
+                      value={excOtHours}
+                      onChange={(e) => setExcOtHours(Math.max(0.5, Math.min(8, Number(e.target.value) || 1)))}
+                      className="w-20 px-2.5 py-1.5 bg-white border border-amber-300 rounded-lg text-xs font-mono font-bold text-slate-900 text-center"
+                    />
+                  </div>
+                  <p className="text-[11px] text-amber-800">
+                    Khi Quản lý duyệt, hệ thống tự động cộng <strong>+{excOtHours} giờ OT</strong> vào Bảng chấm công & tính lương tăng ca (x1.5 ngày thường / x1.8 cuối tuần / x3.0 lễ).
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">

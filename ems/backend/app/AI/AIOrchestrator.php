@@ -316,27 +316,201 @@ class AIOrchestrator
             } catch (Throwable $e) {}
         }
 
-        // 2. Tổng quan nhân sự + CTKM + Thiết bị
+        // 2. TOÀN HỆ THỐNG AURORA CINEMA (CUSTOMER + POS + TMS + EMS từ aurora_db)
+        // 2.1. Cụm rạp & Phòng chiếu (TMS)
         try {
-            $deptRows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role='staff' AND status='active' GROUP BY department")->fetchAll(PDO::FETCH_ASSOC);
-            $totalStaff = array_sum(array_column($deptRows, 'cnt'));
-            $deptStr = implode(', ', array_map(fn($r) => "{$r['department']}: {$r['cnt']}", $deptRows));
-            $parts[] = "Nhân sự đang hoạt động: {$totalStaff} nhân viên ({$deptStr}).";
+            $theaters = $this->pdo->query("SELECT id, theater_code, name, city, address, opening_time, closing_time, total_screens, status FROM theaters ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+            if ($theaters) {
+                $tList = implode('; ', array_map(fn($t) => "{$t['name']} ({$t['city']}, mã {$t['theater_code']}, mở " . substr((string)($t['opening_time'] ?? '08:00'), 0, 5) . "-" . substr((string)($t['closing_time'] ?? '23:30'), 0, 5) . ", {$t['total_screens']} phòng)", $theaters));
+                $parts[] = "[TMS - CỤM RẠP] Tổng " . count($theaters) . " rạp: {$tList}.";
+            }
+            $scrRow = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_seats),0) AS seats, SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active_cnt FROM screens")->fetch(PDO::FETCH_ASSOC);
+            $scrTypes = $this->pdo->query("SELECT COALESCE(screen_type,'2D') AS st, COUNT(*) AS cnt FROM screens GROUP BY screen_type")->fetchAll(PDO::FETCH_ASSOC);
+            if ($scrRow && (int)$scrRow['cnt'] > 0) {
+                $stStr = implode(', ', array_map(fn($r) => "{$r['st']}: {$r['cnt']}", $scrTypes));
+                $parts[] = "[TMS - PHÒNG CHIẾU] Tổng {$scrRow['cnt']} phòng ({$scrRow['active_cnt']} đang hoạt động, tổng {$scrRow['seats']} ghế; phân loại: {$stStr}).";
+            }
+        } catch (Throwable $e) {}
+
+        // 2.2. Danh mục Phim & Suất chiếu hôm nay / sắp tới (Customer + TMS)
+        try {
+            $allMovies = $this->pdo->query("SELECT id, title, genre, duration_minutes, age_rating, format, status, is_hot, release_date FROM movies ORDER BY is_hot DESC, id ASC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+            if ($allMovies) {
+                $nowShowing = array_filter($allMovies, fn($m) => in_array(strtolower((string)$m['status']), ['now_showing', 'showing', 'active'], true));
+                $comingSoon = array_filter($allMovies, fn($m) => in_array(strtolower((string)$m['status']), ['coming_soon', 'upcoming'], true));
+                $nsStr = implode('; ', array_map(fn($m) => "{$m['title']} ({$m['duration_minutes']}p, {$m['age_rating']}, {$m['genre']}" . ((int)$m['is_hot'] ? ', HOT' : '') . ")", array_slice($nowShowing, 0, 15)));
+                $csStr = implode('; ', array_map(fn($m) => "{$m['title']} (KC {$m['release_date']}, {$m['genre']})", array_slice($comingSoon, 0, 8)));
+                $parts[] = "[CUSTOMER/TMS - PHIM] Tổng " . count($allMovies) . " phim. Đang chiếu (" . count($nowShowing) . "): " . ($nsStr ?: 'chưa có') . ($csStr ? ". Sắp chiếu (" . count($comingSoon) . "): {$csStr}" : '') . ".";
+
+                // Nếu người dùng nhắc tới tên một bộ phim cụ thể -> truy vấn suất chiếu chi tiết của phim đó
+                $msgLowerM = mb_strtolower($message);
+                foreach ($allMovies as $mv) {
+                    $mvTitle = mb_strtolower(trim((string)$mv['title']));
+                    $shortKey = preg_split('/[:\-–(]/u', $mvTitle)[0] ?? $mvTitle;
+                    $shortKey = trim($shortKey);
+                    if (($mvTitle !== '' && mb_strpos($msgLowerM, $mvTitle) !== false) || (mb_strlen($shortKey) >= 4 && mb_strpos($msgLowerM, $shortKey) !== false)) {
+                        $stMv = $this->pdo->prepare("SELECT DATE_FORMAT(st.starts_at, '%d/%m %H:%i') AS start_fmt, sc.name AS screen_name, th.name AS theater_name, st.ticket_price
+                            FROM showtimes st
+                            JOIN screens sc ON sc.id = st.screen_id
+                            JOIN theaters th ON th.id = sc.theater_id
+                            WHERE st.movie_id = ? AND st.status <> 'CANCELLED' AND DATE(st.starts_at) >= ?
+                            ORDER BY st.starts_at ASC LIMIT 12");
+                        $stMv->execute([(int)$mv['id'], $today]);
+                        $mvSlots = $stMv->fetchAll(PDO::FETCH_ASSOC);
+                        if ($mvSlots) {
+                            $slotStr = implode('; ', array_map(fn($x) => "{$x['start_fmt']} ({$x['theater_name']} - {$x['screen_name']}, " . number_format((float)$x['ticket_price'], 0, ',', '.') . "đ)", $mvSlots));
+                            $parts[] = "[LỊCH CHIẾU CHI TIẾT PHIM '{$mv['title']}'] {$slotStr}.";
+                        } else {
+                            $parts[] = "[LỊCH CHIẾU CHI TIẾT PHIM '{$mv['title']}'] Hiện chưa có suất chiếu nào từ {$today} trở đi.";
+                        }
+                        break;
+                    }
+                }
+            }
+
+            $stToday = $this->pdo->prepare("SELECT COUNT(*) AS cnt FROM showtimes WHERE status <> 'CANCELLED' AND DATE(starts_at) = ?");
+            $stToday->execute([$today]);
+            $stTodayCnt = (int)$stToday->fetchColumn();
+            $stSample = $this->pdo->prepare("SELECT m.title, DATE_FORMAT(st.starts_at, '%H:%i') AS hm, sc.name AS screen_name, th.name AS theater_name, st.ticket_price
+                FROM showtimes st
+                JOIN movies m ON m.id = st.movie_id
+                JOIN screens sc ON sc.id = st.screen_id
+                JOIN theaters th ON th.id = sc.theater_id
+                WHERE st.status <> 'CANCELLED' AND DATE(st.starts_at) = ?
+                ORDER BY st.starts_at ASC LIMIT 10");
+            $stSample->execute([$today]);
+            $stList = $stSample->fetchAll(PDO::FETCH_ASSOC);
+            if ($stTodayCnt > 0) {
+                $sSummary = implode('; ', array_map(fn($x) => "{$x['hm']} {$x['title']} ({$x['theater_name']} - {$x['screen_name']}, " . number_format((float)$x['ticket_price'], 0, ',', '.') . "đ)", $stList));
+                $parts[] = "[SUẤT CHIẾU HÔM NAY ({$today})] Tổng {$stTodayCnt} suất. Một số suất tiêu biểu: {$sSummary}.";
+            } else {
+                $parts[] = "[SUẤT CHIẾU HÔM NAY ({$today})] Hiện có 0 suất chiếu hôm nay.";
+            }
+        } catch (Throwable $e) {}
+
+        // 2.3. Giá vé, Sản phẩm Bắp nước F&B, Voucher, CTKM & Thành viên (TMS + POS + Customer)
+        try {
+            $tt = $this->pdo->query("SELECT name, code, price FROM ticket_types WHERE status='active' ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+            if ($tt) {
+                $ttStr = implode('; ', array_map(fn($x) => "{$x['name']}: " . number_format((float)$x['price'], 0, ',', '.') . "đ", $tt));
+                $parts[] = "[GIÁ VÉ CHUẨN] {$ttStr} (áp dụng thêm bảng giá động theo khung giờ Sáng/Chuẩn/Tối và Ngày thường/Cuối tuần/Lễ).";
+            }
+        } catch (Throwable $e) {}
+
+        try {
+            $prods = $this->pdo->query("SELECT name, category, COALESCE(customer_price, price) AS sell_price, stock_quantity FROM products WHERE status='active' ORDER BY id ASC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC);
+            if ($prods) {
+                $prStr = implode('; ', array_map(fn($x) => "{$x['name']} (" . number_format((float)$x['sell_price'], 0, ',', '.') . "đ, tồn {$x['stock_quantity']})", $prods));
+                $parts[] = "[POS/CUSTOMER - BẮP NƯỚC & COMBO] {$prStr}.";
+            }
         } catch (Throwable $e) {}
 
         try {
             $promos = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value FROM marketing_promotions WHERE status='active' OR publication_status='published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
             if ($promos) {
                 $pList = implode('; ', array_map(fn($p) => "{$p['promotion_code']}: {$p['name']}", $promos));
-                $parts[] = "CTKM đang chạy trên TMS/POS/Customer: {$pList}.";
+                $parts[] = "[MARKETING - CTKM] {$pList}.";
             }
+            $vouchers = $this->pdo->query("SELECT voucher_code, name, discount_type, discount_value, used_count, quantity, end_date FROM marketing_vouchers WHERE status='active' OR approval_status='approved' ORDER BY id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
+            if ($vouchers) {
+                $vList = implode('; ', array_map(fn($v) => "{$v['voucher_code']} ({$v['name']}, đã dùng {$v['used_count']}/{$v['quantity']}, HSD {$v['end_date']})", $vouchers));
+                $parts[] = "[MARKETING - VOUCHER] {$vList}.";
+            }
+            $tiers = $this->pdo->query("SELECT tier_name, min_points FROM customer_membership_tiers WHERE is_active=1 ORDER BY sort_order ASC, min_points ASC")->fetchAll(PDO::FETCH_ASSOC);
+            if ($tiers) {
+                $tierStr = implode(' -> ', array_map(fn($t) => "{$t['tier_name']} ({$t['min_points']} điểm)", $tiers));
+                $parts[] = "[KHÁCH HÀNG - HẠNG THÀNH VIÊN] {$tierStr}.";
+            }
+        } catch (Throwable $e) {}
+
+        // 2.4. Doanh thu, Đơn hàng, Booking, Kế hoạch phim & Ca POS (TMS + POS + Customer)
+        try {
+            $ordAll = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success')")->fetch(PDO::FETCH_ASSOC);
+            $ordMon = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE_FORMAT(created_at,'%Y-%m')=?");
+            $ordMon->execute([$month]);
+            $om = $ordMon->fetch(PDO::FETCH_ASSOC);
+            $ordDay = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE(created_at)=?");
+            $ordDay->execute([$today]);
+            $od = $ordDay->fetch(PDO::FETCH_ASSOC);
+            $bkCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM bookings")->fetchColumn();
+            $custCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
+            $parts[] = "[DOANH THU & ĐƠN HÀNG TOÀN HỆ THỐNG] Hôm nay ({$today}): {$od['cnt']} đơn, " . number_format((float)$od['rev'], 0, ',', '.') . "đ | Tháng {$month}: {$om['cnt']} đơn, " . number_format((float)$om['rev'], 0, ',', '.') . "đ | Lũy kế: {$ordAll['cnt']} đơn, " . number_format((float)$ordAll['rev'], 0, ',', '.') . "đ | Tổng booking: {$bkCnt}, Tổng khách hàng: {$custCnt}.";
+        } catch (Throwable $e) {}
+
+        try {
+            $posCounters = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_counters WHERE status='active'")->fetchColumn();
+            $posOpen = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts WHERE status='open'")->fetchColumn();
+            $posTotal = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts")->fetchColumn();
+            $parts[] = "[POS - QUẦY & CA BÁN HÀNG] {$posCounters} quầy POS đang hoạt động, hiện có {$posOpen} ca thu ngân đang mở (tổng {$posTotal} ca đã ghi nhận).";
+        } catch (Throwable $e) {}
+
+        try {
+            $plans = $this->pdo->query("SELECT plan_code, movie_title, target_screenings_per_day, expected_start_date, expected_end_date, status FROM movie_plans WHERE status IN ('published','in_progress','approved') ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            if ($plans) {
+                $plStr = implode('; ', array_map(fn($p) => "{$p['plan_code']}: {$p['movie_title']} ({$p['target_screenings_per_day']} suất/ngày, {$p['expected_start_date']}..{$p['expected_end_date']})", $plans));
+                $parts[] = "[TMS - KẾ HOẠCH CHIẾU PHIM] {$plStr}.";
+            }
+        } catch (Throwable $e) {}
+
+        // 2.5. Ban lãnh đạo, Tài khoản Quản trị toàn hệ thống & Danh bạ Nhân sự EMS
+        try {
+            $roleVi = [
+                'super_admin' => 'Admin Tổng',
+                'cinema_admin' => 'Admin Rạp',
+                'accounting' => 'Kế toán',
+                'marketing_manager' => 'Trưởng Marketing',
+                'supervisor' => 'Giám sát rạp',
+            ];
+            $admins = $this->pdo->query("SELECT u.username, u.full_name, u.role, u.phone, t.name AS theater_name
+                FROM users u LEFT JOIN theaters t ON t.id = u.theater_id
+                WHERE u.role <> 'customer'
+                ORDER BY FIELD(u.role,'super_admin','cinema_admin','accounting','marketing_manager','supervisor'), u.id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            if ($admins) {
+                $admList = implode('; ', array_map(function($a) use ($roleVi) {
+                    $rLabel = $roleVi[$a['role']] ?? $a['role'];
+                    $th = !empty($a['theater_name']) ? " tại {$a['theater_name']}" : '';
+                    $ph = !empty($a['phone']) ? ", SĐT {$a['phone']}" : '';
+                    return "{$rLabel}: {$a['full_name']}{$th}{$ph}";
+                }, $admins));
+                $parts[] = "[BAN LÃNH ĐẠO & QUẢN TRỊ HỆ THỐNG] {$admList}.";
+            }
+
+            $emsManagers = $this->pdo->query("SELECT name, role, phone, department FROM ems_users WHERE role <> 'staff' AND status='active' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            if ($emsManagers) {
+                $emList = implode('; ', array_map(fn($m) => "{$m['name']} ({$m['department']}, SĐT {$m['phone']})", $emsManagers));
+                $parts[] = "[QUẢN LÝ ĐÀO TẠO & NHÂN SỰ (EMS)] {$emList}.";
+            }
+
+            $deptRows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role='staff' AND status='active' GROUP BY department")->fetchAll(PDO::FETCH_ASSOC);
+            $totalStaff = array_sum(array_column($deptRows, 'cnt'));
+            $deptStr = implode(', ', array_map(fn($r) => "{$r['department']}: {$r['cnt']}", $deptRows));
+            $parts[] = "[EMS - NHÂN SỰ] {$totalStaff} nhân viên đang hoạt động ({$deptStr}).";
+
+            $staffDir = $this->pdo->query("SELECT name, COALESCE(NULLIF(phone,''), staff_code) AS code, department FROM ems_users WHERE role='staff' AND status='active' ORDER BY id ASC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC);
+            if ($staffDir) {
+                $sdStr = implode('; ', array_map(fn($s) => "{$s['name']} ({$s['code']} - {$s['department']})", $staffDir));
+                $parts[] = "[DANH BẠ NHÂN VIÊN EMS] {$sdStr}.";
+            }
+
+            $courses = $this->pdo->query("SELECT title FROM ems_courses ORDER BY id ASC LIMIT 8")->fetchAll(PDO::FETCH_COLUMN);
+            if ($courses) {
+                $parts[] = "[EMS - KHÓA ĐÀO TẠO] " . count($courses) . " khóa: " . implode('; ', $courses) . ".";
+            }
+
+            $swaps = $this->pdo->query("SELECT SUM(CASE WHEN status='waiting' THEN 1 ELSE 0 END) AS w, SUM(CASE WHEN status='escalated' THEN 1 ELSE 0 END) AS e FROM ems_shift_swaps")->fetch(PDO::FETCH_ASSOC);
+            if ($swaps && ((int)$swaps['w'] > 0 || (int)$swaps['e'] > 0)) {
+                $parts[] = "[EMS - ĐƠN BÁO BẬN / ĐỔI CA] Đang chờ đồng nghiệp nhận: " . (int)$swaps['w'] . ", cần Quản lý điều phối: " . (int)$swaps['e'] . ".";
+            }
+
+            $chatCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM aurora_internal_messages")->fetchColumn();
+            $parts[] = "[KÊNH TRAO ĐỔI NỘI BỘ EMS ↔ TMS] Đang đồng bộ chung aurora_db ({$chatCnt} tin nhắn).";
         } catch (Throwable $e) {}
 
         try {
             $inc = $this->pdo->query("SELECT e.name, i.severity, i.description FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status <> 'resolved' LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
             if ($inc) {
                 $iList = implode('; ', array_map(fn($i) => "[{$i['severity']}] {$i['name']}: {$i['description']}", $inc));
-                $parts[] = "Sự cố thiết bị đang mở: {$iList}.";
+                $parts[] = "[THIẾT BỊ - SỰ CỐ ĐANG MỞ] {$iList}.";
             }
         } catch (Throwable $e) {}
 
@@ -405,11 +579,18 @@ class AIOrchestrator
             } catch (Throwable $e) {}
 
             try {
-                $pr = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_wage),0) AS fund, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid FROM ems_monthly_payrolls WHERE month_key=?");
-                $pr->execute([$month]);
-                $pRow = $pr->fetch(PDO::FETCH_ASSOC);
-                if ($pRow && (int)$pRow['cnt'] > 0) {
-                    $parts[] = "Quỹ lương kỳ {$month} đã đồng bộ TMS: {$pRow['cnt']} người, tổng " . number_format((float)$pRow['fund'], 0, ',', '.') . "đ, đã chi trả {$pRow['paid']} người.";
+                $prRows = $this->pdo->query("SELECT month_key, COUNT(*) AS cnt, COALESCE(SUM(net_wage),0) AS fund, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid FROM ems_monthly_payrolls GROUP BY month_key ORDER BY month_key DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC);
+                if ($prRows) {
+                    $prStr = implode(' | ', array_map(fn($r) => "Kỳ {$r['month_key']}: {$r['cnt']} NV, tổng " . number_format((float)$r['fund'], 0, ',', '.') . "đ (chờ KT chi: {$r['approved']}, đã chi: {$r['paid']})", $prRows));
+                    $parts[] = "[QUỸ LƯƠNG NHÂN SỰ EMS ↔ KẾ TOÁN TMS] {$prStr}.";
+                }
+            } catch (Throwable $e) {}
+
+            try {
+                $uRoles = $this->pdo->query("SELECT role, COUNT(*) AS cnt FROM users GROUP BY role ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC);
+                if ($uRoles) {
+                    $urStr = implode(', ', array_map(fn($r) => "{$r['role']}: {$r['cnt']}", $uRoles));
+                    $parts[] = "[TÀI KHOẢN TOÀN HỆ THỐNG (bảng users)] {$urStr}.";
                 }
             } catch (Throwable $e) {}
         }
@@ -421,10 +602,12 @@ class AIOrchestrator
     {
         $snapshot = $this->buildLiveCinemaSnapshot($user, $message);
         $systemText = CinemaPrompt::system($user['role'], $this->ctx)
-            . "\n\nCHẾ ĐỘ TRỢ LÝ TOÀN NĂNG (GEMINI THU NHỎ):\n"
-            . "- Bạn có thể trả lời MỌI câu hỏi kiến thức tổng quát, đời sống, điện ảnh thế giới, viết văn, viết email, tư vấn kỹ năng, lập trình, toán học... một cách thông minh, tự nhiên, ngắn gọn, dễ hiểu bằng tiếng Việt.\n"
-            . "- LƯU Ý QUAN TRỌNG: Mã nhân viên tại Aurora Cinema chính là Số điện thoại (SĐT) của nhân viên (ví dụ: 0395852972, 0902100101...). KHÔNG yêu cầu mã dạng AR-STAFF.\n"
-            . "- Khi người dùng hỏi về dữ liệu nội bộ cụm rạp Aurora Cinema, hãy dùng chính xác DỮ LIỆU THỜI GIAN THỰC dưới đây (không bịa số liệu):\n"
+            . "\n\nCHẾ ĐỘ TRỢ LÝ TOÀN HỆ THỐNG AURORA OMNI-AI:\n"
+            . "- Trả lời hoàn toàn bằng VĂN NÓI TIẾNG VIỆT TỰ NHIÊN, ngắn gọn, đi thẳng vào câu trả lời ngay từ câu đầu tiên (ví dụ hỏi 'admin tổng tên gì' -> 'Admin Tổng của hệ thống Aurora Cinema là anh Nguyễn Trần Thái Bảo, phụ trách tại cụm rạp Aurora Q1, số điện thoại liên hệ là 0328754062.').\n"
+            . "- TUYỆT ĐỐI KHÔNG nhắc tên đăng nhập (username), KHÔNG nhắc tên bảng cơ sở dữ liệu (aurora_db, users, ems_users...), KHÔNG nhắc mã quyền tiếng Anh (super_admin, cinema_admin...), KHÔNG dùng dấu backtick `...` hay ký hiệu kỹ thuật.\n"
+            . "- Bạn nắm toàn bộ dữ liệu thời gian thực của CẢ 4 PHÂN HỆ Aurora Cinema (Customer, POS, TMS, EMS), đồng thời trả lời được MỌI câu hỏi kiến thức tổng quát, điện ảnh, lập trình, đời sống bằng tiếng Việt.\n"
+            . "- LƯU Ý QUAN TRỌNG: Mã nhân viên tại Aurora Cinema chính là Số điện thoại (SĐT) của nhân viên (ví dụ: 0395852972, 0901234567...). KHÔNG yêu cầu mã dạng AR-STAFF.\n"
+            . "- Khi người dùng hỏi bất kỳ thông tin nào về hệ thống (phim, suất chiếu, cụm rạp, phòng chiếu, giá vé, bắp nước, khuyến mãi, voucher, hạng thành viên, kế hoạch chiếu phim, ca POS, doanh thu, quỹ lương, nhân sự, chấm công, lịch làm việc, đổi ca, đào tạo, kênh trao đổi nội bộ...), hãy trả lời trực tiếp, chính xác từ DỮ LIỆU THỜI GIAN THỰC dưới đây (không bịa số liệu):\n"
             . ($snapshot !== '' ? $snapshot : '(Chưa có số liệu bổ sung)');
 
         $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 10) x ORDER BY id");
@@ -445,16 +628,16 @@ class AIOrchestrator
             'contents' => $contents,
             'generationConfig' => [
                 'temperature' => 0.6,
-                'maxOutputTokens' => 1400,
+                'maxOutputTokens' => 2048,
             ],
         ];
 
         $models = array_values(array_unique([
             $this->geminiModel,
-            'gemini-3.5-flash-lite',
-            'gemini-flash-lite-latest',
+            'gemini-2.5-flash',
+            'gemini-2.0-flash',
             'gemini-flash-latest',
-            'gemini-3.8-flash',
+            'gemini-flash-lite-latest',
         ]));
         foreach ($models as $model) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . urlencode($apiKey);

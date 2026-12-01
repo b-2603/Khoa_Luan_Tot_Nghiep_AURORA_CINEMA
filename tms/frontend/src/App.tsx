@@ -27,6 +27,7 @@ import AccountingInvoices from './components/AccountingInvoices';
 import AccountingDashboard from './components/AccountingDashboard';
 import AccountingReconciliation from './components/AccountingReconciliation';
 import CinemaCreateModal from './components/CinemaCreateModal';
+import ScreenCreateModal from './components/ScreenCreateModal';
 import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf';
 import './components/PosSessionReport.css';
 import './components/MarketingWorkspace.css';
@@ -710,6 +711,7 @@ export default function App() {
   const [cinemaSystemLoading, setCinemaSystemLoading] = useState(false);
   const [cinemaSystemError, setCinemaSystemError] = useState('');
   const [showCinemaCreate, setShowCinemaCreate] = useState(false);
+  const [showScreenCreate, setShowScreenCreate] = useState(false);
   const [screenPreparation, setScreenPreparation] = useState<any | null>(null);
   const [screenPreparationLoading, setScreenPreparationLoading] = useState(false);
   const [screenPreparationSaving, setScreenPreparationSaving] = useState(false);
@@ -3115,7 +3117,7 @@ export default function App() {
           </section>
 
           {selectedCinema && <section className="cinema-detail-panel">
-            <header><div><span><Building2 size={18}/></span><div><small>CHI TIẾT CỤM RẠP</small><h3>{selectedCinema.name}</h3><p>{selectedCinema.admin_name} phụ trách · {selectedCinema.total_seats} ghế toàn rạp</p></div></div><em>{overview?.screens.length || 0} phòng chiếu</em></header>
+            <header><div><span><Building2 size={18}/></span><div><small>CHI TIẾT CỤM RẠP</small><h3>{selectedCinema.name}</h3><p>{selectedCinema.admin_name} phụ trách · {selectedCinema.total_seats} ghế toàn rạp</p></div></div><div style={{display:'flex',alignItems:'center',gap:10}}>{currentUser?.role==='super_admin'&&<button type="button" onClick={()=>setShowScreenCreate(true)} style={{display:'inline-flex',alignItems:'center',gap:6,padding:'8px 14px',borderRadius:10,border:'none',background:'#16a34a',color:'#fff',fontSize:13,fontWeight:700,cursor:'pointer'}}><Plus size={15}/> Thêm phòng chiếu</button>}<em>{overview?.screens.length || 0} phòng chiếu</em></div></header>
             <div className="cinema-room-grid">{overview?.screens.map(screen=><button type="button" key={screen.id} className={Number(roomScreenId)===Number(screen.id)?'active':''} onClick={()=>{setRoomScreenId(Number(screen.id));setRoomScheduleDate(cinemaSystemDate);setRoomShowtimeId(0);setSelectedRoomSeatIds([]);void loadRoomSeatMap(Number(screen.id),cinemaSystemDate);}}>
               <span className="cinema-room-top"><i><Monitor size={17}/></i><em className={screen.status==='active'?'online':''}>{screen.status==='active'?'Sẵn sàng':'Tạm ngưng'}</em></span><b>{screenDisplayName(screen.name,screen.id)}</b><small>{screen.screen_code} · {screen.screen_type}</small>
               <span className="cinema-room-stats"><i><b>{screen.total_seats}</b> ghế</i><i><b>{screen.showtimes}</b> suất</i><i><b>{screen.booked_seats}</b> đã đặt</i></span><span className="cinema-room-next"><Clock size={13}/>{screen.first_showtime?`${String(screen.first_showtime).slice(11,16)} · ${screen.first_movie}`:'Chưa có lịch trong ngày'}</span>
@@ -3133,6 +3135,24 @@ export default function App() {
           </section>}
         </>}
         <CinemaCreateModal open={showCinemaCreate} apiBase={API_BASE} onClose={()=>setShowCinemaCreate(false)} onCreated={(theater,message)=>{setShowCinemaCreate(false);setSelectedCinemaId(Number(theater.id));setRoomScreenId(0);setRoomSeatMap(null);showSystemNotice(message);void loadCinemaSystemOverview(Number(theater.id),cinemaSystemDate);}}/>
+        {selectedCinema && <ScreenCreateModal
+          open={showScreenCreate}
+          apiBase={API_BASE}
+          theaterId={Number(selectedCinema.id)}
+          theaterName={selectedCinema.name}
+          existingScreenCount={overview?.screens.length || 0}
+          onClose={()=>setShowScreenCreate(false)}
+          onCreated={(screen,message)=>{
+            setShowScreenCreate(false);
+            setRoomScreenId(Number(screen.id));
+            setRoomScheduleDate(cinemaSystemDate);
+            setRoomShowtimeId(0);
+            setSelectedRoomSeatIds([]);
+            showSystemNotice(message);
+            void loadCinemaSystemOverview(Number(selectedCinema.id),cinemaSystemDate);
+            void loadRoomSeatMap(Number(screen.id),cinemaSystemDate);
+          }}
+        />}
       </div>;
     }
 

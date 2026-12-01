@@ -163,8 +163,9 @@ export interface AttendanceException {
   userId: string;
   userName: string;
   staffCode: string;
-  type: 'late_justification' | 'leave_request' | 'shift_swap';
+  type: 'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request';
   typeTitle: string;
+  otHours?: number;
   reason: string;
   targetDate: string;
   proofImage?: string;

@@ -120,7 +120,14 @@ function aurora_send_booking_eticket_email($db, $bookingId) {
             WHERE b.id = {$bookingId} LIMIT 1";
     $res = $db->query($sql);
     if (!$res || !($b = $res->fetch_assoc())) return array('ok' => false, 'reason' => 'NOT_FOUND');
-    if (empty($b['email']) || strtoupper((string)$b['status']) !== 'PAID') {
+    $targetEmail = trim((string)($b['email'] ?? ''));
+    if ($targetEmail === '' || preg_match('/(@facebook\.auroracinema\.vn|@auroracinema\.local|@example\.com)$/i', $targetEmail)) {
+        $fallbackEmail = trim((string)aurora_env('MAIL_FROM_ADDRESS', ''));
+        if ($fallbackEmail !== '') {
+            $targetEmail = $fallbackEmail;
+        }
+    }
+    if ($targetEmail === '' || strtoupper((string)$b['status']) !== 'PAID') {
         return array('ok' => false, 'reason' => 'NOT_ELIGIBLE');
     }
 
@@ -260,6 +267,6 @@ function aurora_send_booking_eticket_email($db, $bookingId) {
         . '</table></td></tr></table></body></html>';
 
     $subject = 'Chúc mừng bạn đặt vé thành công! - ' . $b['movie_title'] . ' (' . $b['booking_code'] . ')';
-    return aurora_smtp_send_html($b['email'], (string)$b['full_name'], $subject, $html);
+    return aurora_smtp_send_html($targetEmail, (string)$b['full_name'], $subject, $html);
 }
 

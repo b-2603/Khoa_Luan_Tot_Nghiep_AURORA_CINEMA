@@ -52,7 +52,9 @@ interface MenuItem {
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({ userRole, activeTab, onTabChange }) => {
-  const pendingCount = getAttendanceExceptions().filter(e => e.status === 'pending').length;
+  const pendingCount = getAttendanceExceptions().filter(
+    e => e.status === 'pending' && !(e.reason?.includes('[LỆNH OT') || e.typeTitle?.includes('Lệnh Tăng Ca'))
+  ).length;
   const currentUser = getCurrentUser();
   const hasShiftReminder = userRole === 'staff' && currentUser ? getShiftReminders(currentUser.id).length > 0 : false;
   const [unreadChatCount, setUnreadChatCount] = useState<number>(0);

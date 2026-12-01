@@ -116,12 +116,16 @@ if ($route === '/health' || $route === '/') {
     $userCount = $pdo->query("SELECT count(*) FROM ems_users")->fetchColumn();
     $courseCount = $pdo->query("SELECT count(*) FROM ems_courses")->fetchColumn();
     $quizCount = $pdo->query("SELECT count(*) FROM ems_quizzes")->fetchColumn();
+    $uptimeRow = $pdo->query("SHOW GLOBAL STATUS LIKE 'Uptime'")->fetch(PDO::FETCH_ASSOC);
+    $mysqlUptime = (int)($uptimeRow['Value'] ?? 0);
+    $bootTs = $mysqlUptime > 0 ? (time() - $mysqlUptime) : time();
 
     jsonResponse([
         'status' => 'success',
         'system' => 'AURORA CINEMAS EMS API Server',
         'database' => $dbName,
         'mysql_connected' => true,
+        'boot_ts' => $bootTs,
         'tables_count' => count($tables),
         'tables' => $tables,
         'stats' => [
