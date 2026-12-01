@@ -1308,7 +1308,7 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         $monthKey = date('Y-m');
     }
     $monthEsc = $db->real_escape_string($monthKey);
-    $res = $db->query("SELECT * FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}' ORDER BY department ASC, employee_name ASC");
+    $res = $db->query("SELECT * FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}' ORDER BY department ASC, id ASC");
     $items = array();
     $totalFund = 0;
     $totalHours = 0.0;
@@ -1320,9 +1320,16 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
 
     if ($res) {
         while ($row = $res->fetch_assoc()) {
-            $net = (int)$row['net_pay'];
-            $hrs = (float)$row['total_hours'];
-            $st = $row['status'];
+            $net = (int)round((float)(isset($row['net_wage']) ? $row['net_wage'] : (isset($row['net_pay']) ? $row['net_pay'] : 0)));
+            $hrs = (float)(isset($row['total_hours']) ? $row['total_hours'] : 0);
+            $st = isset($row['status']) ? $row['status'] : 'draft';
+            $empId = isset($row['user_id']) ? (string)$row['user_id'] : (isset($row['employee_id']) ? (string)$row['employee_id'] : '');
+            $empName = isset($row['user_name']) ? (string)$row['user_name'] : (isset($row['employee_name']) ? (string)$row['employee_name'] : '');
+            $grossWage = (int)round((float)(isset($row['base_wage']) ? $row['base_wage'] : (isset($row['gross_wage']) ? $row['gross_wage'] : 0)));
+            $nightAllow = (int)round((float)(isset($row['premium_and_ot']) ? $row['premium_and_ot'] : (isset($row['night_allowance']) ? $row['night_allowance'] : 0)));
+            $perfectBonus = (int)round((float)(isset($row['allowances_and_bonuses']) ? $row['allowances_and_bonuses'] : (isset($row['perfect_bonus']) ? $row['perfect_bonus'] : 0)));
+            $latePenalty = (int)round((float)(isset($row['total_penalties']) ? $row['total_penalties'] : (isset($row['late_penalty']) ? $row['late_penalty'] : 0)));
+
             $totalFund += $net;
             $totalHours += $hrs;
             if ($st === 'paid') {
@@ -1337,26 +1344,26 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
             $items[] = array(
                 'id' => (int)$row['id'],
                 'monthKey' => $row['month_key'],
-                'employeeId' => $row['employee_id'],
-                'employeeName' => $row['employee_name'],
-                'department' => $row['department'],
-                'hourlyRate' => (int)$row['hourly_rate'],
-                'totalShifts' => (int)$row['total_shifts'],
+                'employeeId' => $empId,
+                'employeeName' => $empName,
+                'department' => isset($row['department']) ? $row['department'] : '',
+                'hourlyRate' => (int)round((float)(isset($row['hourly_rate']) ? $row['hourly_rate'] : 0)),
+                'totalShifts' => (int)(isset($row['total_shifts']) ? $row['total_shifts'] : 0),
                 'totalHours' => round($hrs, 2),
-                'nightHours' => round((float)$row['night_hours'], 2),
-                'grossWage' => (int)$row['gross_wage'],
-                'nightAllowance' => (int)$row['night_allowance'],
-                'perfectBonus' => (int)$row['perfect_bonus'],
-                'manualBonus' => (int)$row['manual_bonus'],
-                'latePenalty' => (int)$row['late_penalty'],
-                'manualDeduction' => (int)$row['manual_deduction'],
+                'nightHours' => round((float)(isset($row['night_hours']) ? $row['night_hours'] : 0), 2),
+                'grossWage' => $grossWage,
+                'nightAllowance' => $nightAllow,
+                'perfectBonus' => $perfectBonus,
+                'manualBonus' => (int)round((float)(isset($row['manual_bonus']) ? $row['manual_bonus'] : 0)),
+                'latePenalty' => $latePenalty,
+                'manualDeduction' => (int)round((float)(isset($row['manual_deduction']) ? $row['manual_deduction'] : 0)),
                 'netPay' => $net,
                 'status' => $st,
-                'submittedBy' => $row['submitted_by'],
-                'submittedAt' => $row['submitted_at'],
-                'paidBy' => $row['paid_by'],
-                'paidAt' => $row['paid_at'],
-                'paymentNote' => $row['payment_note'],
+                'submittedBy' => isset($row['submitted_by']) ? $row['submitted_by'] : null,
+                'submittedAt' => isset($row['submitted_at']) ? $row['submitted_at'] : null,
+                'paidBy' => isset($row['paid_by']) ? $row['paid_by'] : null,
+                'paidAt' => isset($row['paid_at']) ? $row['paid_at'] : null,
+                'paymentNote' => isset($row['payment_note']) ? $row['payment_note'] : null,
             );
         }
     }
@@ -1421,12 +1428,18 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
         jsonResponse(array('success' => false, 'message' => 'Thiếu mã nhân viên cần chi trả.'), 400);
     }
     $empEsc = $db->real_escape_string($employeeId);
+    $hasUserIdCol = false;
+    $colCheck = $db->query("SHOW COLUMNS FROM ems_monthly_payrolls LIKE 'user_id'");
+    if ($colCheck && $colCheck->num_rows > 0) {
+        $hasUserIdCol = true;
+    }
+    $idCol = $hasUserIdCol ? 'user_id' : 'employee_id';
     $sql = "UPDATE ems_monthly_payrolls
             SET status = 'paid',
                 paid_by = '{$paidByEsc}',
                 paid_at = NOW(),
                 payment_note = IF('{$noteEsc}' <> '', '{$noteEsc}', payment_note)
-            WHERE month_key = '{$monthEsc}' AND employee_id = '{$empEsc}'";
+            WHERE month_key = '{$monthEsc}' AND {$idCol} = '{$empEsc}'";
     if (!$db->query($sql)) {
         jsonResponse(array('success' => false, 'message' => 'Lỗi xác nhận chi trả: ' . $db->error), 500);
     }
