@@ -18,8 +18,8 @@ export default function MovieDetailPage({ movie, theaters, theater, date, onBack
   return <main style={{ maxWidth: 1120, margin: '0 auto', padding: '22px 20px 54px' }}>
     <button onClick={onBack} style={backButton}><ArrowLeft size={16} /> VỀ TRANG CHỦ</button>
     <div style={{ color: '#64748b', fontSize: 12, margin: '18px 0 14px' }}>Trang chủ <span style={{ color: '#f4c04a' }}>›</span> Chi tiết phim <span style={{ color: '#f4c04a' }}>›</span> {movie.title}</div>
-    <section style={hero}>
-      <div style={{ width: 250, minHeight: 365, borderRadius: 14, background: movie.posterUrl ? `url("${movie.posterUrl}") center/cover` : 'linear-gradient(145deg,#0d1b2e,#0d1b2e)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+    <section className="aurora-movie-detail-hero" style={hero}>
+      <div className="aurora-movie-detail-poster" style={{ width: 250, minHeight: 365, borderRadius: 14, background: movie.posterUrl ? `url("${movie.posterUrl}") center/cover` : 'linear-gradient(145deg,#0d1b2e,#0d1b2e)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
         {!movie.posterUrl && <Film size={54} color="#f4c04a" />}
       </div>
       <div style={{ flex: 1 }}>

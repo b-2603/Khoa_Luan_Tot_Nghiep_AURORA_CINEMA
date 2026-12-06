@@ -227,7 +227,7 @@ class PosDeviceController
     private function requireSuperAdmin()
     {
         $user=requireAdmin();$role=AdminController::normalizeRole($user['role']);
-        if($role!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được quản lý và phê duyệt thiết bị POS.'),403);
+        if($role!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được quản lý và phê duyệt thiết bị POS.'),403);
         return $user;
     }
 

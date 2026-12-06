@@ -398,7 +398,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const refreshNetworkInfo = async () => {
     setIsCheckingNetwork(true);
     const net = await detectCurrentNetwork();
-    setCurrentNetworkIp(net.ip || '192.168.1.108');
+    setCurrentNetworkIp(net.ip || 'Chưa xác định');
     setIsCheckingNetwork(false);
   };
 
@@ -794,7 +794,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   // EXCEPTION HANDLING LOGIC & DUYỆT TRỄ (TỰ ĐỘNG CẬP NHẬT CHẤM CÔNG)
   // =========================================================================
   const handleActionException = async (id: string, status: 'approved' | 'rejected') => {
-    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Manager)';
+    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     const comment = status === 'approved' 
       ? 'Đã kiểm tra minh chứng và phê duyệt miễn trừ vi phạm chấm công.' 
       : 'Từ chối đơn do không đủ căn cứ giải trình.';
@@ -852,7 +852,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
       }
     }
 
-    setExceptions(getAttendanceExceptions());
+    setExceptions(await fetchAttendanceExceptions());
     showToast(status === 'approved' 
       ? (exc?.type === 'overtime_request'
           ? '✓ Đã duyệt Tăng Ca (OT) và cộng giờ OT tự động vào Bảng Chấm Công & Tính Lương!'
@@ -864,7 +864,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
   // Quản lý duyệt trễ trực tiếp 1 chạm từ Bảng Giám Sát Chấm Công
   const handleQuickForgiveLate = async (att: Attendance) => {
-    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Manager)';
+    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     
     // Tìm đơn nếu có
     const matchedExc = exceptions.find(e => 
@@ -924,7 +924,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
     saveAttendanceException(newExc);
     await submitAttendanceExceptionApi(newExc);
-    setExceptions(getAttendanceExceptions());
+    setExceptions(await fetchAttendanceExceptions());
     setQuickExceptionModalOpen(false);
     setQuickReason('');
     setQuickProofImage(undefined);
@@ -963,7 +963,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
     saveAttendanceException(newOtOrder);
     await submitAttendanceExceptionApi(newOtOrder);
-    setExceptions(getAttendanceExceptions());
+    setExceptions(await fetchAttendanceExceptions());
     setIsDispatchOtModalOpen(false);
     showToast(`⚡ Đã mở lệnh Tăng Ca (+${dispatchOtHours}h OT) cho ${targetStaff.name}! Nhân viên chỉ cần vào bấm Chấm công OT là tự tính lương.`, 'success');
   };
@@ -1062,7 +1062,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
     saveAttendanceException(newExc);
     await submitAttendanceExceptionApi(newExc);
-    setExceptions(getAttendanceExceptions());
+    setExceptions(await fetchAttendanceExceptions());
     setIsSubmitModalOpen(false);
     setExcReason('');
     setExcProofImage(undefined);
@@ -1302,7 +1302,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setWifiInputIp(authorizedConfig.authorizedIp || '10.106.193.65');
+                    setWifiInputIp(authorizedConfig.authorizedIp || '');
                     setWifiInputSsid(authorizedConfig.wifiSsidName || 'AURORA-CINEMA-STAFF-5G');
                     setIsWifiModalOpen(true);
                   }}
@@ -2003,7 +2003,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                       <button
                         type="button"
                         onClick={() => {
-                          setWifiInputIp(authorizedConfig.authorizedIp || '10.106.193.65');
+                          setWifiInputIp(authorizedConfig.authorizedIp || '');
                           setWifiInputSsid(authorizedConfig.wifiSsidName || 'AURORA-CINEMA-STAFF-5G');
                           setIsWifiModalOpen(true);
                         }}
@@ -2135,7 +2135,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                 </div>
               </div>
 
-              <div className="flex sm:flex-col gap-2.5 min-w-[235px]">
+              <div className="flex flex-col gap-2.5 w-full lg:w-auto lg:min-w-[240px]">
                 <button
                   type="button"
                   disabled={isInActiveShift || !hasAssignedShiftToday}
@@ -2621,16 +2621,31 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  IP Wi-Fi Rạp Được Ủy Quyền: <span className="text-rose-500">*</span>
+                  IP mạng được phép: <span className="text-rose-500">*</span>
                 </label>
                 <input
                   type="text"
                   value={wifiInputIp}
                   onChange={(e) => setWifiInputIp(e.target.value)}
-                  placeholder="VD: 10.106.193.65"
+                  placeholder="Nhập IP nhà và trường, cách nhau bằng dấu phẩy"
                   required
                   className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-amber-500 shadow-2xs"
                 />
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-slate-500">Có thể thêm nhiều mạng; IP hiện tại là IP Internet công cộng.</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!currentNetworkIp || currentNetworkIp === 'Chưa xác định' || currentNetworkIp === 'Đang dò mạng...') return;
+                      const ips = wifiInputIp.split(/[;,\n]+/).map(ip => ip.trim()).filter(Boolean);
+                      if (!ips.includes(currentNetworkIp)) ips.push(currentNetworkIp);
+                      setWifiInputIp(ips.join(', '));
+                    }}
+                    className="shrink-0 text-[10px] font-bold text-blue-700 hover:text-blue-900"
+                  >
+                    Thêm IP hiện tại
+                  </button>
+                </div>
               </div>
 
               <div>

@@ -96,3 +96,50 @@
   .aurora-chat-panel>form input{min-height:48px;font-size:13px}
   .aurora-chat-panel>form button{width:48px;height:48px}
 }
+
+/* Refined compact Mascot & non-blocking Chat Panel for Desktop, Tablet & Mobile */
+.aurora-assistant{right:18px;bottom:16px}
+.aurora-mascot-button{width:86px!important;height:92px!important}
+.aurora-mascot-stage{width:86px!important;height:86px!important}
+.aurora-mascot-button img{width:84px!important;height:84px!important}
+.aurora-online-dot{right:10px!important;top:10px!important;width:9px!important;height:9px!important;border-width:2px!important}
+.aurora-mascot-label{right:2px!important;bottom:0!important;padding:3px 8px!important;font-size:9px!important}
+.aurora-assistant-teaser{right:92px!important;bottom:34px!important;width:196px!important;padding:9px 11px!important}
+.aurora-pose-status{right:86px!important;bottom:12px!important}
+.star-one{right:74px!important;bottom:76px!important}
+.star-two{right:2px!important;bottom:74px!important}
+
+.aurora-chat-panel{width:min(395px,calc(100vw - 28px))!important;height:min(560px,calc(100vh - 90px))!important;border-radius:22px!important;box-shadow:0 20px 55px rgba(6,20,37,.28)!important}
+.aurora-chat-panel>header{min-height:76px!important;gap:11px!important;padding:12px 14px!important}
+.aurora-chat-avatar{width:52px!important;height:54px!important;flex-basis:52px!important;border-radius:14px!important}
+.aurora-chat-panel header span{font-size:10px!important}
+.aurora-chat-panel header h2{margin:3px 0!important;font-size:15px!important}
+.aurora-chat-panel header small{font-size:10.5px!important}
+.aurora-chat-header-actions button{width:34px!important;height:34px!important;border-radius:10px!important}
+.aurora-chat-trust{min-height:32px!important;font-size:10px!important}
+.aurora-chat-messages{padding:14px 12px 8px!important}
+.aurora-message-mark{width:28px!important;height:28px!important;flex-basis:28px!important;border-radius:9px!important;font-size:12px!important}
+.aurora-message-bubble{padding:10px 12px!important;font-size:13px!important;line-height:1.5!important}
+.aurora-quick-prompts{padding:8px 12px!important;gap:6px!important}
+.aurora-quick-prompts button{padding:6px 10px!important;font-size:10.5px!important}
+.aurora-chat-panel>form{padding:9px 12px 7px!important;gap:8px!important}
+.aurora-chat-panel>form input{min-height:42px!important;font-size:13px!important;border-radius:12px!important;padding:0 12px!important}
+.aurora-chat-panel>form button{width:42px!important;height:42px!important;border-radius:12px!important}
+.aurora-chat-panel>footer{padding:0 12px 8px!important;font-size:9px!important}
+
+@media (max-width: 768px) {
+  .aurora-assistant{right:10px!important;bottom:68px!important;z-index:90!important}
+  .aurora-assistant.is-open{inset:auto 10px 68px 10px!important;z-index:200!important;display:flex!important;justify-content:flex-end!important;padding:0!important;background:transparent!important;backdrop-filter:none!important}
+  .aurora-mascot-button{width:54px!important;height:56px!important}
+  .aurora-mascot-stage,.aurora-mascot-stage .aurora-mascot3d-wrapper{width:52px!important;height:52px!important}
+  .aurora-mascot-button img{width:52px!important;height:52px!important}
+  .aurora-online-dot{right:3px!important;top:3px!important;width:8px!important;height:8px!important}
+  .aurora-mascot-label,.aurora-assistant-teaser,.aurora-pose-status,.aurora-assistant-orbit{display:none!important}
+  .aurora-chat-panel{width:min(355px,calc(100vw - 20px))!important;height:min(430px,58vh)!important;max-height:58vh!important;border-radius:18px!important}
+  .aurora-chat-panel>header{min-height:60px!important;padding:9px 12px!important}
+  .aurora-chat-avatar,.aurora-chat-avatar .aurora-mascot3d-wrapper{width:42px!important;height:42px!important;flex-basis:42px!important;border-radius:11px!important}
+  .aurora-chat-panel header h2{font-size:13.5px!important}
+  .aurora-chat-trust{display:none!important}
+  .aurora-chat-panel>form input{min-height:38px!important;font-size:13px!important}
+  .aurora-chat-panel>form button{width:38px!important;height:38px!important}
+}

@@ -1,0 +1,53 @@
+.accounting-refunds{display:flex;flex-direction:column;gap:22px;color:#172033}
+.accounting-refunds-heading{display:flex;align-items:center;gap:16px}
+.accounting-refunds-mark{display:grid;width:54px;height:54px;place-items:center;border-radius:16px;background:#fff4d6;color:#a66b00}
+.accounting-refunds-mark svg{width:24px;height:24px}
+.accounting-refunds-heading>div:nth-child(2){flex:1}
+.accounting-refunds-heading>div:nth-child(2)>span{font-size:10px;font-weight:800;letter-spacing:.13em;color:#b88722}
+.accounting-refunds-heading h1{margin:3px 0;font-size:27px}
+.accounting-refunds-heading p{margin:0;color:#7b8493;font-size:13px}
+.accounting-refunds-reload,.accounting-refunds-pagination button{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid #dce2ea;border-radius:10px;padding:10px 14px;background:#fff;color:#4b586c;font-weight:700;cursor:pointer}
+.accounting-refunds-reload svg,.accounting-refunds-pagination svg{width:16px;height:16px}
+.accounting-refunds-reload:disabled,.accounting-refunds-pagination button:disabled{opacity:.5;cursor:default}
+.accounting-refunds-card{overflow:hidden;border:1px solid #e2e6ed;border-radius:17px;background:#fff;box-shadow:0 8px 30px #1c29400b}
+.accounting-refunds-tabs{display:flex;align-items:center;gap:6px;border-bottom:1px solid #e8ebf0;padding:12px 16px}
+.accounting-refunds-tabs button{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:9px;padding:11px 13px;background:transparent;color:#697486;font-weight:700;cursor:pointer}
+.accounting-refunds-tabs button.active{background:#edf3ff;color:#315fa6}
+.accounting-refunds-tabs svg{width:17px;height:17px}
+.accounting-refunds-tabs b{min-width:20px;border-radius:20px;padding:2px 6px;background:#e6eaf0;color:#617087;font-size:11px;text-align:center}
+.accounting-refunds-tabs .active b{background:#d8e6ff;color:#315fa6}
+.accounting-refunds-filters{display:flex;align-items:end;gap:12px;padding:16px;border-bottom:1px solid #eef0f4}
+.accounting-refunds-filters label{display:flex;min-width:185px;flex-direction:column;gap:6px;color:#5f6a7c;font-size:12px;font-weight:700}
+.accounting-refunds-filters label>span{font-size:11px}
+.accounting-refunds-filters input{height:42px;box-sizing:border-box;border:1px solid #dce2e9;border-radius:9px;padding:0 11px;background:#fff;color:#202b3c;font:inherit}
+.accounting-refunds-search{position:relative;flex:1}
+.accounting-refunds-search>svg{position:absolute;top:13px;left:12px;width:16px;height:16px;color:#8993a2}
+.accounting-refunds-search input{width:100%;padding-left:37px}
+.accounting-refunds-list-heading{display:flex;align-items:center;justify-content:space-between;padding:16px 18px 12px}
+.accounting-refunds-list-heading>div{display:flex;flex-direction:column;gap:4px}
+.accounting-refunds-list-heading b{font-size:14px}
+.accounting-refunds-list-heading span,.accounting-refunds-list-heading em{color:#87909d;font-size:11px;font-style:normal}
+.accounting-refunds-table-wrap{overflow-x:auto}
+.accounting-refunds-table-wrap table{width:100%;border-collapse:collapse;text-align:left}
+.accounting-refunds-table-wrap th{padding:11px 14px;background:#f7f8fa;color:#798293;font-size:10px;letter-spacing:.04em;white-space:nowrap}
+.accounting-refunds-table-wrap td{min-width:115px;border-top:1px solid #edf0f4;padding:14px;color:#253146;font-size:12px;vertical-align:middle}
+.accounting-refunds-table-wrap td:nth-child(3){min-width:210px}
+.accounting-refunds-table-wrap td>b,.accounting-refunds-table-wrap td>small{display:block}
+.accounting-refunds-table-wrap td>small{margin-top:5px;color:#8992a0;font-size:11px;line-height:1.45}
+.accounting-refunds-table-wrap td>strong{color:#237252;font-size:14px;white-space:nowrap}
+.accounting-refunds-table-wrap .accounting-refunds-note{color:#9a6b16}
+.accounting-refunds-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;border-radius:9px;padding:9px 11px;background:#e9b947;color:#202735;font-weight:800;white-space:nowrap;cursor:pointer}
+.accounting-refunds-action:disabled{opacity:.55;cursor:default}
+.accounting-refunds-action svg,.accounting-refunds-complete svg{width:15px;height:15px}
+.accounting-refunds-complete{display:inline-flex;align-items:center;gap:6px;color:#237252;font-weight:800;white-space:nowrap}
+.accounting-refunds-state{display:flex;min-height:190px;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#637084}
+.accounting-refunds-state>svg{width:23px;height:23px;color:#5973a0}
+.accounting-refunds-state>b{color:#334055}
+.accounting-refunds-state>span{font-size:12px;color:#87909d}
+.accounting-refunds-state.empty{min-height:255px}
+.accounting-refunds-pagination{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;color:#818b9a;font-size:11px}
+.accounting-refunds-pagination>div{display:flex;gap:7px}
+.accounting-refunds-pagination button{padding:8px 10px;font-size:11px}
+.accounting-refunds .spin{animation:accounting-refund-spin 1s linear infinite}
+@keyframes accounting-refund-spin{to{transform:rotate(360deg)}}
+@media(max-width:760px){.accounting-refunds-heading{align-items:flex-start;flex-wrap:wrap}.accounting-refunds-reload{margin-left:70px}.accounting-refunds-filters{align-items:stretch;flex-direction:column}.accounting-refunds-filters label{min-width:0}.accounting-refunds-list-heading{align-items:flex-start;gap:10px}.accounting-refunds-tabs{overflow:auto}.accounting-refunds-table-wrap td{padding:12px 10px}}

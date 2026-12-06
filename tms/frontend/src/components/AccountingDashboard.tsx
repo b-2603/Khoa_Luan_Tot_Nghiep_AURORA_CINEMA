@@ -24,6 +24,7 @@ type Props = {
   apiBase: string;
   onInvoices?: () => void;
   onTransactions?: () => void;
+  onRefunds?: () => void;
   onReconciliation?: (date: string) => void;
   onReports?: () => void;
 };
@@ -57,7 +58,7 @@ function chartBuckets(data: Dashboard): Trend[] {
   return rows;
 }
 
-export default function AccountingDashboard({ apiBase, onInvoices, onTransactions, onReconciliation, onReports }: Props) {
+export default function AccountingDashboard({ apiBase, onInvoices, onTransactions, onRefunds, onReconciliation, onReports }: Props) {
   const [draft, setDraft] = useState(month);
   const [period, setPeriod] = useState(draft);
   const [data, setData] = useState<Dashboard>();
@@ -144,7 +145,7 @@ export default function AccountingDashboard({ apiBase, onInvoices, onTransaction
             <ul className="acct-work">
               <Work icon={FileCheck2} label="Hóa đơn chờ lập" value={data.invoices?.pending} note={data.invoices ? `${count(data.invoices.issued)} hóa đơn đã lập trong kỳ` : 'Chưa có nguồn hóa đơn'} onOpen={onInvoices} />
               <Work icon={ClipboardCheck} label="Hồ sơ chờ duyệt" value={data.cases?.pending_cases} note="Hồ sơ nghiệp vụ còn chờ tại rạp" onOpen={onTransactions} />
-              <Work icon={RotateCcw} label="Hoàn tiền chờ xác nhận" value={data.cases?.approved_refunds} note={data.cases ? money(data.cases.approved_amount) : 'Chưa có nguồn hồ sơ'} onOpen={onTransactions} />
+              <Work icon={RotateCcw} label="Hoàn tiền chờ thực hiện" value={data.cases?.approved_refunds} note={data.cases ? money(data.cases.approved_amount) : 'Chưa có nguồn hồ sơ'} onOpen={onRefunds} />
               <Work icon={WalletCards} label="Nhóm khoản thu cần đối soát" value={data.reconciliation?.pending} note={data.reconciliation ? `Trong ${count(data.reconciliation.total)} nhóm theo ngày và phương thức trong kỳ` : 'Chưa có nguồn đối soát'} onOpen={onReconciliation ? () => onReconciliation(data.reconciliation?.last_pending_day ?? data.period.to) : undefined} />
             </ul>
           </section>

@@ -62,7 +62,7 @@ export const INITIAL_USERS: User[] = [
   {
     id: 'usr-mgr',
     staffCode: '0988888888',
-    name: 'Phạm Thu Hương (Training Manager)',
+    name: 'Phạm Thu Hương (Quản lý Đào tạo)',
     email: 'huong.pham@auroracinema.vn',
     role: 'manager',
     department: 'Quản lý Đào tạo & Nhân sự',

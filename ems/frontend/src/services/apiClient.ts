@@ -7,7 +7,19 @@
 import { User, Course, Quiz, QuizAttempt, Certificate, Shift, ShiftRegistration, WorkSchedule, Attendance, AttendanceException } from '../types';
 import * as storage from './storage';
 
-export const API_BASE_URL = 'http://localhost:8000/api/v1';
+const emsViteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined>; PROD?: boolean }).env;
+export const EMS_BASE_URL = (emsViteEnv?.BASE_URL || '/').replace(/\/?$/, '/');
+export const emsAsset = (path: string) => `${EMS_BASE_URL}${path.replace(/^\/+/, '')}`;
+export const EMS_ORIGIN = (
+  emsViteEnv?.VITE_EMS_ORIGIN?.trim()
+  || (emsViteEnv?.PROD ? '/ems/backend' : 'http://localhost:8000')
+).replace(/\/+$/, '');
+export const API_BASE_URL = `${EMS_ORIGIN}/api/v1`;
+
+function buildApiUrl(path: string): URL {
+  const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000';
+  return new URL(`${API_BASE_URL}${path}`, base);
+}
 
 // Shared EMS <-> TMS Internal Communication Channel (aurora_db)
 export type CommunicationContact = {
@@ -139,7 +151,7 @@ export function communicationFileUrl(userId: string, attachmentId: number, previ
 // Kiểm tra trạng thái kết nối MySQL Backend
 export async function checkBackendHealth(): Promise<{ connected: boolean; message: string; data?: any }> {
   try {
-    const res = await fetch('http://localhost:8000/health', { method: 'GET', signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${EMS_ORIGIN}/health`, { method: 'GET', signal: AbortSignal.timeout(2500) });
     if (!res.ok) throw new Error('Status not OK');
     const data = await res.json();
     return {
@@ -158,11 +170,11 @@ export async function checkBackendHealth(): Promise<{ connected: boolean; messag
 // 1. NHÂN SỰ & HỒ SƠ (UC02, UC03, UC04)
 export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]> {
   try {
-    const url = new URL(`${API_BASE_URL}/employees`);
+    const url = buildApiUrl('/employees');
     if (search) url.searchParams.set('search', search);
     if (dept !== 'all') url.searchParams.set('dept', dept);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000), cache: 'no-store' });
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -183,7 +195,7 @@ export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]>
           return {
             id: `usr-${u.id}`,
             staffCode: u.phone || u.staff_code,
-            name: u.name,
+            name: String(u.name || '').replace(/\s*\(Training Manager\)/i, ' (Quản lý Đào tạo)'),
             email: u.email,
             role: u.role,
             department: u.department,
@@ -191,7 +203,10 @@ export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]>
             phone: u.phone,
             joinDate: u.join_date,
             status: u.status,
-            performanceScore: u.performance_score
+            performanceScore: u.performance_score,
+            bankName: u.bank_name || 'MB Bank',
+            bankAccountNo: u.bank_account_no || '',
+            bankAccountName: u.bank_account_name || ''
           };
         });
         localStorage.setItem('aurora_ems_users', JSON.stringify(mappedUsers));
@@ -219,7 +234,10 @@ export async function createEmployee(user: Omit<User, 'id'>, password = '8888'):
         role: user.role,
         department: user.department,
         phone: user.phone,
-        password: password || '8888'
+        password: password || '8888',
+        bank_name: 'MB Bank',
+        bank_account_no: user.bankAccountNo || '',
+        bank_account_name: user.bankAccountName || ''
       }),
       signal: AbortSignal.timeout(3000)
     });
@@ -235,11 +253,12 @@ export async function updateEmployee(id: string, updates: Partial<User>): Promis
   const numericId = id.replace('usr-', '');
 
   try {
-    const res = await fetch(`${API_BASE_URL}/employees/${numericId}`, {
-      method: 'PUT',
+    const res = await fetch(`${API_BASE_URL}/employees/update`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         id: numericId,
+        staff_code: updates.staffCode || updates.phone,
         name: updates.name,
         email: updates.email,
         role: updates.role,
@@ -247,33 +266,43 @@ export async function updateEmployee(id: string, updates: Partial<User>): Promis
         avatar: updates.avatar,
         phone: updates.phone,
         status: updates.status,
-        performance_score: updates.performanceScore
+        performance_score: updates.performanceScore,
+        ...(updates.bankName !== undefined ? { bank_name: updates.bankName } : {}),
+        ...(updates.bankAccountNo !== undefined ? { bank_account_no: updates.bankAccountNo } : {}),
+        ...(updates.bankAccountName !== undefined ? { bank_account_name: updates.bankAccountName } : {})
       }),
-      signal: AbortSignal.timeout(3000)
+      signal: AbortSignal.timeout(10000)
     });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data) {
-        const u = json.data;
-        const fresh: User = {
-          id: `usr-${u.id}`,
-          staffCode: u.phone || u.staff_code,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          department: u.department,
-          avatar: updates.avatar || u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          phone: u.phone,
-          joinDate: u.join_date || updates.joinDate || new Date().toISOString().split('T')[0],
-          status: u.status,
-          performanceScore: u.performance_score
-        };
-        storage.updateUser(id, fresh);
-        return fresh;
-      }
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new Error(json?.message || `Máy chủ EMS từ chối cập nhật (HTTP ${res.status}).`);
+    }
+    if (json?.data) {
+      const u = json.data;
+      const fresh: User = {
+        id: `usr-${u.id}`,
+        staffCode: u.phone || u.staff_code,
+        name: u.name,
+        email: u.email,
+        role: u.role,
+        department: u.department,
+        avatar: updates.avatar || u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+        phone: u.phone,
+        joinDate: u.join_date || updates.joinDate || new Date().toISOString().split('T')[0],
+        status: u.status,
+        performanceScore: u.performance_score,
+        bankName: u.bank_name || 'MB Bank',
+        bankAccountNo: u.bank_account_no || '',
+        bankAccountName: u.bank_account_name || ''
+      };
+      storage.updateUser(id, fresh);
+      return fresh;
     }
   } catch (e) {
-    console.warn('[API Client] Updated locally, backend sync pending.');
+    if (updates.bankAccountNo !== undefined) {
+      throw e;
+    }
+    console.warn('[API Client] Updated locally, backend sync pending.', e);
   }
 
   return updatedLocal;
@@ -434,7 +463,7 @@ export async function syncMonthlyPayrollsApi(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ month: monthKey, items, submitted_by: submittedBy }),
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(15000),
     });
     return res.ok;
   } catch {
@@ -478,10 +507,15 @@ export async function saveQuizApi(quiz: Quiz): Promise<{ quiz: Quiz; syncedToDb:
       });
       if (res.ok) {
         const json = await res.json();
-        const persistedQuiz: Quiz = {
+        let persistedQuiz: Quiz = {
           ...quiz,
           id: json.id ? `quiz-${json.id}` : quiz.id,
         };
+        // Read back database question IDs; quiz attempts submit answers keyed by these IDs.
+        // Keeping temporary AI IDs here would make valid attempts score as zero on the server.
+        const refreshedQuizzes = await fetchQuizzes();
+        const databaseQuiz = refreshedQuizzes.find(item => item.id === persistedQuiz.id);
+        if (databaseQuiz) persistedQuiz = { ...databaseQuiz, courseTitle: quiz.courseTitle };
         storage.saveQuiz(persistedQuiz);
         return { quiz: persistedQuiz, syncedToDb: true };
       }
@@ -572,8 +606,10 @@ export async function submitQuizAttemptApi(
 // 4. CHỨNG CHỈ ĐIỆN TỬ (UC07)
 export async function saveCertificateApi(cert: Certificate): Promise<boolean> {
   try {
-    const numUserId = parseInt(String(cert.userId).replace('usr-', '')) || 2;
-    const numCourseId = parseInt(String(cert.courseId).replace('crs-', '')) || 1;
+    const numUserId = parseInt(String(cert.userId).replace('usr-', ''), 10);
+    const numCourseId = parseInt(String(cert.courseId).replace('crs-', ''), 10);
+    // Never attach an offline/synthetic course certificate to default course 1.
+    if (!Number.isInteger(numUserId) || numUserId <= 0 || !Number.isInteger(numCourseId) || numCourseId <= 0) return false;
 
     const res = await fetch(`${API_BASE_URL}/certificates`, {
       method: 'POST',
@@ -673,14 +709,14 @@ export async function fetchShifts(): Promise<Shift[]> {
 // 5.1. LẤY DANH SÁCH NGUYỆN VỌNG ĐĂNG KÝ CA (UC09, UC11)
 export async function fetchShiftRegistrations(userId?: string, date?: string): Promise<ShiftRegistration[]> {
   try {
-    const url = new URL(`${API_BASE_URL}/shifts/registrations`);
+    const url = buildApiUrl('/shifts/registrations');
     if (userId) {
       const numUserId = parseInt(userId.replace('usr-', ''));
       if (numUserId) url.searchParams.set('user_id', numUserId.toString());
     }
     if (date) url.searchParams.set('date', date);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -773,10 +809,10 @@ export async function cancelShiftRegistration(userId: string, shiftId: string, d
 // 5.4. LẤY LỊCH LÀM VIỆC CHÍNH THỨC (UC10, UC11)
 export async function fetchWorkSchedules(date?: string): Promise<WorkSchedule[]> {
   try {
-    const url = new URL(`${API_BASE_URL}/schedules`);
+    const url = buildApiUrl('/schedules');
     if (date) url.searchParams.set('date', date);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -1070,11 +1106,16 @@ export interface LivePromotionItem {
   description?: string | null;
   badge_text?: string | null;
   category?: string | null;
+  approval_status?: string | null;
+  status?: string | null;
+  publication_status?: string | null;
+  has_training_course?: boolean;
+  training_course_id?: string | null;
 }
 
 export async function fetchLivePromotionsApi(): Promise<LivePromotionItem[]> {
   try {
-    const res = await fetch(`${API_BASE_URL}/integrations/live-promotions`, { signal: AbortSignal.timeout(3500) });
+    const res = await fetch(`${API_BASE_URL}/integrations/live-promotions`, { signal: AbortSignal.timeout(8000), cache: 'no-store' });
     if (!res.ok) return [];
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
@@ -1290,10 +1331,17 @@ export async function saveAttendanceApi(att: Attendance): Promise<boolean> {
   }
 }
 
+const attendanceExceptionSubmissions = new Map<string, Promise<boolean>>();
+
 export async function submitAttendanceExceptionApi(exc: Omit<AttendanceException, 'id'>): Promise<boolean> {
   const numericUserId = parseInt(String(exc.userId).replace('usr-', '')) || 2;
-  try {
-    const res = await fetch(`${API_BASE_URL}/attendance-exceptions`, {
+  const requestKey = [numericUserId, exc.type, exc.targetDate, exc.reason.trim(), exc.submittedAt].join('|');
+  const inFlight = attendanceExceptionSubmissions.get(requestKey);
+  if (inFlight) return inFlight;
+
+  const request = (async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/attendance-exceptions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -1302,12 +1350,23 @@ export async function submitAttendanceExceptionApi(exc: Omit<AttendanceException
         type_title: exc.typeTitle,
         reason: exc.reason,
         target_date: exc.targetDate,
+        proof_image: exc.proofImage,
       }),
-      signal: AbortSignal.timeout(3000)
-    });
-    return res.ok;
-  } catch (e) {
-    return false;
+      signal: AbortSignal.timeout(8000)
+      });
+      if (!res.ok) return false;
+      const result = await res.json().catch(() => null);
+      if (result?.id) storage.reconcileAttendanceException(exc, result.id);
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+  attendanceExceptionSubmissions.set(requestKey, request);
+  try {
+    return await request;
+  } finally {
+    attendanceExceptionSubmissions.delete(requestKey);
   }
 }
 
@@ -1388,16 +1447,29 @@ export async function fetchAttendanceExceptions(): Promise<AttendanceException[]
 
         const localList = storage.getAttendanceExceptions();
         const mergedMap = new Map<string, AttendanceException>();
+        const cleanId = (value: string) => String(value || '').replace(/^usr-/, '').trim();
+        const minuteKey = (value: string) => {
+          const iso = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+          if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}T${iso[4]}:${iso[5]}`;
+          const dmy = String(value || '').match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
+          if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}T${dmy[4]}:${dmy[5]}`;
+          return String(value || '').slice(0, 16);
+        };
+        const identityKey = (item: AttendanceException) => [
+          cleanId(item.userId), item.type, item.targetDate, item.reason.trim().toLocaleLowerCase(), minuteKey(item.submittedAt),
+        ].join('|');
 
         for (const b of backendMapped) {
-          mergedMap.set(b.id, b);
+          const key = identityKey(b);
+          if (!mergedMap.has(key)) mergedMap.set(key, b);
         }
         for (const l of localList) {
-          const existing = mergedMap.get(l.id);
+          const key = identityKey(l);
+          const existing = mergedMap.get(key);
           if (!existing) {
-            mergedMap.set(l.id, l);
+            mergedMap.set(key, l);
           } else if (l.status !== 'pending' && existing.status === 'pending') {
-            mergedMap.set(l.id, l);
+            mergedMap.set(key, { ...existing, status: l.status, reviewedBy: l.reviewedBy, reviewComment: l.reviewComment });
           }
         }
 

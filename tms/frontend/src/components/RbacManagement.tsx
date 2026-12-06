@@ -13,9 +13,9 @@ type FilterMode = 'all'|'enabled'|'blocked'|'customized';
 type Props = {matrix:RbacModule[];accounts:RbacAccount[];apiBase:string;loading:boolean;saving:boolean;editing:boolean;onEdit:()=>void;onCancel:()=>void;onRefresh:()=>void;onSave:()=>void;onActions:(moduleKey:string,role:RbacRole,actions:PermissionActions)=>void;onNote:(moduleKey:string,role:RbacRole,note:string)=>void;notify:(message:string)=>void};
 
 const ROLES:Record<RbacRole,{name:string;description:string;icon:string;color:string}> = {
-  super_admin:{name:'Admin Tổng',description:'Quyền khôi phục và quản trị toàn hệ thống',icon:'👑',color:'#d97706'},
-  cinema_admin:{name:'Admin Rạp',description:'Quản lý nghiệp vụ trong phạm vi rạp',icon:'🏢',color:'#2563eb'},
-  supervisor:{name:'Supervisor',description:'Giám sát ca trực và vận hành tại rạp',icon:'🛡️',color:'#059669'},
+  super_admin:{name:'Quản lý tổng',description:'Quyền khôi phục và quản trị toàn hệ thống',icon:'👑',color:'#d97706'},
+  cinema_admin:{name:'Quản lý rạp',description:'Quản lý nghiệp vụ trong phạm vi rạp',icon:'🏢',color:'#2563eb'},
+  supervisor:{name:'Giám sát ca',description:'Giám sát ca trực và vận hành tại rạp',icon:'🛡️',color:'#059669'},
   accounting:{name:'Kế toán',description:'Tài chính, đối soát và báo cáo',icon:'📊',color:'#7c3aed'},
   marketing_manager:{name:'Marketing',description:'Phim, chiến dịch và khách hàng',icon:'📣',color:'#be185d'},
 };

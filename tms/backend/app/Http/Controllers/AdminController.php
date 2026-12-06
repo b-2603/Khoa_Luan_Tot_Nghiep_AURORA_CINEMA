@@ -87,8 +87,8 @@ class AdminController
         return array(
             'super_admin' => array(
                 'code' => 'super_admin',
-                'name' => 'Admin Tổng (Super Admin)',
-                'badge' => 'Super Admin',
+                'name' => 'Quản lý tổng',
+                'badge' => 'Quản lý tổng',
                 'color' => '#d97706',
                 'bg' => '#fef3c7',
                 'description' => 'Quản trị viên cấp cao nhất hệ thống AURORA CINEMA. Toàn quyền quản trị hệ thống, rạp, tài khoản nhân sự và phân quyền RBAC.',
@@ -101,13 +101,13 @@ class AdminController
             ),
             'cinema_admin' => array(
                 'code' => 'cinema_admin',
-                'name' => 'Admin Rạp (Cinema Manager)',
-                'badge' => 'Cinema Admin',
+                'name' => 'Quản lý rạp (Cinema Manager)',
+                'badge' => 'Quản lý rạp',
                 'color' => '#2563eb',
                 'bg' => '#dbeafe',
-                'description' => 'Quản lý toàn diện rạp chiếu: Suất chiếu, phim đang chiếu, phòng chiếu & thiết bị, hàng hóa F&B, nhân sự rạp và phê duyệt hoàn vé tại quầy.',
+                'description' => 'Quản lý toàn diện rạp chiếu: Suất chiếu, phim đang chiếu, phòng chiếu & thiết bị, hàng hóa F&B, nhân sự rạp và lập hồ sơ hoàn tiền chờ Kế toán duyệt.',
                 'can_manage_users' => false,
-                'can_approve_refunds' => true,
+                'can_approve_refunds' => false,
                 'can_view_financials' => true,
                 'can_edit_screens' => true,
                 'can_edit_movies' => true,
@@ -115,8 +115,8 @@ class AdminController
             ),
             'supervisor' => array(
                 'code' => 'supervisor',
-                'name' => 'Giám Sát Ca (Floor Supervisor)',
-                'badge' => 'Supervisor',
+                'name' => 'Giám sát ca',
+                'badge' => 'Giám sát ca',
                 'color' => '#059669',
                 'bg' => '#d1fae5',
                 'description' => 'Điều hành trực tiếp ca trực rạp: Giám sát vận hành phòng chiếu (máy chiếu, điều hòa, âm thanh), điều phối suất chiếu, chấm công nhân sự và lập yêu cầu hoàn vé.',
@@ -257,9 +257,18 @@ class AdminController
                 'module' => 'Giao dịch & Hoàn tiền (Transactions & Refunds)',
                 'key' => 'transactions_refunds',
                 'super_admin' => 'Toàn quyền tra cứu giao dịch & duyệt hoàn tiền mọi hạn mức',
-                'cinema_admin' => 'Tra cứu đơn hàng, phê duyệt hoàn vé tại rạp',
+                'cinema_admin' => 'Tra cứu giao dịch, lập và gửi hồ sơ hoàn tiền chờ Kế toán duyệt',
                 'supervisor' => 'Tra cứu giao dịch, lập yêu cầu hoàn tiền sự cố (chờ duyệt)',
                 'accounting' => 'Đặc quyền kiểm duyệt hoàn tiền, đối soát dòng tiền POS/Web/OTA'
+            ),
+            array(
+                'module' => 'Thực hiện hoàn tiền (Refund Execution)',
+                'key' => 'refund_execution',
+                'super_admin' => 'Toàn quyền thực hiện và tra cứu hoàn tiền toàn hệ thống',
+                'cinema_admin' => 'Không có quyền truy cập',
+                'supervisor' => 'Không có quyền truy cập',
+                'accounting' => 'Thực hiện hoàn tiền đã được duyệt và tra cứu lịch sử',
+                'marketing_manager' => 'Không có quyền truy cập'
             ),
             array(
                 'module' => 'Báo cáo & Thống kê (Reports)',
@@ -303,6 +312,42 @@ class AdminController
                 'supervisor' => 'Không có quyền truy cập',
                 'accounting' => 'Xem ngân sách và số liệu sử dụng ưu đãi',
                 'marketing_manager' => 'Toàn quyền lập kế hoạch, tạo nội dung, voucher, thông báo và báo cáo Marketing'
+            ),
+            array(
+                'module' => 'Hệ thống rạp (Cinema Network)',
+                'key' => 'cinemas',
+                'super_admin' => 'Toàn quyền quản lý danh sách rạp, hồ sơ và cấu hình toàn hệ thống',
+                'cinema_admin' => 'Không có quyền truy cập',
+                'supervisor' => 'Không có quyền truy cập',
+                'accounting' => 'Không có quyền truy cập',
+                'marketing_manager' => 'Không có quyền truy cập'
+            ),
+            array(
+                'module' => 'Chấm công nhân sự (Attendance)',
+                'key' => 'attendance',
+                'super_admin' => 'Toàn quyền xem và xuất dữ liệu chấm công toàn hệ thống',
+                'cinema_admin' => '👁️ Xem dữ liệu chấm công trong phạm vi rạp phụ trách',
+                'supervisor' => '👁️ Xem dữ liệu chấm công trong ca trực',
+                'accounting' => 'Không có quyền truy cập',
+                'marketing_manager' => 'Không có quyền truy cập'
+            ),
+            array(
+                'module' => 'Quỹ lương & Chi trả (Payroll)',
+                'key' => 'payroll',
+                'super_admin' => 'Toàn quyền kiểm soát quỹ lương và chi trả toàn hệ thống',
+                'cinema_admin' => 'Quản lý và xác nhận chi trả lương theo phạm vi được giao',
+                'supervisor' => 'Không có quyền truy cập',
+                'accounting' => 'Quản lý, đối soát và xác nhận chi trả lương',
+                'marketing_manager' => 'Không có quyền truy cập'
+            ),
+            array(
+                'module' => 'Kênh trao đổi nội bộ (Communications)',
+                'key' => 'communications',
+                'super_admin' => 'Toàn quyền quản lý kênh trao đổi nội bộ',
+                'cinema_admin' => 'Quản lý trao đổi nghiệp vụ với nhân sự và các bộ phận',
+                'supervisor' => 'Quản lý trao đổi nghiệp vụ trong ca trực',
+                'accounting' => 'Quản lý trao đổi nghiệp vụ kế toán',
+                'marketing_manager' => 'Quản lý trao đổi nghiệp vụ Marketing'
             ),
         );
     }
@@ -349,10 +394,13 @@ class AdminController
                 $name = $this->db->real_escape_string($item['module']);
                 $roleEsc = $this->db->real_escape_string($role);
                 $noteEsc = $this->db->real_escape_string(str_replace(array('✅ ', '❌ ', '👁️ '), '', $note));
-                $this->db->query("INSERT IGNORE INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,sort_order,updated_at) VALUES ('{$key}','{$name}','{$roleEsc}','{$level}','{$noteEsc}',".($index + 1).",NOW())");
+                if (!$this->db->query("INSERT INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,sort_order,updated_at) VALUES ('{$key}','{$name}','{$roleEsc}','{$level}','{$noteEsc}',".($index + 1).",NOW()) ON DUPLICATE KEY UPDATE module_name=VALUES(module_name),sort_order=VALUES(sort_order)")) {
+                    jsonResponse(array('success'=>false,'message'=>'Không thể đồng bộ danh mục chức năng RBAC: '.$this->db->error),500);
+                }
             }
         }
-        $this->db->query("UPDATE tms_rbac_permissions SET can_view=IF(access_level='none',0,1),can_create=IF(access_level IN ('full','manage'),1,0),can_update=IF(access_level IN ('full','manage'),1,0),can_delete=IF(access_level='full',1,0),can_approve=IF(access_level IN ('full','manage'),1,0),can_export=IF(access_level='none',0,1),actions_initialized=1 WHERE actions_initialized=0");
+        $this->db->query("UPDATE tms_rbac_permissions SET can_view=1,can_create=0,can_update=0,can_delete=0,can_approve=1,can_export=0,actions_initialized=1 WHERE module_key='refund_execution' AND role_code='accounting' AND actions_initialized=0");
+        $this->db->query("UPDATE tms_rbac_permissions SET can_view=IF(access_level='none',0,1),can_create=IF(access_level IN ('full','manage'),1,0),can_update=IF(access_level IN ('full','manage'),1,0),can_delete=IF(access_level='full',1,0),can_approve=IF(access_level IN ('full','manage'),1,0),can_export=IF(access_level IN ('full','manage'),1,0),actions_initialized=1 WHERE actions_initialized=0");
         $this->db->query("UPDATE tms_rbac_permissions SET access_level='full',can_view=1,can_create=1,can_update=1,can_delete=1,can_approve=1,can_export=1,actions_initialized=1 WHERE role_code='super_admin'");
         $this->db->query("CREATE TABLE IF NOT EXISTS tms_rbac_user_permissions (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -382,6 +430,7 @@ class AdminController
 
     public function permissionMatrix()
     {
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem ma trận phân quyền toàn hệ thống.'),403);
         $this->ensureRbacPermissionSchema();
         $roles = array('super_admin', 'cinema_admin', 'supervisor', 'accounting', 'marketing_manager');
         $result = $this->db->query("SELECT module_key,module_name,role_code,access_level,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,sort_order,updated_at FROM tms_rbac_permissions ORDER BY sort_order,module_name,role_code");
@@ -412,6 +461,21 @@ class AdminController
         }
     }
 
+    private function hasRbacPermission($moduleKey, $action)
+    {
+        if (!in_array($action,array('view','create','update','delete','approve','export'),true)) return false;
+        $role=$this->getCurrentRole();
+        $userId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
+        if (!$role || $userId<=0) return false;
+        $keyEsc=$this->db->real_escape_string($moduleKey);
+        $roleEsc=$this->db->real_escape_string($role);
+        $column='can_'.$action;
+        $row=$this->row("SELECT COALESCE(up.{$column},rp.{$column}) allowed FROM tms_rbac_permissions rp
+            LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key
+            WHERE rp.module_key='{$keyEsc}' AND rp.role_code='{$roleEsc}' LIMIT 1");
+        return $row && (int)$row['allowed']===1;
+    }
+
     public function myPermissions()
     {
         requireAdmin();$this->ensureRbacPermissionSchema();$role=$this->getCurrentRole();$roleEsc=$this->db->real_escape_string($role);$permissions=array();$userId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
@@ -422,9 +486,9 @@ class AdminController
 
     public function accountPermissions()
     {
-        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem quyền riêng tài khoản.'),403);$this->ensureRbacPermissionSchema();
+        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem quyền riêng tài khoản.'),403);$this->ensureRbacPermissionSchema();
         $userId=isset($_GET['user_id'])?(int)$_GET['user_id']:0;$user=$this->row("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id={$userId} AND u.role<>'customer' LIMIT 1");
-        if(!$user)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);$user['role']=self::normalizeRole($user['role']);if($user['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Quyền Admin Tổng được khóa để bảo đảm khả năng khôi phục hệ thống.'),409);
+        if(!$user)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);$user['role']=self::normalizeRole($user['role']);if($user['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Quyền Quản lý tổng được khóa để bảo đảm khả năng khôi phục hệ thống.'),409);
         $roleEsc=$this->db->real_escape_string($user['role']);$rows=$this->rows("SELECT rp.module_key,rp.module_name,rp.sort_order,rp.can_view inherited_view,rp.can_create inherited_create,rp.can_update inherited_update,rp.can_delete inherited_delete,rp.can_approve inherited_approve,rp.can_export inherited_export,up.id override_id,up.permission_note,up.can_view,up.can_create,up.can_update,up.can_delete,up.can_approve,up.can_export,up.updated_at FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.role_code='{$roleEsc}' ORDER BY rp.sort_order,rp.module_name");
         $items=array();foreach($rows as $row){$custom=!empty($row['override_id']);$inherited=array('view'=>(bool)$row['inherited_view'],'create'=>(bool)$row['inherited_create'],'update'=>(bool)$row['inherited_update'],'delete'=>(bool)$row['inherited_delete'],'approve'=>(bool)$row['inherited_approve'],'export'=>(bool)$row['inherited_export']);$actions=$custom?array('view'=>(bool)$row['can_view'],'create'=>(bool)$row['can_create'],'update'=>(bool)$row['can_update'],'delete'=>(bool)$row['can_delete'],'approve'=>(bool)$row['can_approve'],'export'=>(bool)$row['can_export']):$inherited;$items[]=array('key'=>$row['module_key'],'module'=>$row['module_name'],'sort_order'=>(int)$row['sort_order'],'customized'=>$custom,'actions'=>$actions,'inherited_actions'=>$inherited,'note'=>$custom?$row['permission_note']:'','updated_at'=>$row['updated_at']);}
         foreach(array('id','theater_id') as $field)$user[$field]=(int)$user[$field];jsonResponse(array('success'=>true,'data'=>array('account'=>$user,'items'=>$items,'source'=>'aurora_db')));
@@ -432,8 +496,8 @@ class AdminController
 
     public function saveAccountPermissions()
     {
-        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được cập nhật quyền tài khoản.'),403);$this->ensureRbacPermissionSchema();$input=requestJson();$userId=isset($input['user_id'])?(int)$input['user_id']:0;$items=isset($input['items'])&&is_array($input['items'])?$input['items']:array();
-        $target=$this->row("SELECT id,username,full_name,role FROM users WHERE id={$userId} AND role<>'customer' LIMIT 1");if(!$target)jsonResponse(array('success'=>false,'message'=>'Tài khoản TMS không tồn tại.'),404);$target['role']=self::normalizeRole($target['role']);if($target['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Không thể thay đổi quyền khôi phục của Admin Tổng.'),409);if(count($items)>100)jsonResponse(array('success'=>false,'message'=>'Dữ liệu quyền tài khoản không hợp lệ.'),422);
+        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật quyền tài khoản.'),403);$this->ensureRbacPermissionSchema();$input=requestJson();$userId=isset($input['user_id'])?(int)$input['user_id']:0;$items=isset($input['items'])&&is_array($input['items'])?$input['items']:array();
+        $target=$this->row("SELECT id,username,full_name,role FROM users WHERE id={$userId} AND role<>'customer' LIMIT 1");if(!$target)jsonResponse(array('success'=>false,'message'=>'Tài khoản TMS không tồn tại.'),404);$target['role']=self::normalizeRole($target['role']);if($target['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Không thể thay đổi quyền khôi phục của Quản lý tổng.'),409);if(count($items)>100)jsonResponse(array('success'=>false,'message'=>'Dữ liệu quyền tài khoản không hợp lệ.'),422);
         $actorId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;if(!$this->beginDbTransaction())jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu cập nhật quyền.'),500);
         try{if(!$this->db->query("DELETE FROM tms_rbac_user_permissions WHERE user_id={$userId}"))throw new Exception($this->db->error);$stmt=$this->db->prepare('INSERT INTO tms_rbac_user_permissions (user_id,module_key,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,NOW())');if(!$stmt)throw new Exception($this->db->error);foreach($items as $item){if(empty($item['customized']))continue;$key=isset($item['key'])?trim($item['key']):'';if(!preg_match('/^[a-z0-9_]{2,80}$/',$key))throw new Exception('Mã phân hệ không hợp lệ.');$exists=(int)$this->scalar("SELECT COUNT(*) FROM tms_rbac_permissions WHERE module_key='".$this->db->real_escape_string($key)."'");if(!$exists)throw new Exception('Phân hệ không tồn tại.');$note=isset($item['note'])?trim($item['note']):'';if(strlen($note)>255)throw new Exception('Ghi chú quyền quá dài.');$actions=isset($item['actions'])&&is_array($item['actions'])?$item['actions']:array();$view=!empty($actions['view'])?1:0;$create=!empty($actions['create'])?1:0;$update=!empty($actions['update'])?1:0;$delete=!empty($actions['delete'])?1:0;$approve=!empty($actions['approve'])?1:0;$export=!empty($actions['export'])?1:0;if(!$view&&($create||$update||$delete||$approve||$export))$view=1;$stmt->bind_param('issiiiiiii',$userId,$key,$note,$view,$create,$update,$delete,$approve,$export,$actorId);if(!$stmt->execute())throw new Exception($stmt->error);}$stmt->close();if(!$this->commitDbTransaction())throw new Exception($this->db->error);}catch(Exception $error){$this->rollbackDbTransaction();jsonResponse(array('success'=>false,'message'=>'Không thể lưu quyền tài khoản: '.$error->getMessage()),400);}
         $actor=!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system';writeTmsAuditLog($this->db,'rbac.account_permissions_updated','Cập nhật quyền riêng cho '.$target['username'].'.',array('module'=>'accounts','entity_type'=>'user','entity_id'=>(string)$userId,'severity'=>'success','metadata'=>array('target_role'=>$target['role'])));jsonResponse(array('success'=>true,'message'=>'Đã lưu và áp dụng quyền riêng cho '.$target['full_name'].'.'));
@@ -442,7 +506,7 @@ class AdminController
     public function savePermissionMatrix()
     {
         $role = $this->getCurrentRole();
-        if ($role !== 'super_admin') jsonResponse(array('success'=>false, 'message'=>'Chỉ Admin Tổng được thay đổi chính sách phân quyền.'), 403);
+        if ($role !== 'super_admin') jsonResponse(array('success'=>false, 'message'=>'Chỉ Quản lý tổng được thay đổi chính sách phân quyền.'), 403);
         $this->ensureRbacPermissionSchema();
         $input = requestJson();
         $items = isset($input['items']) && is_array($input['items']) ? $input['items'] : array();
@@ -885,7 +949,7 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if (!in_array($role, array('super_admin', 'cinema_admin', 'supervisor'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Rạp, Supervisor hoặc Admin Tổng được quản lý nhân viên và phiên bán hàng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý rạp, Giám sát ca hoặc Quản lý tổng được quản lý nhân viên và phiên bán hàng.'), 403);
         }
         $this->ensureCinemaOwnershipSchema();
         $this->ensurePosManagementSchema();
@@ -896,7 +960,7 @@ class AdminController
     {
         requireAdmin();
         $role=$this->getCurrentRole();
-        if(!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Rạp hoặc Supervisor được quản lý phiên bán hàng.'),403);
+        if(!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được quản lý phiên bán hàng.'),403);
         $this->ensureCinemaOwnershipSchema();$this->ensurePosManagementSchema();
         return $role;
     }
@@ -1087,19 +1151,19 @@ class AdminController
             $view=isset($_GET['view'])?strtolower(trim((string)$_GET['view'])):'today';
             if (!in_array($view,array('today','history'),true)) jsonResponse(array('success'=>false,'message'=>'Chế độ xem phiên không hợp lệ.'),422);
             if ($view === 'history') {
-                // History is intentionally immutable: only already closed
-                // sessions from dates before the selected operational day.
-                $where[]="ps.status='closed' AND DATE(COALESCE(ps.closed_at,ps.opened_at))<'{$dateEsc}'";
+                // A shift is grouped by its business day (the day it opened),
+                // even when automatic rollover closes it at 00:00 the next day.
+                $where[]="ps.status='closed' AND COALESCE(ps.business_date,DATE(ps.opened_at))<'{$dateEsc}'";
             } else {
-                // A session can remain open past midnight or be opened on a
-                // prior day. It must stay visible while active/paused; once
-                // closed it belongs to both its opening and settlement day.
-                $where[]="(DATE(ps.opened_at)='{$dateEsc}' OR (ps.status='closed' AND DATE(ps.closed_at)='{$dateEsc}') OR ps.status IN ('active','paused'))";
+                // Keep every shift on exactly one operational day. In
+                // particular, a shift auto-closed at midnight stays on the
+                // day it opened and does not leak into the following day's list.
+                $where[]="COALESCE(ps.business_date,DATE(ps.opened_at))='{$dateEsc}'";
             }
             if (!empty($_GET['status']) && in_array($_GET['status'],array('active','paused','closed'),true)) $where[]="ps.status='".$this->db->real_escape_string($_GET['status'])."'";
             $rows=$this->rows("SELECT ps.*,pu.employee_code,pu.full_name,pu.username,pu.phone,pu.role,t.name theater_name
               FROM pos_shifts ps INNER JOIN pos_users pu ON pu.id=ps.user_id LEFT JOIN theaters t ON t.id=ps.theater_id
-              WHERE ".implode(' AND ',$where)." ORDER BY COALESCE(ps.closed_at,ps.opened_at) DESC,ps.id DESC");
+              WHERE ".implode(' AND ',$where)." ORDER BY ps.opened_at DESC,ps.id DESC");
             $summary=array('total'=>count($rows),'active'=>0,'paused'=>0,'closed'=>0,'order_count'=>0,'total_revenue'=>0,'cash_difference'=>0);
             foreach($rows as &$row){
                 $sales=$this->posSalesAggregateForShift($row);
@@ -1155,7 +1219,7 @@ class AdminController
             $createdShiftId=(int)$this->db->insert_id;
             if($scheduleId>0)$this->db->query("UPDATE pos_work_schedules SET status='active',linked_shift_id={$createdShiftId},updated_at=NOW() WHERE id={$scheduleId} AND theater_id={$theaterId}");
             $areaNames=array('box_ticket'=>'Box Ticket','concession'=>'Concession','merchandise'=>'Merchandise');$grantedNames=array();foreach($areas as $area)$grantedNames[]=$areaNames[$area];
-            $this->auditPosManagement($theaterId,$userId,'SHIFT_AUTHORIZED',''.$actorName.' ('.($role==='supervisor'?'Supervisor':'Admin Rạp').') đã cấp phiên tại '.$counter.' với quyền: '.implode(', ',$grantedNames).'.');
+            $this->auditPosManagement($theaterId,$userId,'SHIFT_AUTHORIZED',''.$actorName.' ('.($role==='supervisor'?'Giám sát ca':'Quản lý rạp').') đã cấp phiên tại '.$counter.' với quyền: '.implode(', ',$grantedNames).'.');
             jsonResponse(array('success'=>true,'message'=>'Đã cấp quyền '.implode(', ',$grantedNames).' và mở phiên bán hàng cho '.$staff['full_name'].'.','data'=>array('id'=>$createdShiftId,'sales_areas'=>$areas)),201);
         }
         $shiftId=isset($input['id'])?(int)$input['id']:0;
@@ -1174,11 +1238,11 @@ class AdminController
         if($cashAtClose<0 || $cashAtClose>1000000000) jsonResponse(array('success'=>false,'message'=>'Tiền mặt kiểm đếm cuối phiên không hợp lệ.'),422);
         $sales=$this->posSalesAggregateForShift($shift);
         $expected=(float)$shift['initial_cash']+(float)$sales['cash_revenue']; $difference=$cashAtClose-$expected;
-        $noteEsc=$this->db->real_escape_string(substr($closeNote,0,1000)); $actor=!empty($_SESSION['tms_user']['full_name'])?$_SESSION['tms_user']['full_name']:'Admin Rạp'; $actorEsc=$this->db->real_escape_string($actor);
+        $noteEsc=$this->db->real_escape_string(substr($closeNote,0,1000)); $actor=!empty($_SESSION['tms_user']['full_name'])?$_SESSION['tms_user']['full_name']:'Quản lý rạp'; $actorEsc=$this->db->real_escape_string($actor);
         if(!$this->db->query("UPDATE pos_shifts SET status='closed',business_date=DATE(opened_at),auto_closed=0,close_reason='manual',cash_at_close={$cashAtClose},expected_cash={$expected},cash_difference={$difference},closed_at=NOW(),close_note='{$noteEsc}',closed_by='{$actorEsc}',updated_at=NOW() WHERE id={$shiftId} AND theater_id={$theaterId} AND status IN ('active','paused')")) jsonResponse(array('success'=>false,'message'=>'Không thể đóng phiên: '.$this->db->error),500);
         if(!empty($shift['work_schedule_id']))$this->db->query("UPDATE pos_work_schedules SET status='completed',updated_at=NOW() WHERE id=".(int)$shift['work_schedule_id']." AND theater_id={$theaterId}");
         $this->auditPosManagement($theaterId,(int)$shift['user_id'],'SHIFT_CLOSED','Kết phiên #'.$shiftId.', chênh lệch tiền mặt '.number_format($difference,0,'.','').' VND.');
-        jsonResponse(array('success'=>true,'message'=>'Đã kết phiên. Tài khoản POS sẽ không thể đăng nhập cho đến khi được Admin Rạp hoặc Supervisor mở phiên mới.','data'=>array('id'=>$shiftId,'status'=>'closed','expected_cash'=>$expected,'cash_at_close'=>$cashAtClose,'cash_difference'=>$difference)));
+        jsonResponse(array('success'=>true,'message'=>'Đã kết phiên. Tài khoản POS sẽ không thể đăng nhập cho đến khi được Quản lý rạp hoặc Giám sát ca mở phiên mới.','data'=>array('id'=>$shiftId,'status'=>'closed','expected_cash'=>$expected,'cash_at_close'=>$cashAtClose,'cash_difference'=>$difference)));
     }
 
     /** Detailed, auditable revenue report for one POS shift in aurora_db. */
@@ -1201,7 +1265,7 @@ class AdminController
         $summary = $this->row("SELECT COUNT(*) order_count,COALESCE(SUM(o.subtotal),0) gross_revenue,COALESCE(SUM(o.discount_amount),0) promotion_discount,COALESCE(SUM(o.total_amount),0) total_revenue,COALESCE(SUM(CASE WHEN UPPER(o.payment_method)='CASH' THEN o.total_amount ELSE 0 END),0) cash_revenue,COALESCE(SUM(CASE WHEN UPPER(o.payment_method)='CARD' THEN o.total_amount ELSE 0 END),0) card_revenue,COALESCE(SUM(CASE WHEN UPPER(o.payment_method)='TRANSFER' THEN o.total_amount ELSE 0 END),0) transfer_revenue FROM orders o WHERE {$orderScope}");
         if (!$summary) $summary=array('order_count'=>0,'gross_revenue'=>0,'promotion_discount'=>0,'total_revenue'=>0,'cash_revenue'=>0,'card_revenue'=>0,'transfer_revenue'=>0);
 
-        $items = $this->rows("SELECT oi.item_type,oi.item_code,oi.item_name,oi.quantity,oi.unit_price,COALESCE(p.category,'') product_category FROM order_items oi INNER JOIN orders o ON o.id=oi.order_id LEFT JOIN products p ON p.sku=oi.item_code WHERE {$orderScope} ORDER BY oi.item_type,oi.item_name");
+        $items = $this->rows("SELECT oi.item_type,oi.item_code,oi.item_name,oi.quantity,oi.unit_price,COALESCE(p.category,'') product_category FROM order_items oi INNER JOIN orders o ON o.id=oi.order_id LEFT JOIN products p ON BINARY p.sku = BINARY oi.item_code WHERE {$orderScope} ORDER BY oi.item_type,oi.item_name");
         $groups = array(
             'tickets'=>array('label'=>'Vé phim','quantity'=>0,'revenue'=>0,'items'=>array()),
             'combos'=>array('label'=>'Combo bắp nước','quantity'=>0,'revenue'=>0,'items'=>array()),
@@ -1230,7 +1294,7 @@ class AdminController
         foreach($payments as &$payment){$payment['order_count']=(int)$payment['order_count'];$payment['revenue']=(float)$payment['revenue'];}unset($payment);
         $promotion=$this->row("SELECT COUNT(*) order_count,COALESCE(SUM(o.discount_amount),0) discount_amount FROM orders o WHERE {$orderScope} AND o.discount_amount>0");
         if(!$promotion)$promotion=array('order_count'=>0,'discount_amount'=>0);
-        $orders=$this->rows("SELECT o.order_code,o.created_at,o.payment_method,o.subtotal,o.total_amount,o.discount_amount,COALESCE(SUM(oi.quantity),0) item_quantity,COALESCE(GROUP_CONCAT(CONCAT(oi.item_name,' ×',oi.quantity) ORDER BY oi.item_type,oi.item_name SEPARATOR ' | '),'') item_summary FROM orders o LEFT JOIN order_items oi ON oi.order_id=o.id WHERE {$orderScope} GROUP BY o.id ORDER BY o.created_at DESC,o.id DESC LIMIT 100");
+        $orders=$this->rows("SELECT o.order_code,o.created_at,o.payment_method,o.subtotal,o.total_amount,o.discount_amount,COALESCE(SUM(oi.quantity),0) item_quantity,COALESCE(GROUP_CONCAT(CONCAT(oi.item_name,' ×',oi.quantity) ORDER BY oi.item_type,oi.item_name SEPARATOR ' | '),'') item_summary FROM orders o LEFT JOIN order_items oi ON oi.order_id=o.id WHERE {$orderScope} GROUP BY o.id,o.order_code,o.created_at,o.payment_method,o.subtotal,o.total_amount,o.discount_amount ORDER BY o.created_at DESC,o.id DESC LIMIT 100");
         foreach($orders as &$order){$order['subtotal']=(float)$order['subtotal'];$order['total_amount']=(float)$order['total_amount'];$order['discount_amount']=(float)$order['discount_amount'];$order['item_quantity']=(int)$order['item_quantity'];}unset($order);
         foreach(array('order_count') as $field)$summary[$field]=(int)$summary[$field];
         foreach(array('gross_revenue','promotion_discount','total_revenue','cash_revenue','card_revenue','transfer_revenue') as $field)$summary[$field]=(float)$summary[$field];
@@ -1456,7 +1520,7 @@ class AdminController
     public function saveTicketPricingPolicy()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng có quyền ban hành chính sách giá.'), 403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng có quyền ban hành chính sách giá.'), 403);
         $this->ensureTicketPricingSchema();
         $input = requestJson(); $ticketId = isset($input['ticket_type_id']) ? (int)$input['ticket_type_id'] : 0;
         $isCreate = isset($input['mode']) && $input['mode'] === 'create';
@@ -1526,7 +1590,7 @@ class AdminController
         $role = $this->getCurrentRole();
         if (!in_array($role, array('cinema_admin', 'supervisor'), true)) return '';
         $theaterId = $this->getCurrentTheaterId();
-        if ($theaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Tài khoản rạp chưa được gán rạp phụ trách. Vui lòng liên hệ Admin Tổng để gán phạm vi rạp.'), 403);
+        if ($theaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Tài khoản rạp chưa được gán rạp phụ trách. Vui lòng liên hệ Quản lý tổng để gán phạm vi rạp.'), 403);
         return ($alias !== '' ? $alias.'.' : '') . 'theater_id = ' . $theaterId;
     }
 
@@ -1853,7 +1917,7 @@ class AdminController
         $rows = $this->rows("SELECT ma.*, m.poster_url, m.trailer_url, m.duration_minutes, m.age_rating, m.format movie_format FROM movie_allocations ma LEFT JOIN movies m ON m.id=ma.movie_id WHERE ma.id={$allocationId} LIMIT 1");
         if (empty($rows)) jsonResponse(array('success' => false, 'message' => 'Không tìm thấy phân bổ phim.'), 404);
         $allocation = $rows[0];
-        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Rạp';
+        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý rạp';
         $theaterId = (int)$allocation['theater_id'];
         $startEsc = $this->db->real_escape_string($allocation['allocated_start_date']);
         $endEsc = $this->db->real_escape_string($allocation['allocated_end_date']);
@@ -1897,7 +1961,7 @@ class AdminController
             if ($screenRow['sound_system_status'] !== 'online') $blockingReasons[] = 'hệ thống âm thanh chưa online';
             if ((int)$screenRow['total_seats'] <= 0) $blockingReasons[] = 'phòng chưa có sơ đồ ghế';
             if ($blockingReasons) jsonResponse(array('success' => false, 'message' => 'Chưa thể xác nhận: '.implode(', ', $blockingReasons).'.'), 400);
-            $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Rạp';
+            $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý rạp';
             $noteEsc = $this->db->real_escape_string($note); $actorEsc = $this->db->real_escape_string($actor);
             if (!$this->db->query("INSERT INTO movie_allocation_screen_preparations (allocation_id, screen_id, preparation_status, content_playback_checked, projector_checked, sound_checked, auditorium_checked, safety_checked, note, prepared_by, prepared_at) VALUES ({$allocationId}, {$screenId}, 'ready', 1, 1, 1, 1, 1, '{$noteEsc}', '{$actorEsc}', NOW()) ON DUPLICATE KEY UPDATE preparation_status='ready', content_playback_checked=1, projector_checked=1, sound_checked=1, auditorium_checked=1, safety_checked=1, note='{$noteEsc}', prepared_by='{$actorEsc}', prepared_at=NOW()")) jsonResponse(array('success' => false, 'message' => 'Không thể lưu biên bản kiểm tra phòng: '.$this->db->error), 500);
             $this->syncMovieAllocationTasks($allocation, $allocation);
@@ -1930,7 +1994,7 @@ class AdminController
         if (!$this->scalar("SELECT COUNT(*) FROM movie_allocations WHERE id = " . $allocationId)) jsonResponse(array('success' => false, 'message' => 'Không tìm thấy phân bổ phim.'), 404);
         $taskNames = array('review_assets' => 'Hoàn thiện hồ sơ phát hành', 'prepare_screens' => 'Kiểm tra kỹ thuật phòng chiếu', 'create_showtimes' => 'Xếp đủ suất chiếu được giao', 'brief_team' => 'Gửi phân công cho đội vận hành', 'opening_check' => 'Đủ điều kiện mở bán & vận hành');
         if (!isset($taskNames[$taskKey])) jsonResponse(array('success' => false, 'message' => 'Công việc triển khai không hợp lệ.'), 400);
-        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Rạp';
+        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý rạp';
         $keyEsc = $this->db->real_escape_string($taskKey); $nameEsc = $this->db->real_escape_string($taskNames[$taskKey]); $actorEsc = $this->db->real_escape_string($actor); $statusEsc = $this->db->real_escape_string($status);
         $sql = "INSERT INTO movie_allocation_tasks (allocation_id, task_key, task_name, task_description, status, updated_by, updated_at) VALUES ({$allocationId}, '{$keyEsc}', '{$nameEsc}', '', '{$statusEsc}', '{$actorEsc}', NOW()) ON DUPLICATE KEY UPDATE status = '{$statusEsc}', updated_by = '{$actorEsc}', updated_at = NOW()";
         if (!$this->db->query($sql)) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật công việc: ' . $this->db->error), 500);
@@ -2043,7 +2107,7 @@ class AdminController
             if (!empty($_GET['theater_id'])) {
                 $where[] = "`theater_id` = " . (int)$_GET['theater_id'];
             }
-            // Admin Rạp only receives allocations produced by the Marketing
+            // Quản lý rạp only receives allocations produced by the Marketing
             // approval workflow. Legacy/system backfills remain queryable in
             // aurora_db for audit purposes, but are not operational plans.
             $where[] = "EXISTS (SELECT 1 FROM movie_plans workflow_mp WHERE workflow_mp.id=movie_allocations.plan_id AND workflow_mp.marketing_owner_id IS NOT NULL AND workflow_mp.approval_status='approved')";
@@ -2205,30 +2269,30 @@ class AdminController
             $this->ensureCinemaOwnershipSchema();
             if ($role === 'cinema_admin') {
                 $ownedTheaterId = $this->getCurrentTheaterId();
-                if ($ownedTheaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Tài khoản Admin Rạp chưa được gán rạp phụ trách.'), 403);
+                if ($ownedTheaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Tài khoản Quản lý rạp chưa được gán rạp phụ trách.'), 403);
                 $input['theater_id'] = $ownedTheaterId;
             } elseif ($id === 0 && (!isset($input['theater_id']) || (int)$input['theater_id'] <= 0)) {
-                jsonResponse(array('success' => false, 'message' => 'Admin Tổng cần chọn rạp sở hữu trước khi tạo phòng chiếu.'), 400);
+                jsonResponse(array('success' => false, 'message' => 'Quản lý tổng cần chọn rạp sở hữu trước khi tạo phòng chiếu.'), 400);
             }
         }
 
         // Kiểm tra phân quyền thực hiện theo từng vai trò
         if ($resource === 'ticket-types' && !in_array($role, array('super_admin', 'accounting'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng hoặc Kế Toán mới có quyền chỉnh sửa bảng giá vé.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Kế Toán mới có quyền chỉnh sửa bảng giá vé.'), 403);
         }
         if ($resource === 'movies' && $role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền chỉnh sửa danh mục phim dùng chung.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền chỉnh sửa danh mục phim dùng chung.'), 403);
         }
         if ($resource === 'schedules') {
             if ($role === 'supervisor') {
-                // Supervisor chỉ được phép cập nhật trạng thái suất chiếu
+                // Giám sát ca chỉ được phép cập nhật trạng thái suất chiếu
                 if (isset($input['status']) && count($input) <= 2) {
                     $this->execute("UPDATE showtimes SET status = ? WHERE id = ?", 'si', array($input['status'], $id));
                     jsonResponse(array('success' => true, 'message' => 'Đã cập nhật trạng thái suất chiếu.'));
                 }
                 jsonResponse(array('success' => false, 'message' => 'Giám sát ca chỉ được phép cập nhật trạng thái vận hành của suất chiếu.'), 403);
             } elseif (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng hoặc Admin Rạp mới có quyền quản lý suất chiếu.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền quản lý suất chiếu.'), 403);
             }
             $scope = $this->enforceCinemaScope('s');
             if ($scope !== '' && !(int)$this->scalar('SELECT COUNT(*) FROM showtimes s INNER JOIN screens sc ON sc.id=s.screen_id WHERE s.id='.$id.' AND '.$scope)) {
@@ -2237,7 +2301,7 @@ class AdminController
         }
         if ($resource === 'screens') {
             if ($role === 'supervisor') {
-                // Supervisor cập nhật thông số thiết bị phòng chiếu
+                // Giám sát ca cập nhật thông số thiết bị phòng chiếu
                 $allowedFields = array('projector_status', 'sound_system_status', 'hvac_temperature', 'status');
                 $sets = array(); $params = array(); $types = '';
                 foreach ($allowedFields as $f) {
@@ -2262,30 +2326,30 @@ class AdminController
         }
         if ($resource === 'movie-allocations' && isset($input['status']) && $input['status'] === 'confirmed') {
             if ($role !== 'cinema_admin') {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Rạp được xác nhận tiếp nhận kế hoạch của rạp mình.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý rạp được xác nhận tiếp nhận kế hoạch của rạp mình.'), 403);
             }
             if ($id <= 0) jsonResponse(array('success' => false, 'message' => 'Thiếu mã phân bổ cần xác nhận.'), 400);
             $this->enforceMovieAllocationAccess($id);
             $allocationRows = $this->rows("SELECT ma.status FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id WHERE ma.id={$id} AND mp.marketing_owner_id IS NOT NULL AND mp.approval_status='approved' LIMIT 1");
             if (!$allocationRows) {
-                jsonResponse(array('success' => false, 'message' => 'Phân bổ không thuộc luồng kế hoạch Marketing đã được Admin Tổng duyệt.'), 409);
+                jsonResponse(array('success' => false, 'message' => 'Phân bổ không thuộc luồng kế hoạch Marketing đã được Quản lý tổng duyệt.'), 409);
             }
             $allocationStatus = !empty($allocationRows[0]['status']) ? strtolower(trim((string)$allocationRows[0]['status'])) : '';
             if ($allocationStatus !== 'pending') {
                 jsonResponse(array('success' => false, 'message' => 'Phân bổ này không còn ở trạng thái chờ xác nhận.'), 409);
             }
-            $approver = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Rạp';
+            $approver = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý rạp';
             $input['confirmed_by'] = $approver;
             $input['confirmed_at'] = date('Y-m-d H:i:s');
         }
         if ($resource === 'movie-allocations' && (!isset($input['status']) || $input['status'] !== 'confirmed')) {
             if ($role !== 'super_admin') {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền phân bổ kế hoạch cho rạp.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền phân bổ kế hoạch cho rạp.'), 403);
             }
             $planId = isset($input['plan_id']) ? (int)$input['plan_id'] : 0;
             $planRows = $planId > 0 ? $this->rows("SELECT movie_id, movie_title, format, expected_start_date, expected_end_date, status, approval_status, marketing_owner_id FROM movie_plans WHERE id = " . $planId) : array();
             if (empty($planRows) || $planRows[0]['status'] !== 'published' || $planRows[0]['approval_status'] !== 'approved' || empty($planRows[0]['marketing_owner_id'])) {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ kế hoạch Marketing đã được Admin Tổng phê duyệt mới được phân bổ cho Admin Rạp.'), 422);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ kế hoạch Marketing đã được Quản lý tổng phê duyệt mới được phân bổ cho Quản lý rạp.'), 422);
             }
             $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
             $theaterRows = $theaterId > 0 ? $this->rows("SELECT id, name FROM theaters WHERE id = " . $theaterId) : array();
@@ -2403,7 +2467,7 @@ class AdminController
         if ($allocationUniqueIndex && $allocationUniqueIndex->num_rows === 0) {
             $this->db->query("ALTER TABLE movie_allocations ADD UNIQUE KEY uq_movie_allocation_plan_theater (plan_id, theater_id)");
         }
-        // Dữ liệu từ luồng cũ có bước duyệt không phù hợp với quyền Admin Tổng.
+        // Dữ liệu từ luồng cũ có bước duyệt không phù hợp với quyền Quản lý tổng.
         // Chuẩn hóa ngay khi khởi tạo để giao diện và dữ liệu luôn dùng cùng một vòng đời.
         $this->db->query("UPDATE movie_plans SET status = CASE WHEN status = 'pending_approval' THEN 'draft' WHEN status = 'approved' THEN 'published' ELSE status END WHERE status IN ('pending_approval', 'approved')");
         $this->db->query("DELETE ma FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id = ma.plan_id WHERE mp.status = 'draft'");
@@ -2469,7 +2533,7 @@ class AdminController
                     $month = (int)substr($startDate, 5, 2); $year = (int)substr($startDate, 0, 4);
                     $statusEsc = $this->db->real_escape_string($planStatus);
                     $insertPlan = "INSERT INTO movie_plans (plan_code,plan_name,plan_month,plan_year,movie_id,movie_title,format,expected_start_date,expected_end_date,target_revenue,target_screenings_per_day,priority_level,status,note,created_by,created_at,approved_by,approved_at,updated_by,updated_at)
-                        VALUES ('{$planCodeEsc}','{$planNameEsc}',{$month},{$year},{$movieId},'{$titleEsc}','{$formatEsc}','{$startEsc}','{$endEsc}',0,{$dailyMinimum},'medium','{$statusEsc}','{$noteEsc}','system_schedule_backfill',NOW(),'Admin Tổng - khôi phục lịch hiện hữu',NOW(),'system_schedule_backfill',NOW())";
+                        VALUES ('{$planCodeEsc}','{$planNameEsc}',{$month},{$year},{$movieId},'{$titleEsc}','{$formatEsc}','{$startEsc}','{$endEsc}',0,{$dailyMinimum},'medium','{$statusEsc}','{$noteEsc}','system_schedule_backfill',NOW(),'Quản lý tổng - khôi phục lịch hiện hữu',NOW(),'system_schedule_backfill',NOW())";
                     if (!$this->db->query($insertPlan)) throw new Exception('Không thể tạo kế hoạch cho phim '.$movieTitle.': '.$this->db->error);
                     $planId = (int)$this->db->insert_id;
                 } else {
@@ -2483,7 +2547,7 @@ class AdminController
                 $theaterEsc = $this->db->real_escape_string((string)$item['theater_name']);
                 $allocationStatusEsc = $this->db->real_escape_string($allocationStatus);
                 $insertAllocation = "INSERT INTO movie_allocations (plan_id,movie_id,movie_title,theater_id,theater_name,min_screenings_per_day,preferred_screen_types,allocated_start_date,allocated_end_date,status,confirmed_by,confirmed_at)
-                    VALUES ({$planId},{$movieId},'{$titleEsc}',{$theaterId},'{$theaterEsc}',{$dailyMinimum},'{$formatEsc}','{$startEsc}','{$endEsc}','{$allocationStatusEsc}','Admin Tổng - khôi phục lịch hiện hữu',NOW())
+                    VALUES ({$planId},{$movieId},'{$titleEsc}',{$theaterId},'{$theaterEsc}',{$dailyMinimum},'{$formatEsc}','{$startEsc}','{$endEsc}','{$allocationStatusEsc}','Quản lý tổng - khôi phục lịch hiện hữu',NOW())
                     ON DUPLICATE KEY UPDATE movie_id=VALUES(movie_id),movie_title=VALUES(movie_title),theater_name=VALUES(theater_name),min_screenings_per_day=GREATEST(min_screenings_per_day,VALUES(min_screenings_per_day)),preferred_screen_types=VALUES(preferred_screen_types),allocated_start_date=LEAST(allocated_start_date,VALUES(allocated_start_date)),allocated_end_date=GREATEST(allocated_end_date,VALUES(allocated_end_date)),status=VALUES(status),confirmed_by=VALUES(confirmed_by),confirmed_at=VALUES(confirmed_at)";
                 if (!$this->db->query($insertAllocation)) throw new Exception('Không thể tạo phân bổ cho phim '.$movieTitle.': '.$this->db->error);
                 $createdAllocations++;
@@ -2598,7 +2662,7 @@ class AdminController
     public function movieManagement()
     {
         $user = requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được điều hành vòng đời phim toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được điều hành vòng đời phim toàn hệ thống.'),403);
         $this->ensureMovieCatalogSchema();
         $this->ensurePlanningSchema();
         $method = isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : 'GET';
@@ -2668,7 +2732,7 @@ class AdminController
         if (!in_array($priority,array('normal','high','critical'),true)) jsonResponse(array('success'=>false,'message'=>'Mức ưu tiên điều hành không hợp lệ.'),422);
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$release)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$end)||$end<$release) jsonResponse(array('success'=>false,'message'=>'Thời gian phát hành không hợp lệ hoặc ngày kết thúc đứng trước ngày phát hành.'),422);
         if (strlen($note)>2000) jsonResponse(array('success'=>false,'message'=>'Ghi chú điều hành chỉ được tối đa 2.000 ký tự.'),422);
-        $actor = isset($user['full_name'])?$user['full_name']:(isset($user['username'])?$user['username']:'Admin Tổng');
+        $actor = isset($user['full_name'])?$user['full_name']:(isset($user['username'])?$user['username']:'Quản lý tổng');
         $statusEsc=$this->db->real_escape_string($status);$priorityEsc=$this->db->real_escape_string($priority);$noteEsc=$this->db->real_escape_string($note);$releaseEsc=$this->db->real_escape_string($release);$endEsc=$this->db->real_escape_string($end);$actorEsc=$this->db->real_escape_string($actor);
         if (!$this->db->query("UPDATE movies SET status='{$statusEsc}',management_priority='{$priorityEsc}',is_hot={$isHot},management_note='{$noteEsc}',release_date='{$releaseEsc}',expected_end_date='{$endEsc}',lifecycle_updated_by='{$actorEsc}',lifecycle_updated_at=NOW(),updated_at=NOW() WHERE id={$id} LIMIT 1")) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật điều hành phim trong aurora_db: '.$this->db->error),500);
         if (function_exists('writeTmsAuditLog')) writeTmsAuditLog($this->db,'MOVIE_LIFECYCLE_UPDATED','Điều hành vòng đời phim '.$existing[0]['movie_code'].' - '.$existing[0]['title'].'.',array('module'=>'movies','entity_type'=>'movie','entity_id'=>(string)$id,'severity'=>'success','metadata'=>array('from_status'=>$existing[0]['status'],'to_status'=>$status,'priority'=>$priority,'is_hot'=>$isHot)));
@@ -2743,9 +2807,10 @@ class AdminController
             }
         }
         // The scheduling catalogue follows the real workflow only:
-        // Marketing plan -> Admin Tổng approval/allocation -> Admin Rạp
+        // Marketing plan -> Quản lý tổng approval/allocation -> Quản lý rạp
         // confirmation. Historical AUTO-SCHEDULE repair records stay in the
         // database for audit/history but never become new scheduling input.
+        $this->ensureMovieAllocationTasksSchema();
         $sql = "SELECT m.*,
                        MAX(ma.id) allocation_id,
                        {$theaterId} theater_id,
@@ -2759,26 +2824,32 @@ class AdminController
                        MAX(mp.plan_code) plan_code,
                        MAX(mp.plan_name) plan_name,
                        MAX(mp.status) plan_status,
+                       (SELECT GROUP_CONCAT(DISTINCT p.screen_id ORDER BY p.screen_id) FROM movie_allocation_screen_preparations p INNER JOIN screens ps ON ps.id=p.screen_id WHERE p.allocation_id=MAX(ma.id) AND p.preparation_status='ready' AND p.content_playback_checked=1 AND p.projector_checked=1 AND p.sound_checked=1 AND p.auditorium_checked=1 AND p.safety_checked=1 AND ps.status='active' AND ps.projector_status='online' AND ps.sound_system_status='online' AND ps.total_seats>0) prepared_screen_ids_csv,
                        (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status<>'CANCELLED') schedule_count,
                        (SELECT COUNT(*) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_schedule_count,
                        (SELECT MIN(st.starts_at) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.starts_at>=NOW()) next_showtime_at,
                        (SELECT COUNT(DISTINCT st.screen_id) FROM showtimes st INNER JOIN screens schedule_screen ON schedule_screen.id=st.screen_id WHERE st.movie_id=m.id AND schedule_screen.theater_id={$theaterId} AND st.status='OPEN' AND st.ends_at>=NOW()) active_screen_count,
                        CASE WHEN LOWER(m.status)='ended' OR (m.expected_end_date IS NOT NULL AND m.expected_end_date<CURDATE()) THEN 0
-                            WHEN MAX(CASE WHEN ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress') AND ma.allocated_end_date>=CURDATE() AND mp.expected_end_date>=CURDATE() THEN 1 ELSE 0 END)=1 THEN 1 ELSE 0 END is_schedulable
+                            WHEN MAX(CASE WHEN ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress','approved') AND ma.allocated_end_date>=CURDATE() AND mp.expected_end_date>=CURDATE() THEN 1 ELSE 0 END)=1 THEN 1 ELSE 0 END is_schedulable
                   FROM movies m
                   INNER JOIN movie_allocations ma ON ma.movie_id=m.id AND ma.theater_id={$theaterId}
                   INNER JOIN movie_plans mp ON mp.id=ma.plan_id
                  WHERE ma.status IN ('confirmed','deploying')
-                   AND mp.status IN ('published','in_progress')
+                   AND mp.status IN ('published','in_progress','approved')
                    AND mp.approval_status='approved'
                    AND mp.marketing_owner_id IS NOT NULL
-                   AND ma.allocated_start_date<=CURDATE() AND ma.allocated_end_date>=CURDATE()
-                   AND mp.expected_start_date<=CURDATE() AND mp.expected_end_date>=CURDATE()
+                   AND ma.allocated_end_date>=CURDATE()
+                   AND mp.expected_end_date>=CURDATE()
                  GROUP BY m.id
                  ORDER BY CASE WHEN LOWER(m.status) IN ('now_showing','special_showing') THEN 0 WHEN LOWER(m.status)='coming_soon' THEN 1 ELSE 2 END, m.release_date ASC, m.title ASC";
         $rows = $this->rows($sql);
         foreach ($rows as &$row) {
             foreach (array('id','allocation_id','theater_id','plan_id','min_screenings_per_day','schedule_count','active_schedule_count','active_screen_count','is_schedulable') as $numericField) $row[$numericField]=(int)$row[$numericField];
+            $csv = isset($row['prepared_screen_ids_csv']) ? trim((string)$row['prepared_screen_ids_csv']) : '';
+            $preparedIds = $csv !== '' ? array_values(array_unique(array_filter(array_map('intval', explode(',', $csv))))) : array();
+            $row['prepared_screen_ids'] = $preparedIds;
+            $row['prepared_screen_count'] = count($preparedIds);
+            unset($row['prepared_screen_ids_csv']);
         }
         unset($row);
         jsonResponse(array('success' => true, 'data' => $rows, 'meta' => array('source' => 'aurora_db.movie_plans+movie_allocations', 'theater_id' => $theaterId, 'total' => count($rows), 'workflow' => 'marketing_approved_confirmed', 'plan_required' => true)));
@@ -2789,7 +2860,7 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if ($role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền quản lý kho phim dùng chung.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền quản lý kho phim dùng chung.'), 403);
         }
         $this->ensureMovieCatalogSchema();
         $input = requestJson();
@@ -2882,7 +2953,7 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin', 'cinema_admin'), true)) jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng hoặc Admin Rạp mới có quyền lập suất chiếu.'), 403);
+        if (!in_array($role, array('super_admin', 'cinema_admin'), true)) jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền lập suất chiếu.'), 403);
         $input = requestJson();
         $selectedTheaterId = $role === 'super_admin'
             ? (isset($input['theater_id']) ? (int)$input['theater_id'] : 0)
@@ -2927,16 +2998,24 @@ class AdminController
         if ($movieReleaseDate !== '' && $showDate < $movieReleaseDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu không được trước ngày khởi chiếu của phim trong aurora_db.'),422);
         if ($movieEndDate !== '' && $showDate > $movieEndDate) jsonResponse(array('success'=>false,'message'=>'Ngày chiếu vượt quá ngày kết thúc phát hành của phim trong aurora_db.'),422);
         $this->ensurePlanningSchema();
+        $preparedAllowedIds = array();
         if (!$wasUpdate) {
+            $this->ensureMovieAllocationTasksSchema();
             $approvedAllocation = $this->rows("SELECT ma.id,mp.plan_code FROM movie_allocations ma INNER JOIN movie_plans mp ON mp.id=ma.plan_id
                 WHERE ma.movie_id={$movieId} AND ma.theater_id={$selectedTheaterId}
-                  AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress')
+                  AND ma.status IN ('confirmed','deploying') AND mp.status IN ('published','in_progress','approved')
                   AND mp.approval_status='approved' AND mp.marketing_owner_id IS NOT NULL
                   AND '{$dateEsc}' BETWEEN ma.allocated_start_date AND ma.allocated_end_date
                   AND '{$dateEsc}' BETWEEN mp.expected_start_date AND mp.expected_end_date
                 ORDER BY ma.id DESC LIMIT 1");
             if (!$approvedAllocation) {
-                jsonResponse(array('success'=>false,'message'=>'Phim chưa có kế hoạch đã được Admin Tổng duyệt, phân bổ và Admin Rạp xác nhận cho ngày chiếu này.'),409);
+                jsonResponse(array('success'=>false,'message'=>'Phim chưa có kế hoạch đã được Quản lý tổng duyệt, phân bổ và Quản lý rạp xác nhận cho ngày chiếu này.'),409);
+            }
+            $allocIdForCheck = (int)$approvedAllocation[0]['id'];
+            $prepRows = $this->rows("SELECT p.screen_id FROM movie_allocation_screen_preparations p INNER JOIN screens s ON s.id=p.screen_id WHERE p.allocation_id={$allocIdForCheck} AND p.preparation_status='ready' AND p.content_playback_checked=1 AND p.projector_checked=1 AND p.sound_checked=1 AND p.auditorium_checked=1 AND p.safety_checked=1 AND s.status='active' AND s.projector_status='online' AND s.sound_system_status='online' AND s.total_seats>0");
+            foreach ($prepRows as $pr) $preparedAllowedIds[(int)$pr['screen_id']] = true;
+            if (!$preparedAllowedIds) {
+                jsonResponse(array('success'=>false,'message'=>'Vui lòng hoàn tất bước Kiểm tra phòng chiếu trong mục Triển khai phim tại rạp trước khi tạo lịch chiếu cho phim này.'),409);
             }
         }
         $autoSchedule = isset($input['auto_schedule']) && is_array($input['auto_schedule']) ? $input['auto_schedule'] : array();
@@ -2963,6 +3042,7 @@ class AdminController
         foreach ($rawSlots as $rawSlot) {
             $slotScreenId = is_array($rawSlot) && isset($rawSlot['screen_id']) ? (int)$rawSlot['screen_id'] : (count($legacyScreenIds) === 1 ? (int)$legacyScreenIds[0] : 0);
             if ($slotScreenId < 1 || !isset($screenMap[$slotScreenId])) jsonResponse(array('success'=>false,'message'=>'Mỗi khung giờ phải chọn một phòng chiếu hợp lệ.'),400);
+            if (!$wasUpdate && !empty($preparedAllowedIds) && !isset($preparedAllowedIds[$slotScreenId])) jsonResponse(array('success'=>false,'message'=>'Phòng chiếu '.$screenMap[$slotScreenId]['name'].' chưa được kiểm tra đạt chuẩn cho phim này trong mục Triển khai phim tại rạp.'),422);
             $rawStart = trim((string)(is_array($rawSlot) && isset($rawSlot['start_time']) ? $rawSlot['start_time'] : ''));
             if (!preg_match('/^\d{2}:\d{2}(:\d{2})?$/', $rawStart)) jsonResponse(array('success'=>false,'message'=>'Giờ bắt đầu phải đúng định dạng HH:mm hoặc HH:mm:ss.'),400);
             // All following SQL statements append seconds themselves. Keeping
@@ -3036,7 +3116,7 @@ class AdminController
                 $id = $created[0]['id'];
             }
             $noteEsc = $this->db->real_escape_string(substr($note, 0, 500));
-            $actorForDetail = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Rạp';
+            $actorForDetail = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý rạp';
             $actorForDetailEsc = $this->db->real_escape_string($actorForDetail);
             foreach ($created as $item) { $createdId=(int)$item['id']; $price=(float)$item['slot']['price']; $this->db->query("INSERT INTO tms_schedule_details (showtime_id, ticket_price, operational_note, updated_by, updated_at) VALUES ({$createdId}, {$price}, '{$noteEsc}', '{$actorForDetailEsc}', NOW()) ON DUPLICATE KEY UPDATE ticket_price={$price}, operational_note='{$noteEsc}', updated_by='{$actorForDetailEsc}', updated_at=NOW()");
                 $this->db->query("DELETE FROM tms_showtime_ticket_types WHERE showtime_id={$createdId}");
@@ -3051,7 +3131,7 @@ class AdminController
         // allocation immediately so its deployment checklist reflects Aurora DB.
         $allocations = $this->rows('SELECT ma.*, m.poster_url, m.trailer_url FROM movie_allocations ma LEFT JOIN movies m ON m.id=ma.movie_id WHERE ma.movie_id=' . $movieId . ' AND ma.theater_id=' . $selectedTheaterId);
         foreach ($allocations as $allocation) $this->syncMovieAllocationTasks($allocation, $allocation);
-        $actor = !empty($_SESSION['tms_user']['full_name']) ? $this->db->real_escape_string($_SESSION['tms_user']['full_name']) : 'Admin Rạp';
+        $actor = !empty($_SESSION['tms_user']['full_name']) ? $this->db->real_escape_string($_SESSION['tms_user']['full_name']) : 'Quản lý rạp';
         $createdIds=array(); foreach($created as $item) { $createdId=(int)$item['id']; $createdIds[]=$createdId; $this->db->query("INSERT INTO schedule_operation_logs (showtime_id, action_name, performed_by, created_at) VALUES ({$createdId}, '".($wasUpdate ? 'updated' : 'created')."', '{$actor}', NOW())"); }
         $successMessage = $autoSchedule
             ? 'Đã tự động xếp và lưu '.count($createdIds).' suất chiếu vào aurora_db. Lịch customer sử dụng trực tiếp các suất này.'
@@ -3068,7 +3148,7 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng hoặc Admin Rạp được xếp lịch chiếu.'),403);
+        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng hoặc Quản lý rạp được xếp lịch chiếu.'),403);
         $input = requestJson();
         $theaterId = $role === 'super_admin' ? (isset($input['theater_id']) ? (int)$input['theater_id'] : 0) : $this->getCurrentTheaterId();
         $movieId = isset($input['movie_id']) ? (int)$input['movie_id'] : 0;
@@ -3116,8 +3196,10 @@ class AdminController
         $missingCount = $additionalCount;
         $targetCount = $existingCount + $additionalCount;
         if ($duration < 1 || $duration > 600) jsonResponse(array('success'=>false,'message'=>'Thời lượng phim trong aurora_db không hợp lệ.'),422);
-        $screens = $this->rows("SELECT id,name,screen_type FROM screens WHERE theater_id={$theaterId} AND status='active' ORDER BY id");
-        if (!$screens) jsonResponse(array('success'=>false,'message'=>'Rạp chưa có phòng chiếu đang hoạt động để xếp lịch.'),409);
+        $this->ensureMovieAllocationTasksSchema();
+        $allocIdAuto = (int)$allocation['allocation_id'];
+        $screens = $this->rows("SELECT s.id,s.name,s.screen_type FROM movie_allocation_screen_preparations p INNER JOIN screens s ON s.id=p.screen_id WHERE p.allocation_id={$allocIdAuto} AND s.theater_id={$theaterId} AND p.preparation_status='ready' AND p.content_playback_checked=1 AND p.projector_checked=1 AND p.sound_checked=1 AND p.auditorium_checked=1 AND p.safety_checked=1 AND s.status='active' AND s.projector_status='online' AND s.sound_system_status='online' AND s.total_seats>0 ORDER BY s.id");
+        if (!$screens) jsonResponse(array('success'=>false,'message'=>'Phim chưa có phòng chiếu nào hoàn tất bước Kiểm tra phòng trong mục Triển khai phim tại rạp. Vui lòng kiểm tra phòng trước khi tự động xếp lịch.'),409);
         $screenIds = array();
         $screenRanks = array();
         $preferredTypes = strtolower((string)$allocation['preferred_screen_types']);
@@ -3219,7 +3301,7 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin', 'cinema_admin'), true)) jsonResponse(array('success'=>false, 'message'=>'Chỉ Admin Tổng hoặc Admin Rạp được lập lịch chiếu.'), 403);
+        if (!in_array($role, array('super_admin', 'cinema_admin'), true)) jsonResponse(array('success'=>false, 'message'=>'Chỉ Quản lý tổng hoặc Quản lý rạp được lập lịch chiếu.'), 403);
         $input = requestJson();
         $selectedTheaterId = $role === 'super_admin'
             ? (isset($input['theater_id']) ? (int)$input['theater_id'] : 0)
@@ -3491,11 +3573,11 @@ class AdminController
             jsonResponse(array('success' => false, 'message' => 'Kế toán không có quyền xóa phim hoặc kế hoạch phim.'), 403);
         }
 
-        // Thu hồi hàng loạt chỉ áp dụng cho các phân bổ Admin Rạp chưa tiếp nhận.
+        // Thu hồi hàng loạt chỉ áp dụng cho các phân bổ Quản lý rạp chưa tiếp nhận.
         // Các phân bổ đã xác nhận hoặc đang triển khai luôn được giữ nguyên.
         if ($resource === 'movie-allocations' && isset($_GET['bulk']) && $_GET['bulk'] === 'pending') {
             if ($role !== 'super_admin') {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền thu hồi phân bổ hàng loạt.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thu hồi phân bổ hàng loạt.'), 403);
             }
             $this->ensurePlanningSchema();
             if (!$this->db->query("DELETE FROM movie_allocations WHERE status = 'pending'")) {
@@ -3507,7 +3589,7 @@ class AdminController
 
         if ($resource === 'schedules') {
             if (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng hoặc Admin Rạp mới có quyền xóa suất chiếu.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xóa suất chiếu.'), 403);
             }
 
             $input = requestJson();
@@ -3744,7 +3826,7 @@ class AdminController
     private function logUserManagementActivity($userId, $action, $detail)
     {
         $this->ensureUserManagementSchema();
-        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Admin Tổng';
+        $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản lý tổng';
         $actionEsc = $this->db->real_escape_string($action);
         $detailEsc = $this->db->real_escape_string($detail);
         $actorEsc = $this->db->real_escape_string($actor);
@@ -3756,13 +3838,13 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng hoặc Admin Rạp mới có quyền xem danh sách nhân sự TMS.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xem danh sách nhân sự TMS.'), 403);
         }
 
         $this->ensureUserManagementSchema();
         $accountType = isset($_GET['account_type']) && $_GET['account_type'] === 'customer' ? 'customer' : 'internal';
         if ($accountType === 'customer' && $role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Không gian tài khoản customer chỉ dành cho Admin Tổng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Không gian tài khoản customer chỉ dành cho Quản lý tổng.'), 403);
         }
         $where = array($accountType === 'customer' ? "u.role = 'customer'" : "u.role <> 'customer'");
         if (!empty($_GET['q'])) { $q = $this->db->real_escape_string(trim($_GET['q'])); $where[] = "(u.username LIKE '%{$q}%' OR u.full_name LIKE '%{$q}%' OR u.phone LIKE '%{$q}%' OR u.email LIKE '%{$q}%')"; }
@@ -3825,7 +3907,7 @@ class AdminController
     public function identityDirectory()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem danh bạ tài khoản toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem danh bạ tài khoản toàn hệ thống.'),403);
         $this->ensureUserManagementSchema();
         $this->ensurePosManagementSchema();
         $accounts=array();
@@ -3835,7 +3917,7 @@ class AdminController
             (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.customer_id=u.id AND o.status='PAID') total_spent,
             (SELECT GROUP_CONCAT(DISTINCT oa.provider ORDER BY oa.provider SEPARATOR ',') FROM oauth_accounts oa WHERE oa.user_id=u.id) oauth_providers
             FROM users u LEFT JOIN theaters t ON t.id=u.theater_id ORDER BY u.id DESC");
-        $tmsRoleLabels=array('super_admin'=>'Admin Tổng','cinema_admin'=>'Admin Rạp','supervisor'=>'Supervisor','accounting'=>'Kế toán','marketing_manager'=>'Marketing','customer'=>'Khách hàng');
+        $tmsRoleLabels=array('super_admin'=>'Quản lý tổng','cinema_admin'=>'Quản lý rạp','supervisor'=>'Giám sát ca','accounting'=>'Kế toán','marketing_manager'=>'Marketing','customer'=>'Khách hàng');
         foreach($userRows as $row){
             $system=$row['role']==='customer'?'customer':'tms';
             $isManagedTms=$system==='tms'&&in_array($row['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true);
@@ -3846,7 +3928,7 @@ class AdminController
             (SELECT ps.id FROM pos_shifts ps WHERE ps.user_id=pu.id AND ps.status IN ('active','paused') ORDER BY ps.id DESC LIMIT 1) open_shift_id,
             (SELECT ps.status FROM pos_shifts ps WHERE ps.user_id=pu.id AND ps.status IN ('active','paused') ORDER BY ps.id DESC LIMIT 1) shift_status
             FROM pos_users pu LEFT JOIN theaters t ON t.id=pu.theater_id ORDER BY pu.id DESC");
-        $posRoleLabels=array('cashier'=>'Thu ngân','supervisor'=>'Supervisor POS','admin'=>'Tài khoản hệ thống cũ');
+        $posRoleLabels=array('cashier'=>'Thu ngân','supervisor'=>'Giám sát ca POS','admin'=>'Tài khoản hệ thống cũ');
         foreach($posRows as $row)$accounts[]=array('account_key'=>'pos:'.(int)$row['id'],'id'=>(int)$row['id'],'system'=>'pos','system_label'=>'POS','full_name'=>$row['full_name'],'username'=>$row['username'],'email'=>$row['email'],'phone'=>$row['phone'],'role'=>$row['role'],'role_label'=>isset($posRoleLabels[$row['role']])?$posRoleLabels[$row['role']]:$row['role'],'status'=>$row['status'],'scope_name'=>!empty($row['theater_name'])?$row['theater_name']:'Chưa phân rạp','scope_type'=>'Quầy bán','last_login'=>$row['last_login_at'],'created_at'=>$row['created_at'],'theater_id'=>(int)$row['theater_id'],'employee_code'=>$row['employee_code'],'open_shift_id'=>(int)$row['open_shift_id'],'shift_status'=>$row['shift_status'],'department'=>'','membership_level'=>'','points'=>0,'booking_count'=>0,'total_spent'=>0,'oauth_providers'=>'','manageable'=>0,'management_policy'=>'read_only');
 
         if ($this->tableExists('ems_users')) {
@@ -3868,7 +3950,7 @@ class AdminController
         jsonResponse(array('success'=>true,'data'=>array('accounts'=>$accounts,'systems'=>$systems,'summary'=>array('total'=>count($accounts),'active'=>$active,'restricted'=>$restricted,'system_count'=>4,'role_count'=>count($roleKeys),'open_pos_shifts'=>(int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE status IN ('active','paused')")),'generated_at'=>date('Y-m-d H:i:s'),'source'=>'aurora_db')));
     }
 
-    /** Read-only CRM projection used by Cinema Admin and the Super Admin account directory. */
+    /** Read-only CRM projection used by Quản lý rạp and the Quản lý tổng account directory. */
     public function cinemaCustomers()
     {
         requireAdmin();
@@ -3888,7 +3970,7 @@ class AdminController
             : '';
         $activityScope = "(EXISTS (SELECT 1 FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens sc ON sc.id=st.screen_id WHERE b.user_id=u.id{$bookingScope}) OR EXISTS (SELECT 1 FROM orders o WHERE o.customer_id=u.id{$orderScope}))";
 
-        // Admin Tổng owns the system-wide customer directory: newly registered
+        // Quản lý tổng owns the system-wide customer directory: newly registered
         // members must be visible even before their first booking. Cinema roles
         // remain restricted to customers with activity at their assigned cinema.
         $where = array("u.role='customer'", $role === 'super_admin' ? '1=1' : $activityScope);
@@ -3976,7 +4058,7 @@ class AdminController
      * Read-only booking ledger backed by aurora_db.
      *
      * Operational accounts are always restricted to their assigned theater.
-     * Super Admin can inspect the whole system or explicitly select one theater.
+     * Quản lý tổng can inspect the whole system or explicitly select one theater.
      */
     public function cinemaBookingHistory()
     {
@@ -4169,18 +4251,18 @@ class AdminController
     public function updateIdentityStatus()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được cập nhật trạng thái tài khoản toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật trạng thái tài khoản toàn hệ thống.'),403);
         $input=requestJson();$system=isset($input['system'])?strtolower(trim((string)$input['system'])):'';$id=isset($input['id'])?(int)$input['id']:0;$status=isset($input['status'])?strtolower(trim((string)$input['status'])):'';
-        if($id<1||!in_array($system,array('tms','ems'),true))jsonResponse(array('success'=>false,'message'=>'POS và Customer là tài khoản cố định; Admin Tổng chỉ được xem, không được thay đổi.'),403);
+        if($id<1||!in_array($system,array('tms','ems'),true))jsonResponse(array('success'=>false,'message'=>'POS và Customer là tài khoản cố định; Quản lý tổng chỉ được xem, không được thay đổi.'),403);
         if($system==='tms'){
             if(!in_array($status,array('active','locked','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái TMS không hợp lệ.'),422);
             $account=$this->row("SELECT role FROM users WHERE id={$id} AND role<>'customer' LIMIT 1");
             if(!$account)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);
-            if(!in_array($account['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true))jsonResponse(array('success'=>false,'message'=>'Tài khoản Admin Tổng là tài khoản cố định và không thể thay đổi tại danh bạ.'),403);
+            if(!in_array($account['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true))jsonResponse(array('success'=>false,'message'=>'Tài khoản Quản lý tổng là tài khoản cố định và không thể thay đổi tại danh bạ.'),403);
             $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản TMS: '.$this->db->error),500);
         }else{
             if(!in_array($status,array('active','leave','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái EMS không hợp lệ.'),422);
-            if(!(int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Chỉ tài khoản Quản lý nhân sự EMS do Admin Tổng cấp mới có thể thay đổi.'),403);
+            if(!(int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Chỉ tài khoản Quản lý nhân sự EMS do Quản lý tổng cấp mới có thể thay đổi.'),403);
             $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE ems_users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản EMS: '.$this->db->error),500);
         }
         writeTmsAuditLog($this->db,'identity.status_updated','Cập nhật trạng thái tài khoản '.$system.' #'.$id.' thành '.$status.'.',array('module'=>'accounts','entity_type'=>$system.'_account','entity_id'=>(string)$id,'severity'=>'success','metadata'=>array('system'=>$system,'status'=>$status)));
@@ -4211,7 +4293,7 @@ class AdminController
         if($id){
             $existing=$this->row("SELECT id,role FROM ems_users WHERE id={$id} LIMIT 1");
             if(!$existing)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản EMS.'),404);
-            if($existing['role']!=='manager')jsonResponse(array('success'=>false,'message'=>'Nhân viên EMS là tài khoản cố định; Admin Tổng không được thay đổi.'),403);
+            if($existing['role']!=='manager')jsonResponse(array('success'=>false,'message'=>'Nhân viên EMS là tài khoản cố định; Quản lý tổng không được thay đổi.'),403);
             $passwordSql='';if($password!==''){$hash=function_exists('password_hash')?password_hash($password,PASSWORD_BCRYPT):crypt($password);$passwordSql=",password='".$this->db->real_escape_string($hash)."'";}
             if(!$this->db->query("UPDATE ems_users SET name='{$nameEsc}',email='{$emailEsc}',phone='{$phoneEsc}',department='{$departmentEsc}',status='{$statusEsc}'{$passwordSql},updated_at=NOW() WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật Quản lý nhân sự EMS: '.$this->db->error),500);
             writeTmsAuditLog($this->db,'identity.ems_manager_updated','Cập nhật tài khoản Quản lý nhân sự EMS '.$staffCode.'.',array('module'=>'accounts','entity_type'=>'ems_account','entity_id'=>(string)$id,'severity'=>'success'));
@@ -4228,7 +4310,7 @@ class AdminController
     {
         requireAdmin();
         if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tải danh sách rạp để cấp tài khoản.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được tải danh sách rạp để cấp tài khoản.'),403);
         }
 
         $theaters = $this->requiredRows(
@@ -4248,14 +4330,14 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if ($role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Đặc quyền tạo và phân quyền tài khoản TMS chỉ dành cho Admin Tổng (Super Admin).'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Đặc quyền tạo và phân quyền tài khoản TMS chỉ dành cho Quản lý tổng.'), 403);
         }
 
         $input = requestJson();
         $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
         $system=isset($input['system'])?strtolower(trim((string)$input['system'])):'tms';
         if($system==='ems')$this->saveEmsManagerAccount($input,$id);
-        if($system!=='tms')jsonResponse(array('success'=>false,'message'=>'Admin Tổng chỉ được tạo tài khoản quản trị TMS hoặc Quản lý nhân sự EMS.'),400);
+        if($system!=='tms')jsonResponse(array('success'=>false,'message'=>'Quản lý tổng chỉ được tạo tài khoản quản trị TMS hoặc Quản lý nhân sự EMS.'),400);
         $username = isset($input['username']) ? trim((string)$input['username']) : '';
         $fullName = isset($input['full_name']) ? trim((string)$input['full_name']) : '';
         $phone = isset($input['phone']) ? trim((string)$input['phone']) : '';
@@ -4263,7 +4345,7 @@ class AdminController
         $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
         $userRole = isset($input['role']) ? self::normalizeRole($input['role']) : 'cinema_admin';
         if (!in_array($userRole, array('cinema_admin', 'supervisor', 'accounting', 'marketing_manager'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Admin Tổng chỉ được cấp các vai trò Admin Rạp, Supervisor, Kế toán hoặc Marketing.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Quản lý tổng chỉ được cấp các vai trò Quản lý rạp, Giám sát ca, Kế toán hoặc Marketing.'), 400);
         }
         $allowedStatuses = array('active', 'inactive', 'locked');
         $statusProvided = array_key_exists('status', $input);
@@ -4337,7 +4419,7 @@ class AdminController
     public function updateCustomerStatus()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền thay đổi trạng thái customer.'), 403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thay đổi trạng thái customer.'), 403);
         $input = requestJson();
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         $status = isset($input['status']) ? trim((string)$input['status']) : '';
@@ -4356,7 +4438,7 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if ($role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền xóa tài khoản TMS.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền xóa tài khoản TMS.'), 403);
         }
         $input = requestJson();
         $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
@@ -4417,7 +4499,7 @@ class AdminController
             jsonResponse(array('success' => false, 'message' => 'Không thể xóa tài khoản trong Aurora DB: ' . $this->db->error), 500);
         }
 
-        $this->logUserManagementActivity($id, 'deleted', "Admin Tổng đã xóa vĩnh viễn tài khoản @{$userRow['username']} ({$userRow['full_name']}) khỏi Aurora DB.");
+        $this->logUserManagementActivity($id, 'deleted', "Quản lý tổng đã xóa vĩnh viễn tài khoản @{$userRow['username']} ({$userRow['full_name']}) khỏi Aurora DB.");
         jsonResponse(array('success' => true, 'message' => "Đã xóa vĩnh viễn tài khoản {$userRow['full_name']} (@{$userRow['username']}) khỏi Aurora DB."));
     }
 
@@ -4586,6 +4668,7 @@ class AdminController
         if ($theaterId <= 0) {
             jsonResponse(array('success'=>false,'message'=>'Tài khoản Kế toán chưa được phân công rạp.'),403);
         }
+        $this->ensureAccountingInvoiceSchema();
 
         $theater = $this->transactionTheaterExpression();
         $orderFrom = " FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id
@@ -4669,6 +4752,60 @@ class AdminController
         }
     }
 
+    private function ensureAccountingInvoiceSchema()
+    {
+        $statements = array(
+            'tms_accounting_invoices' => "CREATE TABLE tms_accounting_invoices (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                invoice_number VARCHAR(40) NOT NULL,
+                order_id BIGINT UNSIGNED NOT NULL,
+                order_code VARCHAR(30) NOT NULL,
+                theater_id BIGINT UNSIGNED NOT NULL,
+                theater_name VARCHAR(180) NOT NULL,
+                customer_name VARCHAR(180) NOT NULL,
+                channel VARCHAR(12) NOT NULL,
+                payment_method VARCHAR(30) NOT NULL,
+                order_created_at DATETIME NOT NULL,
+                subtotal DECIMAL(12,2) NOT NULL,
+                discount_amount DECIMAL(12,2) NOT NULL,
+                total_amount DECIMAL(12,2) NOT NULL,
+                issued_by BIGINT UNSIGNED NOT NULL,
+                issuer_name VARCHAR(120) NOT NULL,
+                issued_at DATETIME NOT NULL,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_tms_invoice_order (order_id),
+                UNIQUE KEY uq_tms_invoice_number (invoice_number),
+                KEY idx_tms_invoice_theater_date (theater_id, issued_at)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci",
+            'tms_accounting_invoice_items' => "CREATE TABLE tms_accounting_invoice_items (
+                id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                invoice_id BIGINT UNSIGNED NOT NULL,
+                source_item_id BIGINT UNSIGNED NOT NULL,
+                item_type VARCHAR(20) NOT NULL,
+                item_code VARCHAR(60) NOT NULL,
+                item_name VARCHAR(180) NOT NULL,
+                quantity INT UNSIGNED NOT NULL,
+                unit_price DECIMAL(12,2) NOT NULL,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_tms_invoice_source_item (invoice_id, source_item_id),
+                CONSTRAINT fk_tms_invoice_items_invoice FOREIGN KEY (invoice_id) REFERENCES tms_accounting_invoices (id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci"
+        );
+        foreach ($statements as $tableName => $statement) {
+            $tableEsc = $this->db->real_escape_string($tableName);
+            $exists = $this->db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='{$tableEsc}' LIMIT 1");
+            if (!$exists) {
+                error_log('TMS accounting invoice schema lookup error: '.$this->db->error);
+                jsonResponse(array('success'=>false,'message'=>'Không thể kiểm tra cấu hình bảng hóa đơn trong aurora_db.'),500);
+            }
+            if ($exists->num_rows > 0) continue;
+            if (!$this->db->query($statement)) {
+                error_log('TMS accounting invoice schema error: '.$this->db->error);
+                jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị bảng hóa đơn. Hãy kiểm tra quyền tạo bảng của kết nối aurora_db.'),500);
+            }
+        }
+    }
+
     private function accountingInvoiceQuery($sql)
     {
         $result = $this->db->query($sql);
@@ -4726,9 +4863,12 @@ class AdminController
         if (!in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Vai trò hiện tại không được truy cập trung tâm giao dịch.'),403);
         $view = isset($_GET['view']) ? strtolower(trim((string)$_GET['view'])) : 'transactions';
         if (!in_array($view,array('transactions','cancel','refund','exception'),true)) $view='transactions';
+        // Accounting uses this workspace as the refund approval inbox only.
+        if ($role === 'accounting') $view = 'refund';
         $status = isset($_GET['status']) ? strtolower(trim((string)$_GET['status'])) : 'all';
         $q = isset($_GET['q']) ? trim((string)$_GET['q']) : '';
-        $from = isset($_GET['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['from']) ? $_GET['from'] : date('Y-m-01');
+        $defaultFrom = $role === 'accounting' ? '2000-01-01' : date('Y-m-01');
+        $from = isset($_GET['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['from']) ? $_GET['from'] : $defaultFrom;
         $to = isset($_GET['to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/',$_GET['to']) ? $_GET['to'] : date('Y-m-d');
         $requestedTheaterId = isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0;
         $page = isset($_GET['page']) ? max(1,(int)$_GET['page']) : 1;
@@ -4744,7 +4884,8 @@ class AdminController
             LEFT JOIN pos_users pu ON pu.id=o.cashier_id
             LEFT JOIN users cu ON cu.id=o.customer_id
             LEFT JOIN theaters th ON th.id={$theaterExpr}";
-        $where = array($scope,"DATE(o.created_at)>='".$this->db->real_escape_string($from)."'","DATE(o.created_at)<='".$this->db->real_escape_string($to)."'");
+        $dateExpression = $view === 'transactions' ? 'o.created_at' : 'tc.created_at';
+        $where = array($scope,"DATE({$dateExpression})>='".$this->db->real_escape_string($from)."'","DATE({$dateExpression})<='".$this->db->real_escape_string($to)."'");
         if ($q !== '') {
             $qEsc=$this->db->real_escape_string($q);
             $where[]="(o.order_code LIKE '%{$qEsc}%' OR cu.full_name LIKE '%{$qEsc}%' OR cu.phone LIKE '%{$qEsc}%' OR pu.full_name LIKE '%{$qEsc}%')";
@@ -4773,6 +4914,7 @@ class AdminController
         }
 
         $summaryWhere=' WHERE '.$scope." AND DATE(o.created_at)>='".$this->db->real_escape_string($from)."' AND DATE(o.created_at)<='".$this->db->real_escape_string($to)."'";
+        $caseSummaryWhere=' WHERE '.$scope." AND DATE(tc.created_at)>='".$this->db->real_escape_string($from)."' AND DATE(tc.created_at)<='".$this->db->real_escape_string($to)."'";
         // Keep sales totals independent from case rows: one transaction can
         // have multiple historical cases and must never be counted twice.
         $salesSummary=$this->row("SELECT COUNT(DISTINCT o.id) transaction_count,COALESCE(SUM(o.total_amount),0) total_amount{$joins}{$summaryWhere}");
@@ -4780,15 +4922,24 @@ class AdminController
             COUNT(DISTINCT CASE WHEN tc.case_type='cancel' AND tc.status='pending' THEN tc.id END) pending_cancel,
             COUNT(DISTINCT CASE WHEN tc.case_type='refund' AND tc.status='pending' THEN tc.id END) pending_refund,
             COUNT(DISTINCT CASE WHEN tc.case_type='exception' AND tc.status='pending' THEN tc.id END) pending_exception
-            {$joins} INNER JOIN tms_transaction_cases tc ON tc.order_id=o.id{$summaryWhere}");
+            {$joins} INNER JOIN tms_transaction_cases tc ON tc.order_id=o.id{$caseSummaryWhere}");
         $summary=array_merge($salesSummary?$salesSummary:array('transaction_count'=>0,'total_amount'=>0),$caseSummary?$caseSummary:array('pending_count'=>0,'pending_cancel'=>0,'pending_refund'=>0,'pending_exception'=>0));
         $theaters=$role==='super_admin'?$this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name"):array();
-        $canApprove=in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true);
+        $canApprove=$view==='refund'
+            ? in_array($role,array('super_admin','accounting'),true)
+            : in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true);
+        $canApprove=$canApprove && $this->hasRbacPermission('transactions_refunds','approve');
+        $canCreate=in_array($role,array('super_admin','cinema_admin','supervisor'),true)
+            && $this->hasRbacPermission('transactions_refunds','create');
+        $completionModule=(isset($_GET['action'])&&$_GET['action']==='accounting-refunds')?'refund_execution':'transactions_refunds';
+        $canComplete=in_array($role,array('super_admin','accounting'),true)
+            && $this->hasRbacPermission($completionModule,'approve')
+            && ($role!=='accounting'||(isset($_GET['action'])&&$_GET['action']==='accounting-refunds'));
         jsonResponse(array('success'=>true,'data'=>$rows,'meta'=>array(
             'page'=>$page,'per_page'=>$perPage,'total'=>$total,'total_pages'=>max(1,(int)ceil($total/$perPage)),
             'view'=>$view,'from'=>$from,'to'=>$to,'summary'=>$summary?$summary:array(),'theaters'=>$theaters,
             'scope'=>array('global'=>$role==='super_admin','theater_id'=>$role==='super_admin'?$requestedTheaterId:$this->getCurrentTheaterId()),
-            'capabilities'=>array('can_create'=>true,'can_approve'=>$canApprove,'can_complete'=>in_array($role,array('super_admin','cinema_admin','accounting'),true))
+            'capabilities'=>array('can_create'=>$canCreate,'can_approve'=>$canApprove,'can_complete'=>$canComplete)
         )));
     }
 
@@ -4825,7 +4976,7 @@ class AdminController
 
     public function transactionCasePreview()
     {
-        if (!in_array($this->getCurrentRole(), array('super_admin','cinema_admin','supervisor','accounting'), true)) {
+        if (!in_array($this->getCurrentRole(), array('super_admin','cinema_admin','supervisor'), true)) {
             jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xem giao dịch này.'),403);
         }
         $this->ensureTransactionCenterSchema();
@@ -4871,6 +5022,9 @@ class AdminController
 
     private function createTransactionCase($input, $actorId, $actorNameEsc, $role)
     {
+        if (!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) {
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được lập hồ sơ giao dịch.'),403);
+        }
         $orderId = isset($input['order_id']) ? (int)$input['order_id'] : 0;
         $type = isset($input['case_type']) && is_string($input['case_type']) ? $input['case_type'] : '';
         $reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : '';
@@ -4938,7 +5092,15 @@ class AdminController
         if (!$case) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ nghiệp vụ.'),404);
         $scope=$this->transactionCenterScope('tc.theater_id',0);
         if (!(int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases tc WHERE tc.id={$id} AND {$scope}")) jsonResponse(array('success'=>false,'message'=>'Bạn không được xử lý hồ sơ của rạp khác.'),403);
-        if ($case['case_type']==='refund'&&$role==='supervisor') jsonResponse(array('success'=>false,'message'=>'Supervisor được lập yêu cầu; hoàn tiền cần Admin rạp, Kế toán hoặc Admin Tổng phê duyệt.'),403);
+        if ($case['case_type']==='refund'&&in_array($decision,array('approved','rejected'),true)&&!in_array($role,array('accounting','super_admin'),true)) {
+            jsonResponse(array('success'=>false,'message'=>'Yêu cầu hoàn tiền phải được Kế toán hoặc Quản lý tổng phê duyệt.'),403);
+        }
+        if ($decision==='completed'&&(!in_array($role,array('accounting','super_admin'),true)||!isset($_GET['action'])||$_GET['action']!=='accounting-refunds')) {
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Kế toán thực hiện hoàn tiền trong chức năng Hoàn tiền.'),403);
+        }
+        if ($role==='accounting'&&$case['case_type']!=='refund'&&$decision!=='completed') {
+            jsonResponse(array('success'=>false,'message'=>'Kế toán chỉ xử lý hồ sơ yêu cầu hoàn tiền trong khung này.'),403);
+        }
         if ($decision==='completed'&&!in_array($role,array('super_admin','cinema_admin','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xác nhận hoàn tất nghiệp vụ tài chính.'),403);
         if ($decision==='completed'&&$case['status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Hồ sơ phải được phê duyệt trước khi hoàn tất.'),409);
         if ($decision!=='completed'&&$case['status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Hồ sơ đã được xử lý trước đó. Hãy tải lại dữ liệu.'),409);
@@ -5077,9 +5239,6 @@ class AdminController
     public function cinemaSystemOverview()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem trung tâm Hệ thống rạp.'),403);
-        }
         $this->ensureCinemaOwnershipSchema();
         $this->ensureTheaterProfileSchema();
         $this->ensureShowtimeSeatLockSchema();
@@ -5126,9 +5285,6 @@ class AdminController
     public function cinemaAddressCatalog()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tải danh mục địa chỉ tạo rạp.'),403);
-        }
         $level = isset($_GET['level']) ? strtolower(trim((string)$_GET['level'])) : 'province';
         if ($level === 'province') {
             $items = $this->requiredRows("SELECT code,name,full_name FROM administrative_provinces WHERE is_active=1 ORDER BY sort_order,name", 'Không thể tải danh mục tỉnh/thành từ aurora_db.');
@@ -5164,7 +5320,6 @@ class AdminController
     public function createCinemaTheater()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được tạo hoặc chỉnh sửa rạp.'),403);
         try { $this->ensureCinemaOwnershipSchema(); $this->ensureTheaterProfileSchema(); }
         catch (Exception $error) { jsonResponse(array('success'=>false,'message'=>$error->getMessage()),500); }
 
@@ -5314,16 +5469,12 @@ class AdminController
     }
 
     /**
-     * Admin Tổng thêm phòng chiếu mới cho một rạp đang có và tự động tạo sơ đồ ghế
+     * Quản lý tổng thêm phòng chiếu mới cho một rạp đang có và tự động tạo sơ đồ ghế
      * theo số lượng từng phân loại (STANDARD, VIP, COUPLE) vào aurora_db.
      */
     public function createCinemaScreen()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng mới có quyền thêm phòng chiếu mới cho rạp.'), 403);
-        }
-
         $input = requestJson();
         $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
         $name = trim(isset($input['name']) ? (string)$input['name'] : '');
@@ -5481,7 +5632,7 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng hoặc Admin Rạp được khóa ghế theo suất chiếu.'),403);
+        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng hoặc Quản lý rạp được khóa ghế theo suất chiếu.'),403);
         $this->ensureCinemaOwnershipSchema();
         $this->ensureShowtimeSeatLockSchema();
         $input = requestJson();
@@ -5543,7 +5694,7 @@ class AdminController
         $summary = $this->rows("SELECT COALESCE(SUM(total_revenue),0) total_revenue, COALESCE(SUM(ticket_sales),0) ticket_sales, COALESCE(SUM(concession_sales),0) concession_sales, COALESCE(SUM(total_tickets),0) total_tickets, COALESCE(AVG(occupancy_rate),0) occupancy_rate FROM revenue_logs WHERE log_date BETWEEN '{$from}' AND '{$to}'");
         $summaryRow = isset($summary[0]) ? $summary[0] : array();
 
-        // Thống kê theo phương thức và kênh bán (hữu ích cho Kế toán & Super Admin)
+        // Thống kê theo phương thức và kênh bán (hữu ích cho Kế toán & Quản lý tổng)
         $byChannel = $this->rows("SELECT channel, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY channel");
         $byMethod = $this->rows("SELECT payment_method, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY payment_method");
 

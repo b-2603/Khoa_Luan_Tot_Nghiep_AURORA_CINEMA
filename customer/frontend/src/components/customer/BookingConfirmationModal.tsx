@@ -25,23 +25,29 @@ export default function BookingConfirmationModal({ movie, showtime, theater, lan
 
   return (
     <div style={overlay} onClick={onClose} role="presentation">
-      <section style={modal} onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="booking-confirmation-title">
+      <section className="aurora-confirm-modal" style={modal} onClick={event => event.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="booking-confirmation-title">
         <button type="button" onClick={onClose} style={closeButton} aria-label="Đóng cửa sổ xác nhận"><X size={24} /></button>
         <div style={eyebrow}>AURORA CINEMA · {t('XÁC NHẬN ĐẶT VÉ', 'BOOKING CONFIRMATION')}</div>
-        <h2 id="booking-confirmation-title" style={heading}>{t('BẠN ĐANG ĐẶT VÉ XEM PHIM', 'YOU ARE BOOKING A MOVIE')}</h2>
-        <div style={divider} />
+        <h2 id="booking-confirmation-title" className="aurora-confirm-heading" style={heading}>{t('BẠN ĐANG ĐẶT VÉ XEM PHIM', 'YOU ARE BOOKING A MOVIE')}</h2>
+        <div className="aurora-confirm-divider" style={divider} />
 
-        <div style={movieTitle}>{movie.title}</div>
-        <div style={details}>
-          <div style={detailLabel}><MapPin size={16} /> {t('Rạp chiếu', 'Cinema')}</div>
-          <div style={detailLabel}><CalendarDays size={16} /> {t('Ngày chiếu', 'Date')}</div>
-          <div style={detailLabel}><Clock3 size={16} /> {t('Giờ chiếu', 'Time')}</div>
-          <div style={detailValue}>{theater}</div>
-          <div style={detailValue}>{schedule.date}</div>
-          <div style={detailValue}>{schedule.time}</div>
+        <div className="aurora-confirm-title" style={movieTitle}>{movie.title}</div>
+        <div className="aurora-confirm-details" style={details}>
+          <div className="aurora-confirm-cell">
+            <div style={detailLabel}><MapPin size={15} /> {t('Rạp chiếu', 'Cinema')}</div>
+            <div style={detailValue}>{theater}</div>
+          </div>
+          <div className="aurora-confirm-cell">
+            <div style={detailLabel}><CalendarDays size={15} /> {t('Ngày chiếu', 'Date')}</div>
+            <div style={detailValue}>{schedule.date}</div>
+          </div>
+          <div className="aurora-confirm-cell">
+            <div style={detailLabel}><Clock3 size={15} /> {t('Giờ chiếu', 'Time')}</div>
+            <div style={detailValue}>{schedule.time}</div>
+          </div>
         </div>
 
-        <div style={footer}>
+        <div className="aurora-confirm-footer" style={footer}>
           <button type="button" onClick={onClose} style={cancelButton}>{t('QUAY LẠI', 'GO BACK')}</button>
           <button type="button" onClick={onConfirm} style={confirmButton}>{t('ĐẶT VÉ NGAY', 'BOOK NOW')}</button>
         </div>

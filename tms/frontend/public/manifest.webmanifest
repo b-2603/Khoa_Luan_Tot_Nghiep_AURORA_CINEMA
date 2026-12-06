@@ -1,0 +1,9 @@
+{
+  "name": "Aurora Cinema TMS",
+  "short_name": "Aurora TMS",
+  "start_url": "/tms/",
+  "display": "standalone",
+  "background_color": "#0d1b2e",
+  "theme_color": "#0d1b2e"
+}
+

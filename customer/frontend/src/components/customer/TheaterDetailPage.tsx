@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 import {
   AlertCircle, ArrowRight, CalendarDays, CheckCircle2, ChevronRight, Clock3,
   Film, MapPin, Navigation, Phone, RefreshCw, ShieldCheck, Sparkles, Ticket, Users,
 } from 'lucide-react';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 
 type Props = {
   theaters: any[];

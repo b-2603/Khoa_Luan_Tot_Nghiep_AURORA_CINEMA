@@ -16,10 +16,10 @@ import {
 
 // 4 Nghiệp vụ chuẩn cho nhân viên chi nhánh rạp Aurora Cinema
 export const BRANCH_POSITIONS = [
-  { id: 'Box ticket', title: 'Box ticket', desc: 'Nhân viên bán vé', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
-  { id: 'Concession', title: 'Concession', desc: 'Nhân viên bán bắp nước', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
-  { id: 'Usher', title: 'Usher', desc: 'Nhân viên dọn rạp', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
-  { id: 'Processing', title: 'Processing', desc: 'Nhân viên chế biến', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
+  { id: 'Box ticket', title: 'Quầy vé', desc: 'Nhân viên bán vé', badge: 'bg-blue-50 text-blue-700 border-blue-200' },
+  { id: 'Concession', title: 'Quầy bắp nước', desc: 'Nhân viên bán bắp nước', badge: 'bg-amber-50 text-amber-800 border-amber-200' },
+  { id: 'Usher', title: 'Soát vé và hướng dẫn khách', desc: 'Nhân viên dọn rạp', badge: 'bg-purple-50 text-purple-700 border-purple-200' },
+  { id: 'Processing', title: 'Chế biến', desc: 'Nhân viên chế biến', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 ];
 
 export function normalizeBranchDept(dept?: string): string {
@@ -521,8 +521,8 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
             className="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 font-semibold focus:outline-none focus:border-[#f4c04a] shadow-xs"
           >
             <option value="all">🍿 Tất cả Nghiệp vụ</option>
-            <option value="Box ticket">1. Box ticket: Nhân viên bán vé</option>
-            <option value="Concession">2. Concession: Nhân viên bán bắp nước</option>
+            <option value="Box ticket">1. Quầy vé: Nhân viên bán vé</option>
+            <option value="Concession">2. Quầy bắp nước: Nhân viên bán bắp nước</option>
             <option value="Usher">3. Usher: Nhân viên dọn rạp</option>
             <option value="Processing">4. Processing: Nhân viên chế biến</option>
           </select>
@@ -828,8 +828,8 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
                   onChange={(e) => setAddDept(e.target.value as Department)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition"
                 >
-                  <option value="Box ticket">1. Box ticket: Nhân viên bán vé</option>
-                  <option value="Concession">2. Concession: Nhân viên bán bắp nước</option>
+                  <option value="Box ticket">1. Quầy vé: Nhân viên bán vé</option>
+                  <option value="Concession">2. Quầy bắp nước: Nhân viên bán bắp nước</option>
                   <option value="Usher">3. Usher: Nhân viên dọn rạp</option>
                   <option value="Processing">4. Processing: Nhân viên chế biến</option>
                 </select>
@@ -1051,8 +1051,8 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
                   onChange={(e) => setEditDept(e.target.value as Department)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium focus:outline-none focus:border-amber-500 focus:bg-white transition"
                 >
-                  <option value="Box ticket">1. Box ticket: Nhân viên bán vé</option>
-                  <option value="Concession">2. Concession: Nhân viên bán bắp nước</option>
+                  <option value="Box ticket">1. Quầy vé: Nhân viên bán vé</option>
+                  <option value="Concession">2. Quầy bắp nước: Nhân viên bán bắp nước</option>
                   <option value="Usher">3. Usher: Nhân viên dọn rạp</option>
                   <option value="Processing">4. Processing: Nhân viên chế biến</option>
                 </select>

@@ -83,7 +83,7 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
   };
 
   const handleAction = async (id: string, status: 'approved' | 'rejected') => {
-    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Manager)';
+    const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     const comment = status === 'approved' 
       ? 'Đã kiểm tra minh chứng và phê duyệt miễn trừ vi phạm chấm công.' 
       : 'Từ chối đơn do không đủ căn cứ giải trình.';
@@ -191,7 +191,7 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
     saveAttendanceException(newExc);
     await submitAttendanceExceptionApi(newExc);
 
-    setExceptions(getAttendanceExceptions());
+    setExceptions(await fetchAttendanceExceptions());
     setIsSubmitModalOpen(false);
     setReason('');
     setProofImage(undefined);

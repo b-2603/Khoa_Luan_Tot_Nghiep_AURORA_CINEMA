@@ -22,7 +22,7 @@ interface ModuleMiniQuizProps {
   course: Course;
   module: CourseModule;
   moduleIndex: number;
-  onPass: (score: number) => void;
+  onPass: (score: number, totalQuestions: number) => void;
   onExit: () => void;
   onRequestNextModule?: () => void;
   hasNextModule?: boolean;
@@ -38,7 +38,7 @@ export function getModuleQuizQuestions(course: Course, moduleIndex: number): Qui
 
   const matchedQuiz = allQuizzes.find(q => q.courseId === course.id || q.id === course.quizId);
 
-  if (matchedQuiz && matchedQuiz.questions && matchedQuiz.questions.length >= 10) {
+  if (matchedQuiz && matchedQuiz.questions && matchedQuiz.questions.length > 0 && (matchedQuiz.questions.length >= 10 || course.isCtkm)) {
     const startIdx = moduleIndex * 10;
     const slice = matchedQuiz.questions.slice(startIdx, startIdx + 10);
     if (slice.length === 10) return slice;
@@ -168,8 +168,8 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
     setScore(correct);
     setIsSubmitted(true);
 
-    if (correct >= 8) {
-      onPass(correct);
+    if (correct >= Math.ceil(questions.length * 0.8)) {
+      onPass(correct, questions.length);
     }
   };
 
@@ -208,7 +208,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
                 Cảnh Báo: Hủy Kết Quả Bài Test!
               </h4>
               <p className="text-xs text-slate-600 mt-2 leading-relaxed">
-                Bạn đang làm bài kiểm tra 10 câu. Theo quy định, nếu bạn <strong>thoát ra ngoài (out bài test)</strong>, toàn bộ câu trả lời đang làm sẽ bị <strong>HỦY</strong> và bạn bắt buộc phải làm lại từ đầu từ <strong>Câu 1</strong> khi quay lại!
+                Bạn đang làm bài kiểm tra {questions.length} câu. Nếu bạn <strong>thoát khỏi bài kiểm tra</strong>, toàn bộ câu trả lời sẽ bị <strong>hủy</strong> và bạn phải làm lại từ <strong>Câu 1</strong> khi quay lại.
               </p>
             </div>
             <div className="flex gap-2.5 pt-2">
@@ -243,10 +243,10 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
           <div className="max-w-lg mx-auto space-y-2">
             <div className="flex items-center justify-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                10 CÂU HỎI TRẮC NGHIỆM
+                {questions.length} CÂU HỎI TRẮC NGHIỆM
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                ĐẠT TỪ 8/10 ĐỂ QUA BÀI
+                ĐẠT TỪ {Math.ceil(questions.length * 0.8)}/{questions.length} ĐỂ QUA BÀI
               </span>
             </div>
             <h4 className="text-base font-black text-slate-900 leading-snug">
@@ -407,7 +407,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" />
-                <span>Nộp Bài Test (10 Câu)</span>
+                <span>Nộp Bài Test ({questions.length} Câu)</span>
               </button>
             )}
           </div>
@@ -419,8 +419,8 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
       {/* ========================================================================= */}
       {isSubmitted && score !== null && (
         <div className="space-y-4">
-          {score >= 8 ? (
-            /* TRƯỜNG HỢP 1: ĐẠT (>= 8/10) */
+          {score >= Math.ceil(questions.length * 0.8) ? (
+            /* TRƯỜNG HỢP 1: ĐẠT */
             <div className="p-5 bg-gradient-to-r from-emerald-50 via-teal-50 to-amber-50 border-2 border-emerald-400 rounded-2xl text-center space-y-3 shadow-sm">
               <div className="w-14 h-14 rounded-2xl bg-emerald-600 text-white flex items-center justify-center mx-auto shadow-md">
                 <Award className="w-8 h-8 text-amber-200" />
@@ -431,7 +431,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
                   XUẤT SẮC • ĐÃ VƯỢT QUA BÀI TEST!
                 </span>
                 <h4 className="text-xl font-black text-emerald-950">
-                  {score} / 10 Điểm (Đạt {(score / 10) * 100}%)
+                  {score} / {questions.length} Điểm (Đạt {Math.round((score / questions.length) * 100)}%)
                 </h4>
                 <p className="text-xs text-emerald-800 mt-1 max-w-md mx-auto">
                   Bạn đã ghi nhớ sâu toàn bộ nghiệp vụ của bài giảng. Bài học đã được <strong>hoàn thành 100%</strong> và mở khóa bài tiếp theo!
@@ -460,7 +460,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
               </div>
             </div>
           ) : (
-            /* TRƯỜNG HỢP 2: CHƯA ĐẠT (< 8/10) - BẮT BUỘC TEST LẠI */
+            /* TRƯỜNG HỢP 2: CHƯA ĐẠT - BẮT BUỘC TEST LẠI */
             <div className="p-5 bg-gradient-to-r from-rose-50 via-amber-50 to-orange-50 border-2 border-rose-400 rounded-2xl text-center space-y-3 shadow-sm">
               <div className="w-14 h-14 rounded-2xl bg-rose-600 text-white flex items-center justify-center mx-auto shadow-md">
                 <XCircle className="w-8 h-8" />
@@ -471,7 +471,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
                   CHƯA ĐẠT TIÊU CHUẨN
                 </span>
                 <h4 className="text-xl font-black text-rose-950">
-                  {score} / 10 Điểm (Cần tối thiểu 8/10 để qua bài)
+                  {score} / {questions.length} Điểm (Cần tối thiểu {Math.ceil(questions.length * 0.8)}/{questions.length} để qua bài)
                 </h4>
                 <p className="text-xs text-rose-800 mt-1 max-w-md mx-auto">
                   Theo quy định của rạp, bạn cần xem kỹ các câu sai kèm giải thích SOP bên dưới và <strong>bắt buộc phải làm lại bài test từ Câu 1</strong> để được mở khóa bài học tiếp theo.
@@ -491,11 +491,11 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
             </div>
           )}
 
-          {/* Danh sách 10 câu kèm giải thích chi tiết */}
+          {/* Danh sách câu hỏi kèm giải thích chi tiết */}
           <div className="space-y-3 pt-2">
             <h5 className="font-bold text-xs text-slate-800 uppercase tracking-wider flex items-center gap-1.5 border-b border-slate-100 pb-2">
               <BookOpen className="w-4 h-4 text-purple-600" />
-              <span>Xem Lại 10 Câu Trắc Nghiệm & Giải Thích Chuẩn SOP:</span>
+              <span>Xem Lại {questions.length} Câu Trắc Nghiệm & Giải Thích:</span>
             </h5>
 
             <div className="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">

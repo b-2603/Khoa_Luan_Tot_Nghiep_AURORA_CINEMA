@@ -24,6 +24,9 @@ export interface User {
   status: 'active' | 'leave' | 'inactive';
   performanceScore?: number;
   branch?: string;
+  bankName?: string;
+  bankAccountNo?: string;
+  bankAccountName?: string;
 }
 
 export interface CourseModule {

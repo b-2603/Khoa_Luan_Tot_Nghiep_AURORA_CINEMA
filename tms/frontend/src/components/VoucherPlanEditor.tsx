@@ -87,7 +87,7 @@ export default function VoucherPlanEditor({ form, setForm, saving, error, onClos
               <label>Hết hạn *<VietnameseDateInput required value={form.end_date} onChange={value => change('end_date', value)} ariaLabel="Ngày kết thúc" /></label>
               {badDates && <p className="voucher-plan-error wide" role="alert">Ngày hết hạn không được trước ngày bắt đầu.</p>}
               <label className="wide">Điều kiện sử dụng *<textarea required rows={2} maxLength={2000} value={form.terms_text} onChange={e => change('terms_text', e.target.value)} placeholder="Điều khoản công bố cho khách hàng" /><small>{form.terms_text.length}/2.000 ký tự · Điều khoản văn bản dùng để công bố.</small></label>
-              <label className="wide">Mục tiêu nội bộ<textarea rows={2} maxLength={500} value={form.plan_objective ?? ''} onChange={e => change('plan_objective', e.target.value)} placeholder="Mục tiêu, căn cứ và kết quả kỳ vọng để Admin Tổng xem xét" /><small>Chỉ xuất hiện trong hồ sơ nội bộ.</small></label>
+              <label className="wide">Mục tiêu nội bộ<textarea rows={2} maxLength={500} value={form.plan_objective ?? ''} onChange={e => change('plan_objective', e.target.value)} placeholder="Mục tiêu, căn cứ và kết quả kỳ vọng để Quản lý tổng xem xét" /><small>Chỉ xuất hiện trong hồ sơ nội bộ.</small></label>
             </div>
           </fieldset>
         </div>

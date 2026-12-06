@@ -1,7 +1,8 @@
 import { Armchair, Building2, CalendarDays, ChevronRight, Clock3, Loader2, MapPin, RefreshCw, Ticket } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 type Props = { movie: any; theaters: any[]; initialTheaterName: string; initialDate: string; onBook: (showtime: any, theater: string) => void };
 type ScheduleData = { selectedDate: string; serverTime: string; dates: { date: string }[]; theaters: any[]; showtimes: any[] };
 

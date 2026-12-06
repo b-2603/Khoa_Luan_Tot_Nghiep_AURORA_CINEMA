@@ -46,7 +46,7 @@ class AuditLogController
     {
         $user = requireAdmin();
         if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được phép tra cứu nhật ký hệ thống.'), 403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được phép tra cứu nhật ký hệ thống.'), 403);
         }
         if (!ensureTmsAuditLogSchema($this->db)) {
             jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo cấu trúc Audit Log trong aurora_db: '.$this->db->error), 500);

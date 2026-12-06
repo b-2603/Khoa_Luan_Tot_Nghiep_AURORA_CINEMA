@@ -111,7 +111,7 @@ export default function CinemaMoviePlanWorkspace({ view, theaterName, allocation
                 </div></td>
               </tr>;
             })}
-            {!visibleItems.length && <tr><td colSpan={view === 'history' ? 6 : 5}><div className="cinema-plan-empty"><span><Film size={28}/></span><b>{query ? 'Không tìm thấy kế hoạch phù hợp' : view === 'history' ? 'Chưa có kế hoạch trong lịch sử' : 'Không có kế hoạch ở giai đoạn này'}</b><small>{view === 'history' ? 'Kế hoạch hết hạn sẽ tự động được chuyển vào đây, không bị xóa khỏi aurora_db.' : 'Dữ liệu sẽ cập nhật khi Admin Tổng phân bổ hoặc khi rạp xử lý kế hoạch.'}</small></div></td></tr>}
+            {!visibleItems.length && <tr><td colSpan={view === 'history' ? 6 : 5}><div className="cinema-plan-empty"><span><Film size={28}/></span><b>{query ? 'Không tìm thấy kế hoạch phù hợp' : view === 'history' ? 'Chưa có kế hoạch trong lịch sử' : 'Không có kế hoạch ở giai đoạn này'}</b><small>{view === 'history' ? 'Kế hoạch hết hạn sẽ tự động được chuyển vào đây, không bị xóa khỏi aurora_db.' : 'Dữ liệu sẽ cập nhật khi Quản lý tổng phân bổ hoặc khi rạp xử lý kế hoạch.'}</small></div></td></tr>}
           </tbody>
         </table>
       </div>

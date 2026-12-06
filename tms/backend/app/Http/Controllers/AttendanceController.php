@@ -20,11 +20,7 @@ class AttendanceController
             jsonResponse(array('success' => false, 'message' => 'Màn hình TMS chỉ được phép xem dữ liệu chấm công từ EMS.'), 405);
         }
 
-        $user = requireAdmin();
-        $role = AdminController::normalizeRole($user['role']);
-        if (!in_array($role, array('cinema_admin', 'supervisor'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chức năng này chỉ dành cho Admin Rạp và Supervisor.'), 403);
-        }
+        requireAdmin();
 
         $from = $this->validDate(isset($_GET['from']) ? $_GET['from'] : '', date('Y-m-d', strtotime('-90 days')));
         $to = $this->validDate(isset($_GET['to']) ? $_GET['to'] : '', date('Y-m-d'));

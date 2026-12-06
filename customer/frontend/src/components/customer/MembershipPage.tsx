@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, Check, Crown, Gift, History, ShieldCheck, Sparkles, Star, Ticket } from 'lucide-react';
 import './CustomerPortalPages.css';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 
 type Props = {
   language: 'vi' | 'en';

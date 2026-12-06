@@ -19,6 +19,7 @@ export type ActiveOnlinePayment = {
   qrPayload?: string | null;
   bankId?: string | null;
   bankCode?: string | null;
+  cardType?: string | null;
   accountNo?: string | null;
   accountName?: string | null;
   transferContent?: string | null;
@@ -323,7 +324,7 @@ export default function AutoPaymentTicketStep({
         </div>
 
         {/* 2. Symmetrical 2-Column Main Layout */}
-        <div style={{
+        <div className="aurora-m-stack" style={{
           marginTop: 20,
           display: 'grid',
           gridTemplateColumns: 'minmax(0, 1.32fr) minmax(300px, 0.95fr)',
@@ -622,7 +623,7 @@ export default function AutoPaymentTicketStep({
         </div>
 
         {/* 2-Column MoMo Gateway Layout */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(270px, 320px) minmax(0, 1fr)', gap: 22, alignItems: 'stretch' }}>
+        <div className="aurora-m-stack" style={{ display: 'grid', gridTemplateColumns: 'minmax(270px, 320px) minmax(0, 1fr)', gap: 22, alignItems: 'stretch' }}>
           {/* Left: Thông tin đơn hàng + Pink Countdown */}
           <div style={{
             background: '#ffffff', borderRadius: 16, border: '1px solid #e2e8f0',

@@ -37,11 +37,15 @@ if (file_exists($envPath)) {
     }
 }
 
-$dbHost = $env['DB_HOST'] ?? '127.0.0.1';
-$dbPort = $env['DB_PORT'] ?? '3306';
-$dbName = $env['DB_DATABASE'] ?? 'aurora_db';
-$dbUser = $env['DB_USERNAME'] ?? 'root';
-$dbPass = $env['DB_PASSWORD'] ?? '';
+$hostingCfgFile = dirname(__DIR__, 2) . '/hosting-config.php';
+$hostingCfg = is_file($hostingCfgFile) ? (require $hostingCfgFile) : [];
+$hostingDb = (is_array($hostingCfg) && isset($hostingCfg['db']) && is_array($hostingCfg['db'])) ? $hostingCfg['db'] : [];
+
+$dbHost = (string)($hostingDb['host'] ?? ($env['DB_HOST'] ?? '127.0.0.1'));
+$dbPort = (string)($hostingDb['port'] ?? ($env['DB_PORT'] ?? '3306'));
+$dbName = (string)($hostingDb['database'] ?? ($env['DB_DATABASE'] ?? 'aurora_db'));
+$dbUser = (string)($hostingDb['username'] ?? ($env['DB_USERNAME'] ?? 'root'));
+$dbPass = (string)(array_key_exists('password', $hostingDb) ? $hostingDb['password'] : ($env['DB_PASSWORD'] ?? ''));
 $openAiKey = $env['OPENAI_API_KEY'] ?? '';
 $geminiApiKey = $env['GEMINI_API_KEY'] ?? '';
 $geminiModel = $env['GEMINI_MODEL'] ?? 'gemini-flash-latest';
@@ -57,9 +61,13 @@ try {
     ]);
     // Dọn dẹp tài khoản rác tạo ngẫu nhiên trong quá trình thử nghiệm
     $pdo->exec("DELETE FROM ems_users WHERE staff_code LIKE 'khach%' OR email LIKE 'khach%' OR name = 'Nhân viên Rạp Phim'");
-    // Đồng bộ mật khẩu mặc định 8888 cho tài khoản ban đầu nếu chưa được cấu hình
+    // Việt hóa chức danh tiếng Anh còn sót trong tài khoản mẫu đã lưu trên máy chủ.
+    $pdo->exec("UPDATE ems_users SET name = REPLACE(name, ' (Training Manager)', ' (Quản lý Đào tạo)') WHERE name LIKE '%Training Manager%'");
+    // Đồng bộ mật khẩu mặc định 8888 cho các hash khởi tạo mẫu đã biết.
+    // Hash p2gw... bị đóng gói nhầm cho tài khoản mẫu của nhân viên #6,
+    // nên tài khoản chưa từng đổi mật khẩu vẫn không đăng nhập được bằng 8888.
     $defaultHash = password_hash('8888', PASSWORD_BCRYPT);
-    $pdo->exec("UPDATE ems_users SET password = '{$defaultHash}' WHERE password = '' OR password IS NULL OR password LIKE '%4Auid%'");
+    $pdo->exec("UPDATE ems_users SET password = '{$defaultHash}' WHERE password = '' OR password IS NULL OR password LIKE '%4Auid%' OR password = '\$2y\$10\$p2gwXLLcx308JRBAwNr7VemdWPpBJyYe56VQi6m2.CuPgvtCUtCH6'");
     // Tất cả mã nhân viên đều là số điện thoại (SĐT)
     try {
         $pdo->exec("UPDATE ems_users SET staff_code = phone WHERE phone IS NOT NULL AND phone != '' AND staff_code != phone");
@@ -80,8 +88,14 @@ $method = $_SERVER['REQUEST_METHOD'];
 $rawInput = file_get_contents('php://input');
 $body = json_decode($rawInput, true) ?: [];
 
-// Strip trailing slash and prefix
+// Strip subfolder base path (for Apache .htaccess hosting, e.g. /ems/backend) and API prefix
 $cleanUri = rtrim($uri, '/');
+$scriptDir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? ''));
+$scriptDir = rtrim($scriptDir, '/');
+if ($scriptDir !== '' && $scriptDir !== '/' && strpos($cleanUri, $scriptDir) === 0) {
+    $cleanUri = substr($cleanUri, strlen($scriptDir));
+    if ($cleanUri === false) $cleanUri = '';
+}
 if (strpos($cleanUri, '/api/v1') === 0) {
     $route = substr($cleanUri, 7); // strip '/api/v1'
 } elseif (strpos($cleanUri, '/api') === 0) {
@@ -286,9 +300,33 @@ if ($route === '/ai/conversations' && $method === 'GET') {
 }
 
 // ------------------------------------------------------------------------------
+// AUTO-MIGRATE MANDATORY COMPANY PAYROLL BANK COLUMNS (MB Bank)
+// ------------------------------------------------------------------------------
+function emsEnsureUserBankColumns($pdo) {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM ems_users")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('bank_name', $cols, true)) {
+            $pdo->exec("ALTER TABLE ems_users ADD COLUMN bank_name VARCHAR(80) NOT NULL DEFAULT 'MB Bank'");
+        }
+        if (!in_array('bank_account_no', $cols, true)) {
+            $pdo->exec("ALTER TABLE ems_users ADD COLUMN bank_account_no VARCHAR(40) NOT NULL DEFAULT ''");
+        }
+        if (!in_array('bank_account_name', $cols, true)) {
+            $pdo->exec("ALTER TABLE ems_users ADD COLUMN bank_account_name VARCHAR(120) NOT NULL DEFAULT ''");
+        }
+    } catch (\Throwable $e) {
+        // Ignore if table not ready
+    }
+}
+
+// ------------------------------------------------------------------------------
 // UC01: AUTHENTICATION (Login & Register)
 // ------------------------------------------------------------------------------
 if ($route === '/auth/login' && $method === 'POST') {
+    emsEnsureUserBankColumns($pdo);
     $identifier = trim($body['username'] ?? $body['identifier'] ?? $body['email'] ?? $body['staffCode'] ?? $body['phone'] ?? '');
     $password = $body['password'] ?? '';
 
@@ -311,7 +349,7 @@ if ($route === '/auth/login' && $method === 'POST') {
     if (!verifyUserPassword($password, $user['password'])) {
         jsonResponse([
             'status' => 'error',
-            'message' => 'Mật khẩu không chính xác. Mật khẩu khởi tạo mặc định là 8888.'
+            'message' => 'Mật khẩu không đúng với tài khoản này. Nếu chưa biết mật khẩu hoặc mật khẩu đã được đổi, vui lòng liên hệ Quản lý nhân sự để đặt lại.'
         ], 401);
     }
 
@@ -464,10 +502,11 @@ function emsSyncEmployeeToPosUsers($pdo, $emp, $oldUsername = null) {
 }
 
 if ($route === '/employees' && $method === 'GET') {
+    emsEnsureUserBankColumns($pdo);
     $search = $_GET['search'] ?? '';
     $dept = $_GET['dept'] ?? 'all';
 
-    $sql = "SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score FROM ems_users WHERE 1=1";
+    $sql = "SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE 1=1";
     $params = [];
 
     if (!empty($search)) {
@@ -494,12 +533,22 @@ if ($route === '/employees' && $method === 'GET') {
 }
 
 if ($route === '/employees' && $method === 'POST') {
+    emsEnsureUserBankColumns($pdo);
     $name = trim($body['name'] ?? '');
     $email = strtolower(trim($body['email'] ?? ''));
     $role = in_array($body['role'] ?? '', ['staff', 'manager']) ? $body['role'] : 'staff';
     $dept = trim($body['department'] ?? 'Vé & Chăm sóc Khách hàng');
     $phone = trim($body['phone'] ?? '0901234567');
     $password = $body['password'] ?? '8888';
+    $bankName = 'MB Bank';
+    $bankAccountNo = preg_replace('/\s+/', '', trim((string)($body['bank_account_no'] ?? $body['bankAccountNo'] ?? '')));
+    if ($bankAccountNo !== '' && !preg_match('/^\d{6,20}$/', $bankAccountNo)) {
+        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422);
+    }
+    $bankAccountName = trim((string)($body['bank_account_name'] ?? $body['bankAccountName'] ?? ''));
+    if ($bankAccountName === '' && $bankAccountNo !== '') {
+        $bankAccountName = mb_strtoupper($name, 'UTF-8');
+    }
 
     $staffCode = !empty($phone) ? $phone : ('09' . rand(10000000, 99999999));
     $hashed = password_hash($password, PASSWORD_BCRYPT);
@@ -507,11 +556,11 @@ if ($route === '/employees' && $method === 'POST') {
         ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'
         : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
 
-    $stmt = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90)");
-    $stmt->execute([$staffCode, $name, $email, $hashed, $role, $dept, $avatar, $phone]);
+    $stmt = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90, ?, ?, ?)");
+    $stmt->execute([$staffCode, $name, $email, $hashed, $role, $dept, $avatar, $phone, $bankName, $bankAccountNo, $bankAccountName]);
 
     $id = $pdo->lastInsertId();
-    $newUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score FROM ems_users WHERE id = {$id}")->fetch();
+    $newUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$id}")->fetch();
     emsSyncEmployeeToPosUsers($pdo, array_merge($newUser, ['password_hash' => $hashed]));
 
     jsonResponse([
@@ -523,6 +572,7 @@ if ($route === '/employees' && $method === 'POST') {
 
 // Cập nhật thông tin nhân sự: PUT/PATCH /employees/:id hoặc POST /employees/update
 if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method, ['PUT', 'PATCH', 'POST'])) || ($route === '/employees/update' && $method === 'POST')) {
+    emsEnsureUserBankColumns($pdo);
     $empId = isset($matches[1]) ? intval($matches[1]) : intval(str_replace('usr-', '', (string)($body['id'] ?? 0)));
     if ($empId <= 0) {
         jsonResponse(['status' => 'error', 'message' => 'Mã nhân viên không hợp lệ.'], 400);
@@ -531,6 +581,18 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
     $existing = $pdo->prepare("SELECT * FROM ems_users WHERE id = ?");
     $existing->execute([$empId]);
     $user = $existing->fetch();
+    if (!$user) {
+        $fallbackPhone = trim((string)($body['phone'] ?? $body['staff_code'] ?? $body['staffCode'] ?? ''));
+        $fallbackEmail = strtolower(trim((string)($body['email'] ?? '')));
+        if ($fallbackPhone !== '' || $fallbackEmail !== '') {
+            $findFb = $pdo->prepare("SELECT * FROM ems_users WHERE (? <> '' AND (phone = ? OR staff_code = ?)) OR (? <> '' AND LOWER(email) = ?) LIMIT 1");
+            $findFb->execute([$fallbackPhone, $fallbackPhone, $fallbackPhone, $fallbackEmail, $fallbackEmail]);
+            $user = $findFb->fetch();
+            if ($user) {
+                $empId = (int)$user['id'];
+            }
+        }
+    }
     if (!$user) {
         jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy hồ sơ nhân viên này.'], 404);
     }
@@ -543,6 +605,21 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
     $status = in_array($body['status'] ?? '', ['active', 'leave', 'inactive']) ? $body['status'] : ($user['status'] ?? 'active');
     $score = isset($body['performance_score']) || isset($body['performanceScore']) ? intval($body['performance_score'] ?? $body['performanceScore']) : ($user['performance_score'] ?? 90);
     $avatar = !empty($body['avatar']) ? $body['avatar'] : ($user['avatar'] ?? null);
+    $bankName = 'MB Bank';
+    $hasBankAccInput = array_key_exists('bank_account_no', $body) || array_key_exists('bankAccountNo', $body);
+    $bankAccountNo = $hasBankAccInput
+        ? preg_replace('/\s+/', '', trim((string)($body['bank_account_no'] ?? $body['bankAccountNo'] ?? '')))
+        : (string)($user['bank_account_no'] ?? '');
+    if ($bankAccountNo !== '' && !preg_match('/^\d{6,20}$/', $bankAccountNo)) {
+        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422);
+    }
+    $hasBankNameInput = array_key_exists('bank_account_name', $body) || array_key_exists('bankAccountName', $body);
+    $bankAccountName = $hasBankNameInput
+        ? trim((string)($body['bank_account_name'] ?? $body['bankAccountName'] ?? ''))
+        : (string)($user['bank_account_name'] ?? '');
+    if ($bankAccountName === '' && $bankAccountNo !== '') {
+        $bankAccountName = mb_strtoupper($name, 'UTF-8');
+    }
 
     // Kiểm tra trùng email nếu đổi email
     if ($email !== strtolower($user['email'])) {
@@ -554,10 +631,10 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
     }
 
     $staffCode = !empty($phone) ? $phone : $user['staff_code'];
-    $upd = $pdo->prepare("UPDATE ems_users SET staff_code=?, name=?, email=?, role=?, department=?, phone=?, status=?, performance_score=?, avatar=? WHERE id=?");
-    $upd->execute([$staffCode, $name, $email, $role, $dept, $phone, $status, $score, $avatar, $empId]);
+    $upd = $pdo->prepare("UPDATE ems_users SET staff_code=?, name=?, email=?, role=?, department=?, phone=?, status=?, performance_score=?, avatar=?, bank_name=?, bank_account_no=?, bank_account_name=? WHERE id=?");
+    $upd->execute([$staffCode, $name, $email, $role, $dept, $phone, $status, $score, $avatar, $bankName, $bankAccountNo, $bankAccountName, $empId]);
 
-    $updatedUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score FROM ems_users WHERE id = {$empId}")->fetch();
+    $updatedUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$empId}")->fetch();
     emsSyncEmployeeToPosUsers($pdo, $updatedUser, $user['staff_code'] ?? null);
 
     jsonResponse([
@@ -1254,7 +1331,7 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
 }
 
 // Helper to call Gemini API (ưu tiên key thật trong .env) + fallback Pollinations
-function callOpenAiIntegratedModel($messages, $timeout = 20) {
+function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 1600, $allowFallback = true, $jsonResponse = false) {
     global $geminiApiKey, $geminiModel;
     if (!empty($geminiApiKey)) {
         $sysText = '';
@@ -1273,8 +1350,9 @@ function callOpenAiIntegratedModel($messages, $timeout = 20) {
         }
         $payload = [
             'contents' => $contents ?: [['role' => 'user', 'parts' => [['text' => 'Xin chào']]]],
-            'generationConfig' => ['temperature' => 0.5, 'maxOutputTokens' => 1600],
+            'generationConfig' => ['temperature' => 0.5, 'maxOutputTokens' => max(256, min(12000, (int)$maxOutputTokens))],
         ];
+        if ($jsonResponse) $payload['generationConfig']['responseMimeType'] = 'application/json';
         if ($sysText !== '') {
             $payload['systemInstruction'] = ['parts' => [['text' => $sysText]]];
         }
@@ -1301,6 +1379,8 @@ function callOpenAiIntegratedModel($messages, $timeout = 20) {
         }
     }
 
+    if (!$allowFallback) return null;
+
     $payload = [
         'messages' => $messages,
         'model' => 'openai'
@@ -1322,111 +1402,82 @@ function callOpenAiIntegratedModel($messages, $timeout = 20) {
     return null;
 }
 
-// Generate AI Quiz / Questions (UC08) - REAL AI GENERATION POWERED BY OPENAI
+// Generate quiz questions with Gemini. Never silently substitute a shorter static quiz.
 if ($route === '/quizzes/generate-ai' && $method === 'POST') {
-    $topicPrompt = trim($body['topic_prompt'] ?? 'Quy trình phục vụ bắp nước rạp phim chuẩn');
+    $topicPrompt = trim((string)($body['topic_prompt'] ?? 'Quy tr?nh ph?c v? b?p n??c r?p phim'));
     $courseId = (int)($body['course_id'] ?? 1);
-    $questionCount = max(1, min(15, (int)($body['question_count'] ?? 3)));
+    $questionCount = max(1, min(100, (int)($body['question_count'] ?? 3)));
+    if ($topicPrompt === '') jsonResponse(['status' => 'error', 'message' => 'Vui l?ng nh?p ch? ?? ho?c n?i dung c?n t?o c?u h?i.'], 400);
 
-    $systemPrompt = "Bạn là Trợ lý AI Quản lý Đào tạo Nhân sự Cụm Rạp Chiếu Phim AURORA CINEMAS.
-Nhiệm vụ: Tạo {$questionCount} câu hỏi trắc nghiệm chuyên sâu, thực tế bằng tiếng Việt về chủ đề: \"{$topicPrompt}\".
-Yêu cầu định dạng: BẮT BUỘC chỉ trả về JSON Array các object thuần túy (không kèm markdown ```json hay text thừa):
-[
-  {
-    \"question_text\": \"Nội dung câu hỏi tình huống thực tế?\",
-    \"options\": [\"Đáp án A\", \"Đáp án B\", \"Đáp án C\", \"Đáp án D\"],
-    \"correct_answer_index\": 0,
-    \"explanation\": \"Giải thích chi tiết tại sao đáp án này chính xác theo tiêu chuẩn SOP.\"
-  }
-]";
-
-    $messages = [
-        ['role' => 'system', 'content' => $systemPrompt],
-        ['role' => 'user', 'content' => "Hãy phân tích kỹ chủ đề sau và tự sáng tạo ra {$questionCount} câu hỏi trắc nghiệm mới toanh: {$topicPrompt}"]
-    ];
-
-    $aiRawResponse = callOpenAiIntegratedModel($messages, 15);
-    $generatedQuestions = null;
-
-    if ($aiRawResponse) {
-        // Strip markdown code fences if model wrapped them
-        $cleanJson = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim($aiRawResponse));
-        // Find JSON array brackets
-        if (preg_match('/\[.*\]/s', $cleanJson, $matches)) {
-            $parsed = json_decode($matches[0], true);
-            if (is_array($parsed) && count($parsed) > 0) {
-                $generatedQuestions = [];
-                foreach ($parsed as $item) {
-                    $generatedQuestions[] = [
-                        'question_text' => $item['question_text'] ?? $item['questionText'] ?? 'Câu hỏi nghiệp vụ',
-                        'options' => $item['options'] ?? ['Lựa chọn A', 'Lựa chọn B', 'Lựa chọn C', 'Lựa chọn D'],
-                        'correct_answer_index' => isset($item['correct_answer_index']) ? (int)$item['correct_answer_index'] : (isset($item['correctAnswerIndex']) ? (int)$item['correctAnswerIndex'] : 0),
-                        'explanation' => $item['explanation'] ?? 'Quy chuẩn tiêu chuẩn dịch vụ rạp chiếu phim.'
-                    ];
-                }
+    // Generate in batches so large custom counts do not get cut off by model output limits.
+    $generatedQuestions = [];
+    $seenQuestionTexts = [];
+    $batchSize = 20;
+    while (count($generatedQuestions) < $questionCount) {
+        $batchCount = min($batchSize, $questionCount - count($generatedQuestions));
+        $existingStems = array_slice(array_column($generatedQuestions, 'question_text'), -20);
+        $avoidText = $existingStems ? "\nAvoid repeating these earlier questions: " . implode(' | ', $existingStems) : '';
+        $systemPrompt = "You are a Vietnamese multiple-choice quiz author. Create EXACTLY {$batchCount} new, distinct questions based on the topic supplied. Do not invent internal policies when no source is given. Each question must have exactly four options, one correct answer, and a short explanation. Return only JSON: {\"questions\":[{\"question_text\":\"...\",\"options\":[\"...\",\"...\",\"...\",\"...\"],\"correct_answer_index\":0,\"explanation\":\"...\"}]}. The answer index is 0 to 3.";
+        $messages = [
+            ['role' => 'system', 'content' => $systemPrompt],
+            ['role' => 'user', 'content' => "Create exactly {$batchCount} different questions in Vietnamese. Topic/source: {$topicPrompt}{$avoidText}"]
+        ];
+        $batchQuestions = [];
+        $lastCount = 0;
+        for ($attempt = 0; $attempt < 2; $attempt++) {
+            $raw = callOpenAiIntegratedModel($messages, 60, min(12000, max(4000, $batchCount * 700)), false, true);
+            $clean = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', trim((string)$raw));
+            $parsed = json_decode($clean, true);
+            if (!is_array($parsed)) {
+                if (preg_match('/\{.*\}/s', $clean, $match)) $parsed = json_decode($match[0], true);
+                if (!is_array($parsed) && preg_match('/\[.*\]/s', $clean, $match)) $parsed = json_decode($match[0], true);
             }
+            $items = is_array($parsed) ? ($parsed['questions'] ?? $parsed['data'] ?? $parsed) : [];
+            $valid = [];
+            $seenInResponse = $seenQuestionTexts;
+            if (is_array($items)) foreach ($items as $item) {
+                if (!is_array($item)) continue;
+                $text = trim((string)($item['question_text'] ?? $item['questionText'] ?? ''));
+                $normalizedText = function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text);
+                $normalizedText = trim((string)preg_replace('/[^\p{L}\p{N}]+/u', ' ', $normalizedText));
+                if ($text === '' || in_array($normalizedText, $seenInResponse, true)) continue;
+                $options = $item['options'] ?? [];
+                $answer = $item['correct_answer_index'] ?? $item['correctAnswerIndex'] ?? null;
+                if (!is_array($options) || count($options) !== 4 || !is_numeric($answer) || (int)$answer < 0 || (int)$answer > 3) continue;
+                $options = array_map(static fn($option) => trim((string)$option), array_values($options));
+                if (count(array_filter($options, static fn($option) => $option !== '')) !== 4) continue;
+                $valid[] = ['question_text' => $text, 'options' => $options, 'correct_answer_index' => (int)$answer, 'explanation' => trim((string)($item['explanation'] ?? ''))];
+                $seenInResponse[] = $normalizedText;
+            }
+            $batchQuestions = array_slice($valid, 0, $batchCount);
+            $lastCount = count($batchQuestions);
+            if ($lastCount === $batchCount) break;
+            $messages[] = ['role' => 'assistant', 'content' => (string)$raw];
+            $messages[] = ['role' => 'user', 'content' => "The previous response contained {$lastCount} valid questions. Regenerate exactly {$batchCount} complete, distinct questions and return only the required JSON."];
+        }
+        if ($lastCount !== $batchCount) {
+            $completed = count($generatedQuestions) + $lastCount;
+            jsonResponse(['status' => 'error', 'message' => "Gemini generated only {$completed}/{$questionCount} valid questions. The quiz was not saved; please retry or request fewer questions."], 502);
+        }
+        $generatedQuestions = array_merge($generatedQuestions, $batchQuestions);
+        foreach ($batchQuestions as $question) {
+            $normalizedText = function_exists('mb_strtolower') ? mb_strtolower($question['question_text'], 'UTF-8') : strtolower($question['question_text']);
+            $seenQuestionTexts[] = trim((string)preg_replace('/[^\p{L}\p{N}]+/u', ' ', $normalizedText));
         }
     }
 
-    // Fallback if network issue
-    if (!$generatedQuestions || count($generatedQuestions) === 0) {
-        $generatedQuestions = [
-            [
-                'question_text' => "Đối với nghiệp vụ {$topicPrompt}, thao tác chuẩn kỹ thuật mà nhân viên bắt buộc tuân thủ là gì?",
-                'options' => [
-                    "Tuân thủ nghiêm ngặt định lượng và quy chuẩn an toàn của cụm rạp",
-                    "Thực hiện theo kinh nghiệm cảm tính cá nhân của nhân viên",
-                    "Chỉ thực hiện khi có khách hàng phản ánh",
-                    "Bỏ qua các bước kiểm tra nếu ca trực đông khách"
-                ],
-                'correct_answer_index' => 0,
-                'explanation' => "Quy chuẩn SOP rạp Aurora yêu cầu tuân thủ đúng định lượng và an toàn trong mọi tình huống."
-            ],
-            [
-                'question_text' => "Khi phát sinh sự cố bất ngờ trong quá trình thực hiện {$topicPrompt}, bước xử lý đầu tiên là gì?",
-                'options' => [
-                    "Báo khách chờ và tự ý bỏ ca trực",
-                    "Lập tức trấn an khách hàng, xin lỗi lịch sự và áp dụng phương án xử lý nhanh trong thẩm quyền",
-                    "Tranh cãi với khách hàng để chứng minh đúng sai",
-                    "Đổ lỗi cho ca trực trước đó"
-                ],
-                'correct_answer_index' => 1,
-                'explanation' => "Nguyên tắc dịch vụ khách hàng 5 sao là luôn lắng nghe, trấn an và giải quyết vấn đề nhanh nhất."
-            ],
-            [
-                'question_text' => "KPI tiêu chuẩn để hoàn tất một lượt giao dịch hoặc quy trình {$topicPrompt} là bao lâu?",
-                'options' => [
-                    "Dưới 45 giây/khách hàng",
-                    "Khoảng 5 đến 10 phút",
-                    "Không giới hạn thời gian",
-                    "Tùy thuộc vào tâm trạng của nhân viên"
-                ],
-                'correct_answer_index' => 0,
-                'explanation' => "Chỉ số KPI phục vụ nhanh tại cụm rạp là dưới 45 giây để đảm bảo không bị ùn tắc hàng đợi."
-            ]
-        ];
-    }
-
-    // Optional: save to database if requested
     if (!empty($body['save_to_db'])) {
-        $qTitle = "Kiểm Tra Nghiệp Vụ AI: " . $topicPrompt;
+        $qTitle = "Ki?m Tra Nghi?p V? AI: " . $topicPrompt;
         $qIns = $pdo->prepare("INSERT INTO ems_quizzes (course_id, title, pass_score, duration_minutes, is_ctkm) VALUES (?, ?, 80, 15, 1)");
         $qIns->execute([$courseId, $qTitle]);
         $newQuizId = $pdo->lastInsertId();
-
         $itemIns = $pdo->prepare("INSERT INTO ems_quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation) VALUES (?, ?, ?, ?, ?)");
         foreach ($generatedQuestions as $gq) {
             $itemIns->execute([$newQuizId, $gq['question_text'], json_encode($gq['options'], JSON_UNESCAPED_UNICODE), $gq['correct_answer_index'], $gq['explanation']]);
         }
     }
 
-    jsonResponse([
-        'status' => 'success',
-        'message' => 'Trợ lý AI (OpenAI Engine) đã tự động phân tích và sáng tạo bộ đề trắc nghiệm thành công!',
-        'topic' => $topicPrompt,
-        'ai_powered' => true,
-        'data' => $generatedQuestions
-    ]);
+    jsonResponse(['status' => 'success', 'message' => 'Gemini đã tạo đủ câu hỏi thành công.', 'topic' => $topicPrompt, 'ai_powered' => true, 'model' => 'Gemini', 'data' => $generatedQuestions]);
 }
 
 // General AI Chatbot Endpoint (Hỏi gì cũng biết như ChatGPT, hoàn toàn tự động 100%)
@@ -2244,77 +2295,134 @@ function emsEnsureMonthlyPayrollsTable($pdo) {
 
 if ($route === '/payrolls' && $method === 'GET') {
     emsEnsureMonthlyPayrollsTable($pdo);
+    emsEnsureUserBankColumns($pdo);
     $month = isset($_GET['month']) ? trim((string)$_GET['month']) : date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
     $stmt = $pdo->prepare("SELECT * FROM ems_monthly_payrolls WHERE month_key = ? ORDER BY user_name ASC");
     $stmt->execute([$month]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $usersById = [];
+    $usersByCode = [];
+    try {
+        foreach ($pdo->query("SELECT id, staff_code, phone, bank_name, bank_account_no, bank_account_name FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $usersById[(string)(int)$u['id']] = $u;
+            if (!empty($u['staff_code'])) $usersByCode[trim((string)$u['staff_code'])] = $u;
+            if (!empty($u['phone'])) $usersByCode[trim((string)$u['phone'])] = $u;
+        }
+    } catch (\Throwable $e) {}
+
+    foreach ($rows as &$r) {
+        $rawUid = preg_replace('/^usr-/', '', trim((string)($r['user_id'] ?? '')));
+        $sc = trim((string)($r['staff_code'] ?? ''));
+        $mu = ($rawUid !== '' && isset($usersById[$rawUid]))
+            ? $usersById[$rawUid]
+            : (($sc !== '' && isset($usersByCode[$sc])) ? $usersByCode[$sc] : null);
+        $r['bank_name'] = ($mu && !empty($mu['bank_name'])) ? $mu['bank_name'] : 'MB Bank';
+        $r['bank_account_no'] = $mu ? (string)($mu['bank_account_no'] ?? '') : '';
+        $r['bank_account_name'] = $mu ? (string)($mu['bank_account_name'] ?? '') : '';
+    }
+    unset($r);
+
     jsonResponse(['status' => 'success', 'month' => $month, 'data' => $rows]);
 }
 
 if ($route === '/payrolls/sync' && $method === 'POST') {
-    emsEnsureMonthlyPayrollsTable($pdo);
-    $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
-    $items = isset($body['items']) && is_array($body['items']) ? $body['items'] : [];
-    $submittedBy = isset($body['submitted_by']) ? trim((string)$body['submitted_by']) : 'Quản lý EMS';
-    if (!preg_match('/^\d{4}-\d{2}$/', $month) || count($items) === 0) {
-        jsonResponse(['status' => 'error', 'message' => 'Dữ liệu bảng lương không hợp lệ.'], 422);
+    try {
+        emsEnsureMonthlyPayrollsTable($pdo);
+        $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
+        $items = isset($body['items']) && is_array($body['items']) ? $body['items'] : [];
+        $submittedBy = isset($body['submitted_by']) ? trim((string)$body['submitted_by']) : 'Quản lý EMS';
+        if (!preg_match('/^\d{4}-\d{2}$/', $month) || count($items) === 0) {
+            jsonResponse(['status' => 'error', 'message' => 'Dữ liệu bảng lương không hợp lệ.'], 422);
+        }
+        $now = date('Y-m-d H:i:s');
+        $sql = "INSERT INTO ems_monthly_payrolls (
+                    month_key, user_id, staff_code, user_name, department,
+                    total_shifts, total_hours, hourly_rate, base_wage, premium_and_ot,
+                    allowances_and_bonuses, total_penalties, manual_bonus, manual_deduction,
+                    net_wage, status, submitted_by, submitted_at, updated_at
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON DUPLICATE KEY UPDATE
+                    staff_code = VALUES(staff_code),
+                    user_name = VALUES(user_name),
+                    department = VALUES(department),
+                    total_shifts = VALUES(total_shifts),
+                    total_hours = VALUES(total_hours),
+                    hourly_rate = VALUES(hourly_rate),
+                    base_wage = VALUES(base_wage),
+                    premium_and_ot = VALUES(premium_and_ot),
+                    allowances_and_bonuses = VALUES(allowances_and_bonuses),
+                    total_penalties = VALUES(total_penalties),
+                    manual_bonus = VALUES(manual_bonus),
+                    manual_deduction = VALUES(manual_deduction),
+                    net_wage = VALUES(net_wage),
+                    status = CASE WHEN status = 'paid' THEN 'paid' ELSE VALUES(status) END,
+                    submitted_by = VALUES(submitted_by),
+                    submitted_at = COALESCE(submitted_at, VALUES(submitted_at)),
+                    updated_at = VALUES(updated_at)";
+        $stmt = $pdo->prepare($sql);
+        $count = 0;
+
+        // Chuẩn hóa user_id về id thật trong ems_users (tránh trùng dòng do id tạm trên trình duyệt)
+        $dbUsersById = [];
+        $dbUsersByCode = [];
+        foreach ($pdo->query("SELECT id, name, staff_code, phone FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) {
+            $dbUsersById[(string)(int)$u['id']] = $u;
+            if (!empty($u['staff_code'])) $dbUsersByCode[trim((string)$u['staff_code'])] = $u;
+            if (!empty($u['phone'])) $dbUsersByCode[trim((string)$u['phone'])] = $u;
+        }
+        $cleanupStmt = $pdo->prepare("DELETE FROM ems_monthly_payrolls WHERE month_key = ? AND staff_code = ? AND user_id <> ? AND status <> 'paid'");
+        $processedNet = [];
+
+        foreach ($items as $it) {
+            $uid = trim((string)($it['userId'] ?? $it['user_id'] ?? ''));
+            if ($uid === '') continue;
+            $sc = trim((string)($it['staffCode'] ?? ''));
+            $rawUid = preg_replace('/^usr-/', '', $uid);
+            $dbUser = isset($dbUsersById[$rawUid]) ? $dbUsersById[$rawUid] : ($sc !== '' && isset($dbUsersByCode[$sc]) ? $dbUsersByCode[$sc] : null);
+            $userName = (string)($it['userName'] ?? '');
+            if ($dbUser) {
+                $uid = 'usr-' . (int)$dbUser['id'];
+                $sc = trim((string)($dbUser['staff_code'] ?: $dbUser['phone'] ?: $sc));
+                if (trim((string)$dbUser['name']) !== '') $userName = (string)$dbUser['name'];
+            }
+            $status = in_array(($it['status'] ?? 'draft'), ['draft', 'approved', 'paid'], true) ? $it['status'] : 'draft';
+            $netCandidate = (float)($it['totalNetWage'] ?? 0);
+            if (isset($processedNet[$uid]) && $processedNet[$uid] >= $netCandidate) {
+                continue;
+            }
+            $processedNet[$uid] = $netCandidate;
+            $stmt->execute([
+                $month,
+                $uid,
+                $sc,
+                $userName,
+                (string)($it['department'] ?? ''),
+                (int)($it['totalShifts'] ?? 0),
+                (float)($it['totalHours'] ?? 0),
+                (float)($it['hourlyRate'] ?? 0),
+                (float)($it['baseWageTotal'] ?? 0),
+                (float)($it['premiumAndOt'] ?? 0),
+                (float)($it['totalAllowancesAndBonuses'] ?? 0),
+                (float)($it['totalPenalties'] ?? 0),
+                (float)($it['manualBonus'] ?? 0),
+                (float)($it['manualDeduction'] ?? 0),
+                (float)($it['totalNetWage'] ?? 0),
+                $status,
+                $submittedBy,
+                $now,
+                $now
+            ]);
+            if ($sc !== '') {
+                $cleanupStmt->execute([$month, $sc, $uid]);
+            }
+            $count++;
+        }
+        jsonResponse(['status' => 'success', 'synced' => $count, 'month' => $month]);
+    } catch (\Throwable $e) {
+        jsonResponse(['status' => 'error', 'message' => 'Lỗi đồng bộ bảng lương MySQL: ' . $e->getMessage()], 500);
     }
-    $now = date('Y-m-d H:i:s');
-    $sql = "INSERT INTO ems_monthly_payrolls (
-                month_key, user_id, staff_code, user_name, department,
-                total_shifts, total_hours, hourly_rate, base_wage, premium_and_ot,
-                allowances_and_bonuses, total_penalties, manual_bonus, manual_deduction,
-                net_wage, status, submitted_by, submitted_at, updated_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON DUPLICATE KEY UPDATE
-                staff_code = VALUES(staff_code),
-                user_name = VALUES(user_name),
-                department = VALUES(department),
-                total_shifts = VALUES(total_shifts),
-                total_hours = VALUES(total_hours),
-                hourly_rate = VALUES(hourly_rate),
-                base_wage = VALUES(base_wage),
-                premium_and_ot = VALUES(premium_and_ot),
-                allowances_and_bonuses = VALUES(allowances_and_bonuses),
-                total_penalties = VALUES(total_penalties),
-                manual_bonus = VALUES(manual_bonus),
-                manual_deduction = VALUES(manual_deduction),
-                net_wage = VALUES(net_wage),
-                status = CASE WHEN status = 'paid' THEN 'paid' ELSE VALUES(status) END,
-                submitted_by = VALUES(submitted_by),
-                submitted_at = COALESCE(submitted_at, VALUES(submitted_at)),
-                updated_at = VALUES(updated_at)";
-    $stmt = $pdo->prepare($sql);
-    $count = 0;
-    foreach ($items as $it) {
-        $uid = trim((string)($it['userId'] ?? $it['user_id'] ?? ''));
-        if ($uid === '') continue;
-        $status = in_array(($it['status'] ?? 'draft'), ['draft', 'approved', 'paid'], true) ? $it['status'] : 'draft';
-        $stmt->execute([
-            $month,
-            $uid,
-            (string)($it['staffCode'] ?? ''),
-            (string)($it['userName'] ?? ''),
-            (string)($it['department'] ?? ''),
-            (int)($it['totalShifts'] ?? 0),
-            (float)($it['totalHours'] ?? 0),
-            (float)($it['hourlyRate'] ?? 0),
-            (float)($it['baseWageTotal'] ?? 0),
-            (float)($it['premiumAndOt'] ?? 0),
-            (float)($it['totalAllowancesAndBonuses'] ?? 0),
-            (float)($it['totalPenalties'] ?? 0),
-            (float)($it['manualBonus'] ?? 0),
-            (float)($it['manualDeduction'] ?? 0),
-            (float)($it['totalNetWage'] ?? 0),
-            $status,
-            $submittedBy,
-            $now,
-            $now
-        ]);
-        $count++;
-    }
-    jsonResponse(['status' => 'success', 'synced' => $count, 'month' => $month]);
 }
 
 // ------------------------------------------------------------------------------
@@ -2560,11 +2668,60 @@ if ($route === '/chat/messages' && $method === 'POST') {
 // ------------------------------------------------------------------------------
 if ($route === '/integrations/live-promotions' && $method === 'GET') {
     try {
-        $rows = $pdo->query("SELECT id, promotion_code, name, discount_type, discount_value, start_date, end_date, description, badge_text, category, status, publication_status
-            FROM marketing_promotions
-            WHERE status = 'active' OR publication_status = 'published'
-            ORDER BY id DESC
-            LIMIT 12")->fetchAll(PDO::FETCH_ASSOC);
+        $cols = $pdo->query("SHOW COLUMNS FROM marketing_promotions")->fetchAll(PDO::FETCH_COLUMN);
+        $hasCol = function ($c) use ($cols) { return in_array($c, $cols, true); };
+
+        $selectParts = [
+            'id',
+            'promotion_code',
+            'name',
+            'discount_type',
+            'discount_value',
+            'start_date',
+            'end_date',
+            $hasCol('description') ? 'description' : "'' AS description",
+            $hasCol('badge_text') ? 'badge_text' : "'' AS badge_text",
+            $hasCol('category') ? 'category' : "'CTKM' AS category",
+            $hasCol('approval_status') ? 'approval_status' : "'approved' AS approval_status",
+            'status',
+            $hasCol('publication_status') ? 'publication_status' : "'published' AS publication_status",
+        ];
+
+        $whereParts = ["status = 'active'"];
+        if ($hasCol('approval_status')) $whereParts[] = "approval_status = 'approved'";
+        if ($hasCol('publication_status')) $whereParts[] = "publication_status = 'published'";
+
+        $sql = "SELECT " . implode(', ', $selectParts) . "
+                FROM marketing_promotions
+                WHERE " . implode(' OR ', $whereParts) . "
+                ORDER BY id DESC
+                LIMIT 24";
+        $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+        // Kiểm tra CTKM nào đã được Quản lý Đào tạo soạn bài học trong ems_courses
+        $courseTitles = [];
+        try {
+            foreach ($pdo->query("SELECT id, title FROM ems_courses")->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+                $courseTitles[] = ['id' => (int)$cr['id'], 'title' => mb_strtolower((string)$cr['title'], 'UTF-8')];
+            }
+        } catch (\Throwable $e) {}
+
+        foreach ($rows as &$r) {
+            $codeLow = mb_strtolower(trim((string)($r['promotion_code'] ?? '')), 'UTF-8');
+            $nameLow = mb_strtolower(trim((string)($r['name'] ?? '')), 'UTF-8');
+            $matchedCourseId = null;
+            foreach ($courseTitles as $ct) {
+                if (($codeLow !== '' && mb_strpos($ct['title'], $codeLow) !== false) ||
+                    ($nameLow !== '' && mb_strpos($ct['title'], $nameLow) !== false)) {
+                    $matchedCourseId = 'crs-' . $ct['id'];
+                    break;
+                }
+            }
+            $r['has_training_course'] = $matchedCourseId !== null;
+            $r['training_course_id'] = $matchedCourseId;
+        }
+        unset($r);
+
         jsonResponse(['status' => 'success', 'data' => $rows]);
     } catch (\Throwable $e) {
         jsonResponse(['status' => 'success', 'data' => []]);

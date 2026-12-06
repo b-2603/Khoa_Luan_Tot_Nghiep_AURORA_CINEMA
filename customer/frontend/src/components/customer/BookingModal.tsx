@@ -1,7 +1,8 @@
 import { Check, Clock, Film, MapPin, Star, Ticket, User, X, ChevronLeft } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 const BOOKING_SECONDS = 600; // 10 phút
 
 type Props = {

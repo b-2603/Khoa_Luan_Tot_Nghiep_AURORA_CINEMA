@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 import {
   ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3,
   Film, Gift, MapPin, Play, Search, ShieldCheck, Smartphone, Sparkles,
   Ticket, Trophy, Users, Pencil, Plus,
 } from 'lucide-react';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 
 type Language = 'vi' | 'en';
 type WebsiteContent = { id:number; title:string; placementKey:string; eyebrow?:string; summary?:string; bodyText?:string; mediaUrl?:string; altText?:string; buttonLabel?:string; buttonUrl?:string };

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { User } from '../types';
 import { loginUserApi } from '../services/authApi';
+import { emsAsset } from '../services/apiClient';
 import { Lock, AlertCircle, CheckCircle2, ArrowRight, Building2, Smartphone, Eye, EyeOff } from 'lucide-react';
 
 interface LoginPageProps {
@@ -152,10 +153,20 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       {/* ========================================================================= */}
       {/* 8. KHUNG ĐĂNG NHẬP CHÍNH (MAIN LUXURY CARD) */}
       {/* ========================================================================= */}
-      <div className="relative z-10 w-full max-w-4xl lg:max-w-5xl bg-white/95 backdrop-blur-2xl border border-white/80 rounded-[32px] shadow-[0_25px_70px_-15px_rgba(13,27,46,0.18),0_15px_30px_-10px_rgba(0,0,0,0.06)] overflow-hidden flex flex-col md:flex-row min-h-[560px]">
+      <div className="relative z-10 w-full max-w-md md:max-w-4xl lg:max-w-5xl bg-white/95 backdrop-blur-2xl border border-white/80 rounded-2xl md:rounded-[32px] shadow-[0_25px_70px_-15px_rgba(13,27,46,0.18),0_15px_30px_-10px_rgba(0,0,0,0.06)] overflow-hidden flex flex-col md:flex-row md:min-h-[560px]">
         
-        {/* Cột Trái: Nhận diện Thương hiệu Tông Màu Chủ Đạo Rạp (#0d1b2e & #f4c04a) */}
-        <div className="md:w-5/12 bg-gradient-to-br from-[#0d1b2e] via-[#14263f] to-[#0a1524] p-8 sm:p-10 lg:p-12 text-white flex flex-col justify-between relative overflow-hidden border-r border-[#f4c04a]/20">
+        {/* Header nhỏ gọn chỉ hiện trên Mobile (< md) */}
+        <div className="md:hidden bg-gradient-to-r from-[#0d1b2e] to-[#14263f] px-5 py-4 text-white flex items-center justify-between border-b border-[#f4c04a]/30">
+          <div className="bg-white/95 px-2.5 py-1.5 rounded-xl inline-flex items-center">
+            <img src={emsAsset('aurora-logo.svg')} alt="Aurora Cinema" className="h-6 w-auto object-contain" />
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-[#f4c04a]/20 border border-[#f4c04a]/40 text-[#f4c04a] text-[10px] font-black tracking-wider uppercase">
+            EMS Nội Bộ
+          </span>
+        </div>
+
+        {/* Cột Trái: Nhận diện Thương hiệu (Chỉ hiện trên Tablet/PC >= md) */}
+        <div className="hidden md:flex md:w-5/12 bg-gradient-to-br from-[#0d1b2e] via-[#14263f] to-[#0a1524] p-8 sm:p-10 lg:p-12 text-white flex-col justify-between relative overflow-hidden border-r border-[#f4c04a]/20">
           
           {/* Lớp hoa văn hạt ánh sáng chìm bên trong cột trái */}
           <div 
@@ -173,7 +184,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
             {/* Logo Aurora Cinema */}
             <div className="bg-white/95 p-3.5 rounded-2xl shadow-xl inline-flex items-center border border-[#f4c04a]/50">
               <img
-                src="/aurora-logo.svg"
+                src={emsAsset('aurora-logo.svg')}
                 alt="Aurora Cinema"
                 className="h-9 w-auto object-contain"
               />

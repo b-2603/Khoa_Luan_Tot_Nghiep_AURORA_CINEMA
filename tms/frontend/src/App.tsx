@@ -1,4 +1,5 @@
 import { useState, useEffect, FormEvent, useRef } from 'react';
+import { TMS_API_BASE } from './lib/apiConfig';
 import * as XLSX from 'xlsx';
 import AccountManagementPage, { type IdentityAccount, type IdentitySystem, type IdentitySystemSummary, type IdentitySummary } from './components/AccountManagementPage';
 import CustomerWorkspace, { CustomerProfileDrawer } from './components/CustomerWorkspace';
@@ -24,6 +25,7 @@ import CommunicationErrorBoundary from './components/CommunicationErrorBoundary'
 import EmsAttendanceWorkspace from './components/EmsAttendanceWorkspace';
 import TransactionApprovalCenter from './components/TransactionApprovalCenter';
 import AccountingInvoices from './components/AccountingInvoices';
+import AccountingRefunds from './components/AccountingRefunds';
 import AccountingDashboard from './components/AccountingDashboard';
 import AccountingReconciliation from './components/AccountingReconciliation';
 import CinemaCreateModal from './components/CinemaCreateModal';
@@ -84,19 +86,19 @@ const screenReadinessFromRecord = (screen: any): ScreenReadinessForm => ({
 
 export const ROLE_CONFIGS: Record<TMSRole, RoleConfig> = {
   super_admin: {
-    code: 'super_admin', name: 'Admin Tổng', badge: 'Admin Tổng', emoji: '👑',
+    code: 'super_admin', name: 'Quản lý tổng', badge: 'Quản lý tổng', emoji: '👑',
     color: '#d97706', bg: '#fef3c7', borderColor: '#f59e0b',
     tagline: 'Toàn quyền điều hành chuỗi rạp & phân quyền',
     description: 'Quản lý ở cấp toàn hệ thống, quản lý dữ liệu và kế hoạch chung cho tất cả các rạp.',
   },
   cinema_admin: {
-    code: 'cinema_admin', name: 'Admin Rạp', badge: 'Admin Rạp', emoji: '🏢',
+    code: 'cinema_admin', name: 'Quản lý rạp', badge: 'Quản lý rạp', emoji: '🏢',
     color: '#2563eb', bg: '#dbeafe', borderColor: '#3b82f6',
     tagline: 'Quản lý hoạt động một rạp, triển khai kế hoạch được phân bổ',
-    description: 'Quản lý hoạt động của một rạp cụ thể, triển khai những kế hoạch được Admin Tổng phân bổ.',
+    description: 'Quản lý hoạt động của một rạp cụ thể, triển khai những kế hoạch được Quản lý tổng phân bổ.',
   },
   supervisor: {
-    code: 'supervisor', name: 'Supervisor', badge: 'Supervisor', emoji: '🛡️',
+    code: 'supervisor', name: 'Giám sát ca', badge: 'Giám sát ca', emoji: '🛡️',
     color: '#059669', bg: '#d1fae5', borderColor: '#10b981',
     tagline: 'Giám sát vận hành tại rạp & phê duyệt nghiệp vụ',
     description: 'Giám sát hoạt động vận hành tại rạp và xử lý các nghiệp vụ cần quyền phê duyệt.',
@@ -108,10 +110,10 @@ export const ROLE_CONFIGS: Record<TMSRole, RoleConfig> = {
     description: 'Quản lý, kiểm tra và đối soát các dữ liệu tài chính phát sinh từ hoạt động bán vé và bán hàng.',
   },
   marketing_manager: {
-    code: 'marketing_manager', name: 'Bộ phận Marketing', badge: 'Marketing', emoji: '📣',
+    code: 'marketing_manager', name: 'Bộ phận Tiếp thị', badge: 'Tiếp thị', emoji: '📣',
     color: '#be185d', bg: '#fce7f3', borderColor: '#ec4899',
     tagline: 'Quản lý phim, chiến dịch, ưu đãi và nội dung khách hàng',
-    description: 'Chuẩn bị hồ sơ phim, lập kế hoạch truyền thông, CTKM, voucher và nội dung Customer Website theo quy trình phê duyệt.',
+    description: 'Chuẩn bị hồ sơ phim, lập kế hoạch truyền thông, CTKM, voucher và nội dung trang khách hàng theo quy trình phê duyệt.',
   }
 };
 
@@ -133,8 +135,8 @@ const PAGE_TITLES: Record<string, string> = {
   reports: 'Báo cáo vận hành', pos_devices: 'Thiết bị POS', audit_log: 'Nhật ký hệ thống', settings: 'Cài đặt', communications:'Kênh trao đổi', attendance:'Quản lý Chấm Công',
   transactions: 'Giao dịch', refunds: 'Hoàn tiền', showtimes: 'Lịch chiếu', shifts: 'Phiên làm việc', cinema_customers: 'Khách hàng', booking_history: 'Lịch sử đặt vé'
   , 'mkt-dashboard':'Tổng quan', 'mkt-movies':'Danh sách phim', 'mkt-plans':'Kế hoạch phim', 'mkt-campaigns':'Quảng bá phim',
-  'mkt-promotions':'Chương trình khuyến mãi', 'mkt-vouchers':'Voucher', 'mkt-contents':'Nội dung Customer Website',
-  'mkt-notifications':'Thông báo Marketing', 'mkt-segments':'Phân nhóm khách hàng', 'mkt-reports':'Báo cáo Marketing'
+  'mkt-promotions':'Chương trình khuyến mãi', 'mkt-vouchers':'Mã ưu đãi', 'mkt-contents':'Nội dung trang khách hàng',
+  'mkt-notifications':'Thông báo Tiếp thị', 'mkt-support':'Hỗ trợ khách hàng', 'mkt-segments':'Phân nhóm khách hàng', 'mkt-reports':'Báo cáo Tiếp thị'
   , marketing_approvals:'Duyệt kế hoạch rạp'
 };
 
@@ -171,6 +173,8 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
         { id: 'pos_devices', name: 'Thiết bị POS', icon: Monitor, children: ['Quản lý POS', 'Phê duyệt POS'] },
         { id: 'audit_log', name: 'Audit Log', icon: ScrollText },
+        { id: 'booking_history', name: 'Lịch sử đặt vé', icon: History },
+        { id: 'communications', name: 'Kênh trao đổi', icon: MessageSquare },
       ];
     case 'cinema_admin':
       return [
@@ -179,7 +183,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'schedules', name: 'Lịch chiếu', icon: CalendarDays },
         { id: 'screens', name: 'Phòng chiếu', icon: Building2 },
         { id: 'pricing', name: 'Áp dụng giá vé', icon: Tag },
-        { id: 'promotions', name: 'Voucher / CTKM', icon: Ticket, children: ['Tiếp nhận & triển khai CTKM'] },
+        { id: 'promotions', name: 'Mã ưu đãi / CTKM', icon: Ticket, children: ['Tiếp nhận & triển khai CTKM'] },
         { id: 'products', name: 'Hàng hóa', icon: Package },
         { id: 'cinema_customers', name: 'Khách hàng', icon: UserRound },
         { id: 'booking_history', name: 'Lịch sử đặt vé', icon: History },
@@ -188,6 +192,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
         { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
+        { id: 'communications', name: 'Kênh trao đổi', icon: MessageSquare },
       ];
     case 'supervisor':
       return [
@@ -198,6 +203,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'attendance', name: 'Quản lý Chấm Công', icon: ClipboardCheck },
         { id: 'transaction_center', name: 'Giao dịch & Phê duyệt', icon: ShieldCheck },
         { id: 'reports', name: 'Báo cáo vận hành', icon: BarChart3 },
+        { id: 'communications', name: 'Kênh trao đổi', icon: MessageSquare },
       ];
     case 'accounting':
       return [
@@ -208,6 +214,9 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'reports', name: 'Báo cáo rạp', icon: BarChart3 },
         { id: 'refunds', name: 'Hoàn tiền', icon: DollarSign },
         { id: 'ems_payroll', name: 'Quỹ lương nhân sự', icon: WalletCards },
+        { id: 'communications', name: 'Kênh trao đổi', icon: MessageSquare },
+        { id: 'cinema_customers', name: 'Khách hàng', icon: UserRound },
+        { id: 'booking_history', name: 'Lịch sử đặt vé', icon: History },
       ];
     case 'marketing_manager':
       return [
@@ -216,14 +225,40 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
         { id: 'mkt-plans', name: 'Kế hoạch phim', icon: CalendarCheck },
         { id: 'mkt-campaigns', name: 'Quảng bá phim', icon: Megaphone },
         { id: 'mkt-promotions', name: 'Chương trình khuyến mãi', icon: Ticket },
-        { id: 'mkt-vouchers', name: 'Voucher', icon: WalletCards },
+        { id: 'mkt-vouchers', name: 'Mã ưu đãi', icon: WalletCards },
         { id: 'mkt-contents', name: 'Nội dung Website', icon: Globe },
-        { id: 'mkt-notifications', name: 'Thông báo Marketing', icon: Bell },
+        { id: 'mkt-notifications', name: 'Thông báo tiếp thị', icon: Bell },
+        { id: 'mkt-support', name: 'Hỗ trợ khách hàng', icon: MessageSquare },
         { id: 'mkt-segments', name: 'Nhóm khách hàng', icon: Users },
-        { id: 'mkt-reports', name: 'Báo cáo Marketing', icon: BarChart3 },
+        { id: 'mkt-reports', name: 'Báo cáo tiếp thị', icon: BarChart3 },
+        { id: 'communications', name: 'Kênh trao đổi', icon: MessageSquare },
       ];
   }
 }
+
+// Canonical entry points for every RBAC module. A permission granted to a
+// role or account can add its workspace to the sidebar even when it is not
+// part of that role's usual job menu.
+const RBAC_NAV_ITEMS:NavItem[] = [
+  {id:'cinema_customers',name:'Khách hàng',icon:UserRound},
+  {id:'booking_history',name:'Lịch sử đặt vé',icon:History},
+  {id:'cinemas',name:'Hệ thống rạp',icon:Building2},
+  {id:'movies',name:'Danh sách phim',icon:Film},
+  {id:'schedules',name:'Lịch chiếu',icon:CalendarDays},
+  {id:'screens',name:'Phòng chiếu',icon:Building2},
+  {id:'pricing',name:'Chính sách giá',icon:Tag},
+  {id:'catalog',name:'Danh mục dùng chung',icon:Package},
+  {id:'promotions',name:'Chương trình khuyến mãi',icon:Ticket},
+  {id:'staff',name:'Nhân viên & Phiên',icon:Users},
+  {id:'attendance',name:'Quản lý Chấm Công',icon:ClipboardCheck},
+  {id:'transaction_center',name:'Giao dịch & Phê duyệt',icon:ShieldCheck},
+  {id:'reports',name:'Báo cáo tổng hợp',icon:BarChart3},
+  {id:'ems_payroll',name:'Quỹ lương nhân sự',icon:WalletCards},
+  {id:'pos_devices',name:'Thiết bị POS',icon:Monitor},
+  {id:'audit_log',name:'Audit Log',icon:ScrollText},
+  {id:'communications',name:'Kênh trao đổi',icon:MessageSquare},
+  {id:'mkt-dashboard',name:'Tiếp thị',icon:Megaphone},
+];
 
 // Route labels and implementation keys are deliberately kept separate from
 // the RBAC module keys stored in aurora_db. This map is the single bridge used
@@ -231,7 +266,7 @@ function getRoleNavItems(role: TMSRole): NavItem[] {
 const VIEW_RBAC_MODULE: Record<string, string> = {
   dashboard: 'dashboard', 'Tổng quan tài chính': 'dashboard',
   accounts: 'users', 'Danh sách tài khoản': 'users', 'Ma trận phân quyền': 'users',
-  cinemas: 'screens', 'Hệ thống rạp': 'screens',
+  cinemas: 'cinemas', 'Hệ thống rạp': 'cinemas',
   movies: 'movies', 'Danh sách phim': 'movies', theater_plans: 'movies', theater_plan_approvals: 'movies', 'Duyệt kế hoạch phim': 'movies', 'Duyệt kế hoạch': 'movies', 'Kế hoạch phim': 'movies',
   movie_plan: 'movies', 'Xem kế hoạch phim': 'movies', 'Kế hoạch đang hiệu lực': 'movies',
   'Xác nhận kế hoạch': 'movies', 'Triển khai phim tại rạp': 'movies', 'Lịch sử kế hoạch': 'movies', marketing_approvals: 'marketing',
@@ -244,26 +279,30 @@ const VIEW_RBAC_MODULE: Record<string, string> = {
   promotion_approvals: 'vouchers', 'Duyệt chương trình khuyến mãi': 'vouchers', 'Duyệt kế hoạch CTKM': 'vouchers',
   voucher_plan_approvals: 'vouchers', 'Duyệt kế hoạch voucher': 'vouchers',
   promotions: 'vouchers', 'Chương trình khuyến mãi': 'vouchers', 'Quản lý CTKM hệ thống': 'vouchers',
-  'Voucher tại rạp': 'vouchers', 'Tiếp nhận CTKM': 'vouchers', 'Triển khai CTKM': 'vouchers', 'Đề xuất điều chỉnh': 'vouchers', 'Tiếp nhận & triển khai CTKM': 'vouchers',
+  'Mã ưu đãi tại rạp': 'vouchers', 'Tiếp nhận CTKM': 'vouchers', 'Triển khai CTKM': 'vouchers', 'Đề xuất điều chỉnh': 'vouchers', 'Tiếp nhận & triển khai CTKM': 'vouchers',
   staff: 'staff', shifts: 'staff', 'NV bán hàng': 'staff', 'Nhân viên rạp': 'staff', 'Phiên bán hàng': 'staff', 'Phiên làm việc': 'staff',
   reports: 'reports',
   'Báo cáo tổng hợp': 'reports', 'Báo cáo rạp': 'reports', 'Báo cáo vận hành': 'reports', 'Báo cáo': 'reports',
   'Báo cáo doanh thu': 'reports', 'Báo cáo bán vé': 'reports', 'Báo cáo bán hàng': 'reports', 'Báo cáo phương thức TT': 'reports',
-  ems_payroll: 'reports', 'Quỹ lương nhân sự': 'reports',
+  ems_payroll: 'payroll', 'Quỹ lương nhân sự': 'payroll',
   pos_devices: 'pos_devices', 'Quản lý POS': 'pos_devices', 'Phê duyệt POS': 'pos_devices',
   transaction_center: 'transactions_refunds', 'Giao dịch & Phê duyệt': 'transactions_refunds',
-  transactions: 'transactions_refunds', pos_txns: 'transactions_refunds', refunds: 'transactions_refunds',
+  transactions: 'transactions_refunds', pos_txns: 'transactions_refunds', refunds: 'refund_execution',
   approvals: 'transactions_refunds', 'Xem giao dịch': 'transactions_refunds', 'Lịch sử thanh toán': 'transactions_refunds',
-  'Hủy giao dịch': 'transactions_refunds', 'Hoàn tiền': 'transactions_refunds', 'Nghiệp vụ ngoại lệ': 'transactions_refunds',
+  'Hủy giao dịch': 'transactions_refunds', 'Hoàn tiền': 'refund_execution', 'Nghiệp vụ ngoại lệ': 'transactions_refunds',
   invoices: 'transactions_refunds', reconciliation: 'transactions_refunds', 'Đối soát giao dịch': 'transactions_refunds', 'Đối soát thanh toán': 'transactions_refunds',
   audit_log: 'audit_logs',
+  attendance: 'attendance',
+  'Quản lý Chấm Công': 'attendance',
+  communications: 'communications',
+  'Kênh trao đổi': 'communications',
   'mkt-dashboard': 'marketing', 'mkt-movies': 'marketing', 'mkt-plans': 'marketing', 'mkt-campaigns': 'marketing',
   'mkt-promotions': 'marketing', 'mkt-vouchers': 'marketing', 'mkt-contents': 'marketing',
-  'mkt-notifications': 'marketing', 'mkt-segments': 'marketing', 'mkt-reports': 'marketing',
+  'mkt-notifications': 'marketing', 'mkt-support': 'marketing', 'mkt-segments': 'marketing', 'mkt-reports': 'marketing',
 };
 
-// The Marketing landing page is intentionally exposed at the common
-// `dashboard` route, but it belongs to the Marketing permission group.  Keep
+// The Tiếp thị landing page is intentionally exposed at the common
+// `dashboard` route, but it belongs to the Tiếp thị permission group.  Keep
 // this role-aware so the other operational dashboards continue to use their
 // dedicated `dashboard` grant.
 function rbacModuleForView(view: string, role?: TMSRole) {
@@ -302,7 +341,8 @@ const allowedTmsViews = (role: TMSRole) => {
   // navigation whitelist; renderContent still enforces the actual permission.
   // Without this, selecting (for example) Booking History as super_admin is
   // immediately rewritten to the dashboard by the active-view effect below.
-  const allowed = new Set<string>(['dashboard', 'cinema_customers', 'booking_history', 'settings', 'communications']);
+  const allowed = new Set<string>(['dashboard', 'cinema_customers', 'booking_history', 'settings', 'communications', 'attendance', 'ems_payroll', 'cinemas']);
+  RBAC_NAV_ITEMS.forEach(item => allowed.add(item.id));
   getRoleNavItems(role).forEach(item => {
     allowed.add(item.id);
     (item.children || []).forEach(child => allowed.add(child));
@@ -311,7 +351,7 @@ const allowedTmsViews = (role: TMSRole) => {
     super_admin: ['screens', 'transaction_center', 'transactions', 'refunds', 'movies', 'marketing_approvals', 'promotion_approvals', 'voucher_plan_approvals', 'Duyệt kế hoạch CTKM', 'Quản lý CTKM hệ thống'],
     cinema_admin: ['screens', 'movie_plan', 'schedules', 'transaction_center'],
     supervisor: ['screens', 'showtimes', 'transaction_center', 'transactions', 'refunds'],
-    accounting: ['transaction_center', 'transactions', 'refunds'],
+    accounting: ['transaction_center', 'refunds'],
     marketing_manager: [],
   };
   operationalViews[role].forEach(view => allowed.add(view));
@@ -366,9 +406,9 @@ interface PosSessionPolicy {
   can_open:boolean; message:string;
 }
 const POS_SALES_AREAS = [
-  { value:'box_ticket', label:'Box Ticket', description:'Bán vé, chọn ghế và tra cứu vé', icon:Ticket },
-  { value:'concession', label:'Concession', description:'Bắp nước, combo và đồ uống', icon:Package },
-  { value:'merchandise', label:'Merchandise', description:'Quà tặng và sản phẩm phim', icon:Tag },
+  { value:'box_ticket', label:'Quầy vé', description:'Bán vé, chọn ghế và tra cứu vé', icon:Ticket },
+  { value:'concession', label:'Bắp nước', description:'Bắp rang, đồ uống và combo', icon:Package },
+  { value:'merchandise', label:'Sản phẩm lưu niệm', description:'Quà tặng và sản phẩm phim', icon:Tag },
 ];
 interface PosCounterItem { id:number; theater_id:number; counter_code:string; counter_name:string; counter_role_code:string; status:string; sort_order:number; open_shift_id:number; }
 interface PosStaffDetail {
@@ -839,7 +879,7 @@ export default function App() {
   const [deploymentDetail, setDeploymentDetail] = useState<any>(null);
   const [deploymentDetailLoading, setDeploymentDetailLoading] = useState(false);
 
-  const API_BASE = 'http://localhost/AURORA%20CINEMA/tms/backend/public/api.php';
+  const API_BASE = TMS_API_BASE;
 
   const toTmsRole = (role: string): TMSRole => (
     role === 'director' || role === 'super_admin' ? 'super_admin'
@@ -870,9 +910,11 @@ export default function App() {
   // deciding whether to render the login screen.
   useEffect(() => {
     let isMounted = true;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 8000);
     const restoreSession = async () => {
       try {
-        const response = await fetch(`${API_BASE}?action=me`, { credentials: 'include' });
+        const response = await fetch(`${API_BASE}?action=me`, { credentials: 'include', signal: controller.signal });
         const result = await response.json();
         const user = result?.data;
         if (isMounted && response.ok && result.success && user?.username) {
@@ -886,13 +928,21 @@ export default function App() {
           setIsLoggedIn(true);
         }
       } catch {
-        // No valid session: show the login form below.
+        // No valid session (or an unresponsive API): show the login form below.
+        if (isMounted && controller.signal.aborted) {
+          setErrorMsg('Máy chủ phản hồi quá chậm. Vui lòng đăng nhập lại hoặc kiểm tra kết nối.');
+        }
       } finally {
+        window.clearTimeout(timeoutId);
         if (isMounted) setIsRestoringSession(false);
       }
     };
     restoreSession();
-    return () => { isMounted = false; };
+    return () => {
+      isMounted = false;
+      window.clearTimeout(timeoutId);
+      controller.abort();
+    };
   }, []);
 
   useEffect(() => {
@@ -911,6 +961,7 @@ export default function App() {
     }
     const parent = getRoleNavItems(currentUser.role).find(item => item.children?.includes(active));
     if (parent) setExpanded(parent.id);
+    window.scrollTo({ top: 0, behavior: 'auto' });
   }, [active, isLoggedIn, currentUser?.id, currentUser?.role, preferences.remember_last_view]);
 
   useEffect(() => {
@@ -968,7 +1019,7 @@ export default function App() {
   // -------- DATA LOADERS (DIRECT MYSQL PERSISTENCE) --------
   const loadUsers = async () => {
     // Danh sách tài khoản (đặc biệt là customer) chỉ thuộc không gian
-    // quản trị của Admin Tổng. Không gửi request trái quyền từ các màn hình
+    // quản trị của Quản lý tổng. Không gửi request trái quyền từ các màn hình
     // vận hành rạp để tránh tạo cảnh báo 403 không liên quan.
     if (currentUser?.role !== 'super_admin') {
       setTmsUsers([]);
@@ -992,7 +1043,7 @@ export default function App() {
     finally { setAccountsLoading(false); }
   };
 
-  const loadRbacMatrix = async () => {
+  const loadRbacMatrix = async (notifyAfterSync = false) => {
     if (currentUser?.role !== 'super_admin') return;
     setRbacLoading(true);
     try {
@@ -1001,6 +1052,7 @@ export default function App() {
       if (!response.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải ma trận phân quyền từ Aurora DB.');
       setRbacMatrix(data.data);
       setRbacAccounts(Array.isArray(data.accounts) ? data.accounts : []);
+      if (notifyAfterSync) showSystemNotice(`Đã đồng bộ ${data.data.length} chức năng và quyền mới nhất từ máy chủ.`);
     } catch (error) {
       setSystemNotice({ message: error instanceof Error ? error.message : 'Không thể tải ma trận phân quyền từ Aurora DB.', type: 'error' });
     } finally { setRbacLoading(false); }
@@ -1162,7 +1214,7 @@ export default function App() {
 
   const loadScheduleMovies = async (theaterId = scheduleTheaterFilter) => {
     // Kho phim lập lịch là nghiệp vụ vận hành. Không gọi API này từ
-    // các phiên Kế toán/Marketing vì backend phải tiếp tục bảo vệ RBAC.
+    // các phiên Kế toán/Tiếp thị vì backend phải tiếp tục bảo vệ RBAC.
     if (!['super_admin', 'cinema_admin', 'supervisor'].includes(currentUser?.role || '')) {
       setScheduleMoviesList([]);
       return;
@@ -1708,7 +1760,7 @@ export default function App() {
   }, [isLoggedIn, currentUser?.id, currentUser?.role]);
 
   // Hai màn hình dùng chung bảng movies nên tự đọc lại aurora_db khi đang mở.
-  // Điều này đồng bộ thay đổi từ tab/tài khoản Admin Tổng sang Admin Rạp mà
+  // Điều này đồng bộ thay đổi từ tab/tài khoản Quản lý tổng sang Quản lý rạp mà
   // không cần dữ liệu tạm trong trình duyệt hoặc tải lại toàn bộ ứng dụng.
   useEffect(() => {
     if (!isLoggedIn || !currentUser) return;
@@ -1730,8 +1782,8 @@ export default function App() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', onVisibility); window.removeEventListener('focus', refreshSharedMovieData); };
   }, [isLoggedIn, currentUser?.id, currentUser?.role, active, scheduleTheaterFilter, scheduleMovieId, scheduleView, schedulePage, scheduleDateFilter, scheduleStatusFilter, scheduleSearch]);
 
-  // Kế hoạch có thể được Admin Tổng duyệt ở một tab/thiết bị khác. Giữ màn
-  // Admin Rạp đồng bộ với aurora_db và tải ngay khi người dùng quay lại tab.
+  // Kế hoạch có thể được Quản lý tổng duyệt ở một tab/thiết bị khác. Giữ màn
+  // Quản lý rạp đồng bộ với aurora_db và tải ngay khi người dùng quay lại tab.
   useEffect(() => {
     const planViews = ['movie_plan', 'Xem kế hoạch phim', 'Kế hoạch đang hiệu lực', 'Xác nhận kế hoạch', 'Triển khai phim tại rạp', 'Lịch sử kế hoạch'];
     if (!isLoggedIn || !['cinema_admin', 'supervisor'].includes(currentUser?.role || '') || !planViews.includes(active)) return;
@@ -1769,10 +1821,10 @@ export default function App() {
   },[isLoggedIn,currentUser?.id,currentUser?.role,active,posSessionDate,posSessionStatus,posSessionView]);
 
   useEffect(() => {
-    if (isLoggedIn && currentUser?.role === 'super_admin' && (active === 'cinemas' || active === 'Hệ thống rạp')) {
+    if (isLoggedIn && permissionsLoaded && currentPermissions.cinemas?.actions?.view && (active === 'cinemas' || active === 'Hệ thống rạp')) {
       void loadCinemaSystemOverview(selectedCinemaId, cinemaSystemDate);
     }
-  }, [active, isLoggedIn, currentUser?.id]);
+  }, [active, isLoggedIn, currentUser?.id, permissionsLoaded, currentPermissions.cinemas?.actions?.view]);
 
   useEffect(() => {
     if (!isLoggedIn) return;
@@ -1795,7 +1847,7 @@ export default function App() {
     setSelectedScheduleIds([]);
   }, [active, currentUser?.id]);
 
-  // CONFIRM ALLOCATION (Admin Rạp bấm xác nhận)
+  // CONFIRM ALLOCATION (Quản lý rạp bấm xác nhận)
   const handleConfirmAllocation = async (allocationId: number) => {
     try {
       const res = await fetch(`${API_BASE}?action=movie-allocations&id=${allocationId}`, {
@@ -1806,7 +1858,7 @@ export default function App() {
       });
       const data = await res.json();
       if (data.success) {
-        alert('Admin Rạp đã xác nhận tiếp nhận kế hoạch phim thành công!');
+        alert('Quản lý rạp đã xác nhận tiếp nhận kế hoạch phim thành công!');
         loadMovieAllocations();
         loadScheduleMovies();
       } else {
@@ -2124,9 +2176,17 @@ export default function App() {
     return Array.from(unique.values()).sort((left, right) => left.title.localeCompare(right.title, 'vi'));
   };
 
-  const getScheduleScreens = () => currentUser?.role === 'super_admin'
-    ? screensList.filter(screen => Number(screen.theater_id) === Number(scheduleTheaterFilter))
-    : screensList;
+  const getScheduleScreens = () => {
+    const baseScreens = currentUser?.role === 'super_admin'
+      ? screensList.filter(screen => Number(screen.theater_id) === Number(scheduleTheaterFilter))
+      : screensList;
+    const movie = scheduleMoviesList.find(m => Number(m.id) === Number(scheduleForm.movie_id)) as (ScheduleMovieItem & { prepared_screen_ids?: number[] }) | undefined;
+    if (movie && Array.isArray(movie.prepared_screen_ids)) {
+      const allowed = new Set(movie.prepared_screen_ids.map(Number));
+      return baseScreens.filter(screen => allowed.has(Number(screen.id)));
+    }
+    return baseScreens;
+  };
 
   const applyScheduleDate = (showDate: string) => {
     setScheduleAutoPlan(null);
@@ -2337,7 +2397,7 @@ export default function App() {
     if (showDate > allocation.allocated_end_date) {
       setSystemNotice({
         type: 'warning',
-        message: `Phân bổ phim “${allocation.movie_title}” đã hết hạn ngày ${formatVietnameseDate(allocation.allocated_end_date)}. Vui lòng liên hệ Admin Tổng để gia hạn kế hoạch.`
+        message: `Phân bổ phim “${allocation.movie_title}” đã hết hạn ngày ${formatVietnameseDate(allocation.allocated_end_date)}. Vui lòng liên hệ Quản lý tổng để gia hạn kế hoạch.`
       });
       return;
     }
@@ -2589,7 +2649,7 @@ export default function App() {
   const handleSaveUser = async (e: FormEvent) => {
     e.preventDefault();
     setUserModalError('');
-    if (currentUser?.role !== 'super_admin') { setUserModalError('Chỉ Admin Tổng mới có quyền quản lý tài khoản.'); return; }
+    if (currentUser?.role !== 'super_admin') { setUserModalError('Chỉ Quản lý tổng mới có quyền quản lý tài khoản.'); return; }
     if (!/^[A-Za-z0-9._-]{3,60}$/.test(userForm.username.trim())) { setUserModalError('Tên đăng nhập phải có 3–60 ký tự và chỉ gồm chữ, số, dấu chấm, gạch ngang hoặc gạch dưới.'); return; }
     if (!userForm.full_name.trim() || !userForm.email.trim()) { setUserModalError('Vui lòng nhập đầy đủ họ tên và email công việc.'); return; }
     if (!/^\S+@\S+\.\S+$/.test(userForm.email.trim())) { setUserModalError('Email công việc không đúng định dạng.'); return; }
@@ -2608,7 +2668,7 @@ export default function App() {
   };
 
   const toggleUserStatus = async (u: TMSUser) => {
-    if (currentUser?.role !== 'super_admin') { alert('Chỉ Admin Tổng mới có quyền này!'); return; }
+    if (currentUser?.role !== 'super_admin') { alert('Chỉ Quản lý tổng mới có quyền này!'); return; }
     if (Number(currentUser?.id) === Number(u.id) && u.status === 'active') { setSystemNotice({ message: 'Bạn không thể tự khóa tài khoản đang đăng nhập.', type: 'warning' }); return; }
     try {
       const status = u.status === 'active' ? 'locked' : 'active';
@@ -2620,7 +2680,7 @@ export default function App() {
   };
 
   const toggleIdentityStatus = (account: IdentityAccount) => {
-    if (currentUser?.role !== 'super_admin') { setSystemNotice({ message:'Chỉ Admin Tổng mới có quyền thay đổi trạng thái tài khoản.', type:'warning' }); return; }
+    if (currentUser?.role !== 'super_admin') { setSystemNotice({ message:'Chỉ Quản lý tổng mới có quyền thay đổi trạng thái tài khoản.', type:'warning' }); return; }
     if (Number(account.manageable) !== 1) { setSystemNotice({ message:'Tài khoản này ở chế độ chỉ xem và được cố định tại hệ thống nguồn.', type:'warning' }); return; }
     if (account.system === 'tms' && Number(currentUser.id) === Number(account.id) && account.status === 'active') { setSystemNotice({ message:'Bạn không thể tự khóa tài khoản đang đăng nhập.', type:'warning' }); return; }
     const nextStatus = account.status === 'active' ? (account.system === 'ems' ? 'inactive' : 'locked') : 'active';
@@ -2642,7 +2702,7 @@ export default function App() {
   };
 
   const deleteUserAccount = (u: TMSUser) => {
-    if (currentUser?.role !== 'super_admin') { setSystemNotice({ message: 'Chỉ Admin Tổng mới có quyền xóa tài khoản TMS.', type: 'warning' }); return; }
+    if (currentUser?.role !== 'super_admin') { setSystemNotice({ message: 'Chỉ Quản lý tổng mới có quyền xóa tài khoản TMS.', type: 'warning' }); return; }
     if (Number(currentUser?.id) === Number(u.id)) { setSystemNotice({ message: 'Bạn không thể tự xóa tài khoản đang đăng nhập.', type: 'warning' }); return; }
     requestSystemConfirmation(
       `Tài khoản “${u.full_name}” (@${u.username}) sẽ bị xóa vĩnh viễn khỏi Aurora DB cùng các liên kết quản trị liên quan. Hành động này không thể hoàn tác.`,
@@ -2683,22 +2743,24 @@ export default function App() {
   const rc = role ? ROLE_CONFIGS[role] : ROLE_CONFIGS.super_admin;
   const canPerform = (moduleKey:string, action:PermissionAction='view') => role === 'super_admin' || Boolean(currentPermissions[moduleKey]?.actions?.[action]);
   const baseNavItems = role ? getRoleNavItems(role) : [];
-  const supplementalNavItems:NavItem[] = [
-    { id:'communications', name:'Kênh trao đổi', icon:MessageSquare },
-    { id:'cinema_customers', name:'Khách hàng', icon:UserRound },
-    { id:'booking_history', name:'Lịch sử đặt vé', icon:History },
-  ];
-  const navItems = role ? [...baseNavItems, ...supplementalNavItems.filter(item => !baseNavItems.some(existing => existing.id===item.id) && (item.id==='communications' || role==='super_admin' || (permissionsLoaded && canPerform(rbacModuleForView(item.id, role), 'view'))))].filter(item => {
+  const navItems = role ? baseNavItems.filter(item => {
     if (role === 'super_admin' || !permissionsLoaded) return true;
     const moduleKey = rbacModuleForView(item.id, role);
-    return item.id==='communications' || !moduleKey || canPerform(moduleKey, 'view');
+    return Boolean(moduleKey && canPerform(moduleKey, 'view'));
   }) : [];
 
   // ============================================================
   // LOGIN PAGE
   // ============================================================
   if (isRestoringSession) {
-    return <div className="tms-page-container" aria-busy="true" />;
+    return (
+      <div className="tms-page-container" aria-busy="true" role="status">
+        <div className="tms-session-restore">
+          <span className="tms-session-restore-spinner" />
+          <span>Đang kiểm tra phiên đăng nhập...</span>
+        </div>
+      </div>
+    );
   }
 
   if (!isLoggedIn) {
@@ -2842,7 +2904,7 @@ export default function App() {
         <section className="cinema-schedule-board-card">
           <header className="cinema-board-header"><div><div className="cinema-board-title"><CalendarCheck size={18} /><h3>Sơ đồ lịch chiếu theo phòng</h3></div><p>{formatBoardDate} · {canManageSchedule ? 'Nhấp vào suất chiếu để xem hoặc cập nhật lịch.' : 'Nhấp vào suất chiếu để mở màn hình theo dõi.'}</p></div><div className="cinema-board-actions"><button type="button" onClick={() => changeBoardDate(-1)}>‹ Ngày trước</button><button type="button" className={reportDate === localIsoDate() ? 'active' : ''} onClick={() => setReportDate(localIsoDate())}>Hôm nay</button><button type="button" onClick={() => changeBoardDate(1)}>Ngày sau ›</button></div></header>
           {cinemaScheduleBoardLoading ? <div className="cinema-board-loading"><div className="dashboard-loading-mark" /><span>Đang đồng bộ lịch chiếu từ Aurora DB…</span></div> : board ? <div className="cinema-board-scroll"><div className="cinema-board" style={{ minWidth: 1240 }}><div className="cinema-board-head"><div>PHÒNG CHIẾU</div><div className="cinema-board-hours">{boardHours.map(hour => <span key={hour}>{hour === 24 ? '00:00' : `${String(hour).padStart(2, '0')}:00`}</span>)}</div></div>{boardScreens.length ? boardScreens.map((screen: any) => { const screenShowtimes = boardShowtimes.filter((showtime: any) => Number(showtime.screen_id) === Number(screen.id)); return <div className="cinema-board-row" key={screen.id}><div className="cinema-board-screen"><b>{screen.name}</b><span>{screen.screen_type || 'Phòng chiếu'} · {screen.total_seats || 0} ghế</span><em className={screen.status === 'active' ? 'ready' : ''}>{screen.status === 'active' ? 'Sẵn sàng' : screen.status}</em></div><div className="cinema-board-lane">{boardHours.slice(0, -1).map(hour => <i key={hour} />)}{screenShowtimes.map((showtime: any) => { const start = toMinutes(showtime.start_time); const end = Math.max(toMinutes(showtime.end_time), start + 30); const left = Math.max(0, Math.min(100, ((start - boardStartHour * 60) / boardMinutes) * 100)); const width = Math.max(7, Math.min(100 - left, ((end - start) / boardMinutes) * 100)); const state = showtime.status === 'running' ? 'running' : showtime.status === 'finished' ? 'finished' : showtime.status === 'cancelled' ? 'cancelled' : 'scheduled'; return <button type="button" key={showtime.id} className={`cinema-showtime-block ${state}`} style={{ left: `${left}%`, width: `${width}%` }} title={`${showtime.movie_title} · ${String(showtime.start_time).slice(0, 5)}–${String(showtime.end_time).slice(0, 5)}`} onClick={() => { const startTime=String(showtime.start_time).slice(0,5), endTime=String(showtime.end_time).slice(0,5); setScheduleForm({ id: Number(showtime.id), movie_id:Number(showtime.movie_id), screen_ids:[Number(showtime.screen_id)], ticket_type_ids:String(showtime.ticket_type_ids || '').split(',').filter(Boolean).map(Number), show_date:showtime.show_date, start_time:startTime, end_time:endTime, time_slots:[{key:'slot-1',screen_id:Number(showtime.screen_id),start_time:startTime,end_time:endTime}], ticket_price:Number(showtime.ticket_price || 0), operational_note:String(showtime.operational_note || ''), status:showtime.status }); setShowScheduleModal(true); }}><b>{String(showtime.start_time).slice(0, 5)} · {showtime.movie_title || 'Phim đang cập nhật'}</b><span>{showtime.booked_seats}/{showtime.total_seats} ghế · {showtime.age_rating || 'P'}</span></button>; })}</div></div>; }) : <div className="cinema-board-empty"><Film size={28}/><b>Rạp chưa có phòng khả dụng</b><span>Kiểm tra cấu hình phòng chiếu trong Aurora DB.</span></div>}</div></div> : <div className="cinema-board-empty"><AlertTriangle size={28}/><b>Chưa tải được lịch chiếu</b><span>{cinemaScheduleBoardError || 'Vui lòng kiểm tra kết nối Aurora DB.'}</span><button type="button" onClick={() => void loadCinemaScheduleBoard(reportDate)}><RefreshCw size={14}/>Tải lại dữ liệu</button></div>}
-          <footer className="cinema-board-legend"><span><i className="scheduled" /> Đã lên lịch</span><span><i className="running" /> Đang chiếu</span><span><i className="finished" /> Đã kết thúc</span><span><i className="cancelled" /> Đã hủy</span><b>{canManageSchedule?'Nhấp vào một suất chiếu để cập nhật thông tin.':'Supervisor có quyền theo dõi; thay đổi lịch thuộc Admin Rạp.'}</b></footer>
+          <footer className="cinema-board-legend"><span><i className="scheduled" /> Đã lên lịch</span><span><i className="running" /> Đang chiếu</span><span><i className="finished" /> Đã kết thúc</span><span><i className="cancelled" /> Đã hủy</span><b>{canManageSchedule?'Nhấp vào một suất chiếu để cập nhật thông tin.':'Giám sát ca có quyền theo dõi; thay đổi lịch thuộc Quản lý rạp.'}</b></footer>
         </section>
         <section className="cinema-dashboard-insights">
           <article className="cinema-insight-card performance"><header><div><small>HIỆU SUẤT NGÀY</small><h3>Công suất khai thác</h3></div><Target size={19}/></header><div className="cinema-occupancy-value"><b>{Number(boardSummary.occupancy_rate || 0).toLocaleString('vi-VN')}%</b><span>{Number(boardSummary.booked_seats || 0).toLocaleString('vi-VN')} / {Number(boardSummary.total_capacity || 0).toLocaleString('vi-VN')} ghế</span></div><div className="cinema-occupancy-track"><i style={{width:`${Math.min(100,Number(boardSummary.occupancy_rate || 0))}%`}}/></div><dl><div><dt>Đơn thanh toán</dt><dd>{Number(boardSummary.paid_orders || 0)}</dd></div><div><dt>Doanh thu</dt><dd>{currency(Number(boardSummary.revenue || 0))}</dd></div></dl></article>
@@ -2886,13 +2948,13 @@ export default function App() {
     if (role !== 'super_admin' && permissionsLoaded && requiredModule && !canPerform(requiredModule, 'view')) return (
       <section className="rbac-access-denied" role="alert">
         <span><LockKeyhole size={24}/></span>
-        <div><small>QUYỀN TRUY CẬP</small><h2>Chức năng chưa được cấp cho vai trò này</h2><p>Tài khoản không có quyền <b>Xem</b> đối với phân hệ <code>{requiredModule}</code>. Hãy liên hệ Admin Tổng nếu nhiệm vụ công việc cần chức năng này.</p></div>
+        <div><small>QUYỀN TRUY CẬP</small><h2>Chức năng chưa được cấp cho vai trò này</h2><p>Tài khoản không có quyền <b>Xem</b> đối với phân hệ <code>{requiredModule}</code>. Hãy liên hệ Quản lý tổng nếu nhiệm vụ công việc cần chức năng này.</p></div>
         <button type="button" onClick={()=>setActive('dashboard')}>Về tổng quan</button>
       </section>
     );
 
     // Legacy deep links named "Kế hoạch phim" are deliberately redirected to
-    // the only valid source of truth: plans submitted by Marketing for review.
+    // the only valid source of truth: plans submitted by Tiếp thị for review.
     if (role === 'super_admin' && (a === 'theater_plans' || a === 'theater_plan_approvals' || a === 'Duyệt kế hoạch phim' || a === 'Duyệt kế hoạch' || a === 'Kế hoạch phim' || a === 'Phân bổ phim cho rạp' || a === 'marketing_approvals')) return <MarketingPlanApproval apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
     if (role === 'super_admin' && (a === 'promotion_approvals' || a === 'Duyệt chương trình khuyến mãi' || a === 'Duyệt kế hoạch CTKM')) return <PromotionApprovalWorkspace apiBase={API_BASE}
       notify={showSystemNotice} canReview={Boolean(currentPermissions.vouchers?.actions?.approve)} />;
@@ -2900,8 +2962,8 @@ export default function App() {
       mode="admin" apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}
       canReview={Boolean(currentPermissions.vouchers?.actions?.approve)} focusId={voucherApprovalFocus} onFocusHandled={() => setVoucherApprovalFocus(undefined)} />;
     if (a === 'communications' || a === 'Kênh trao đổi') return <CommunicationErrorBoundary><CommunicationWorkspace apiBase={API_BASE} notify={showSystemNotice}/></CommunicationErrorBoundary>;
-    if (a === 'attendance' && (role === 'cinema_admin' || role === 'supervisor')) return <EmsAttendanceWorkspace apiBase={API_BASE} theaterName={currentUser?.theater_name}/>;
-    if (role === 'marketing_manager') return <MarketingWorkspace active={a} apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation} onNavigate={setActive}/>;
+    if (a === 'attendance' || a === 'Quản lý Chấm Công') return <EmsAttendanceWorkspace apiBase={API_BASE} theaterName={currentUser?.theater_name}/>;
+    if (rbacModuleForView(a, role) === 'marketing') return <MarketingWorkspace active={a} apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation} onNavigate={setActive}/>;
 
     if (a === 'dashboard' || a === 'Tổng quan tài chính') {
       if (role === 'accounting') {
@@ -2909,6 +2971,7 @@ export default function App() {
         return <AccountingDashboard apiBase={API_BASE}
           onInvoices={canViewFinance ? () => setActive('invoices') : undefined}
           onTransactions={canViewFinance ? () => setActive('transaction_center') : undefined}
+          onRefunds={canPerform('refund_execution', 'view') ? () => setActive('refunds') : undefined}
           onReconciliation={canViewFinance ? date => {
             setAccountingReconciliationDate(date);
             setActive('Đối soát thanh toán');
@@ -2966,7 +3029,7 @@ export default function App() {
             editing={rbacEditing}
             onEdit={() => setRbacEditing(true)}
             onCancel={() => { setRbacEditing(false); void loadRbacMatrix(); }}
-            onRefresh={() => void loadRbacMatrix()}
+            onRefresh={() => void loadRbacMatrix(true)}
             onSave={() => void saveRbacMatrix()}
             onActions={(moduleKey, roleCode, actions) => updateRbacActions(moduleKey, roleCode as TMSRole, actions)}
             onNote={(moduleKey, roleCode, note) => updateRbacGrant(moduleKey, roleCode as TMSRole, { note })}
@@ -2992,7 +3055,7 @@ export default function App() {
               <div className="account-table-heading"><div><span>QUẢN TRỊ NGƯỜI DÙNG</span><h2>Tài khoản vận hành TMS</h2><p>Thêm, phân quyền và kiểm soát truy cập trực tiếp trên Aurora DB.</p></div><button type="button" className="account-create-button" onClick={() => { void openUserAccountModal({id:0,system:'tms',username:'',full_name:'',phone:'',email:'',theater_id:0,department:'',role:'cinema_admin',password:'',status:'active'}); }}><Plus size={17}/><span>Thêm tài khoản</span></button></div>
               <div className="tms-table-toolbar account-toolbar">
                 <div className="tms-search-input"><Search size={16} color="#94a3b8"/><input value={accountSearch} onChange={e => setAccountSearch(e.target.value)} placeholder="Tìm tên, rạp phụ trách, username hoặc SĐT..." /></div>
-                <select value={accountRoleFilter} onChange={e => setAccountRoleFilter(e.target.value as 'all' | TMSRole)}><option value="all">Tất cả vai trò</option><option value="super_admin">Admin Tổng</option><option value="cinema_admin">Admin Rạp</option><option value="supervisor">Supervisor</option><option value="accounting">Kế toán</option></select>
+                <select value={accountRoleFilter} onChange={e => setAccountRoleFilter(e.target.value as 'all' | TMSRole)}><option value="all">Tất cả vai trò</option><option value="super_admin">Quản lý tổng</option><option value="cinema_admin">Quản lý rạp</option><option value="supervisor">Giám sát ca</option><option value="accounting">Kế toán</option></select>
                 <select value={accountStatusFilter} onChange={e => setAccountStatusFilter(e.target.value as 'all' | 'active' | 'locked')}><option value="all">Mọi trạng thái</option><option value="active">Đang hoạt động</option><option value="locked">Tạm khóa</option></select>
                 <button className="account-refresh-btn" type="button" onClick={loadUsers} title="Tải lại từ Aurora DB"><RefreshCw size={15}/> Làm mới</button>
               </div>
@@ -3058,7 +3121,7 @@ export default function App() {
           ) : (
             <div className="rbac-table-container">
               <div className="rbac-heading">
-                <div><span>CHÍNH SÁCH TRUY CẬP · AURORA_DB</span><h3>Ma trận phân quyền RBAC</h3><p>Mỗi ô xác định quyền thao tác của một vai trò với một phân hệ. Chỉ Admin Tổng được sửa; mọi lần lưu đều có Audit Log.</p></div>
+                <div><span>CHÍNH SÁCH TRUY CẬP · AURORA_DB</span><h3>Ma trận phân quyền RBAC</h3><p>Mỗi ô xác định quyền thao tác của một vai trò với một phân hệ. Chỉ Quản lý tổng được sửa; mọi lần lưu đều có Audit Log.</p></div>
                 <div className="rbac-actions">
                   {rbacEditing ? <><button type="button" className="tms-btn tms-btn-outline" disabled={rbacSaving} onClick={()=>{setRbacEditing(false); void loadRbacMatrix();}}>Hủy</button><button type="button" className="tms-btn tms-btn-primary" disabled={rbacSaving} onClick={saveRbacMatrix}>{rbacSaving ? 'Đang lưu…' : 'Lưu chính sách'}</button></> : <><button type="button" className="tms-btn tms-btn-outline" onClick={()=>void loadRbacMatrix()}><RefreshCw size={15}/> Đồng bộ</button><button type="button" className="tms-btn tms-btn-primary" onClick={()=>setRbacEditing(true)}><Edit size={15}/> Chỉnh sửa</button></>}
                 </div>
@@ -3067,11 +3130,11 @@ export default function App() {
               {rbacLoading ? <div className="rbac-loading">Đang tải chính sách phân quyền từ aurora_db…</div> : <div className="rbac-table-scroll"><table className="rbac-matrix-table">
                 <thead><tr>
                   <th style={{width:'24%'}}>Use Case / Phân hệ</th>
-                  <th><div className="rbac-col-header" style={{color:'#d97706'}}>👑 Admin Tổng</div></th>
-                  <th><div className="rbac-col-header" style={{color:'#2563eb'}}>🏢 Admin Rạp</div></th>
-                  <th><div className="rbac-col-header" style={{color:'#059669'}}>🛡️ Supervisor</div></th>
+                  <th><div className="rbac-col-header" style={{color:'#d97706'}}>👑 Quản lý tổng</div></th>
+                  <th><div className="rbac-col-header" style={{color:'#2563eb'}}>🏢 Quản lý rạp</div></th>
+                  <th><div className="rbac-col-header" style={{color:'#059669'}}>🛡️ Giám sát ca</div></th>
                   <th><div className="rbac-col-header" style={{color:'#7c3aed'}}>📊 Kế Toán</div></th>
-                  <th><div className="rbac-col-header" style={{color:'#be185d'}}>📣 Marketing</div></th>
+                  <th><div className="rbac-col-header" style={{color:'#be185d'}}>📣 Tiếp thị</div></th>
                 </tr></thead>
                 <tbody>
                   {rbacMatrix.map(row => (
@@ -3089,7 +3152,7 @@ export default function App() {
       );
     }
 
-    // CINEMA SYSTEM — toàn bộ chuỗi rạp dành cho Admin Tổng
+    // CINEMA SYSTEM — toàn bộ chuỗi rạp dành cho Quản lý tổng
     if (a === 'cinemas' || a === 'Hệ thống rạp') {
       const overview = cinemaSystemData;
       const selectedCinema = overview?.theaters.find(theater=>Number(theater.id)===Number(selectedCinemaId));
@@ -3128,7 +3191,7 @@ export default function App() {
               {roomSeatMapLoading ? <div className="room-seat-loading"><div className="dashboard-loading-mark"/>Đang tải lịch và sơ đồ ghế…</div> : roomSeatMap && <>
                 <div className="cinema-room-showtimes"><div className="room-section-title"><div><Clock size={17}/><span><b>Lịch chiếu trong ngày</b><small>Chọn suất để xem tình trạng ghế</small></span></div><em>{roomSeatMap.showtimes.length} suất</em></div><div>{roomSeatMap.showtimes.length?roomSeatMap.showtimes.map(showtime=><button type="button" key={showtime.id} className={Number(roomShowtimeId)===Number(showtime.id)?'active':''} onClick={()=>{setRoomShowtimeId(Number(showtime.id));setSelectedRoomSeatIds([]);void loadRoomSeatMap(roomScreenId,cinemaSystemDate,Number(showtime.id));}}><time>{String(showtime.starts_at).slice(11,16)}</time><span><b>{showtime.movie_title}</b><small>{String(showtime.ends_at).slice(11,16)} · {showtime.booked_seats} ghế đặt</small></span></button>):<p><CalendarDays size={18}/> Phòng chưa có suất chiếu trong ngày này.</p>}</div></div>
                 <div className="cinema-system-seat-layout"><div className="room-seat-map-card"><div className="room-section-title"><div><Ticket size={17}/><span><b>{roomSeatMap.selected_showtime?'Sơ đồ ghế theo suất':'Sơ đồ ghế phòng chiếu'}</b><small>{roomSeatMap.selected_showtime?`${roomSeatMap.selected_showtime.movie_title} · ${String(roomSeatMap.selected_showtime.starts_at).slice(11,16)}`:'Chọn suất chiếu để quản lý trạng thái ghế.'}</small></span></div><em>{roomSeatMap.seats.length} ghế</em></div><div className="cinema-screen-shape"><span>MÀN HÌNH</span></div><div className="room-seat-scroll"><div className="room-seat-rows">{systemSeatRows.map(row=><div className="room-seat-row" key={row}><b>{row}</b><div>{roomSeatMap.seats.filter(seat=>seat.seat_row===row).map(seat=><button type="button" key={seat.id} disabled={!roomSeatMap.selected_showtime||seat.seat_status==='booked'||seat.seat_status==='held'||seatLockSaving} className={`room-seat ${seat.seat_type.toLowerCase()} ${seat.seat_status} ${selectedRoomSeatIds.includes(Number(seat.id))?'selected':''}`} onClick={()=>toggleRoomSeat(seat)} title={seat.lock_reason||seat.seat_status}><span>{seat.seat_number}</span></button>)}</div><b>{row}</b></div>)}</div></div><div className="room-seat-legend"><span><i className="available"/>Còn trống</span><span><i className="selected"/>Đang chọn</span><span><i className="booked"/>Đã đặt</span><span><i className="held"/>Đang giữ</span><span><i className="locked"/>Rạp khóa</span><span><i className="vip"/>VIP</span><span><i className="couple"/>Ghế đôi</span></div></div>
-                  <aside className="room-seat-control"><header><ShieldCheck size={20}/><span><small>QUẢN TRỊ TOÀN HỆ THỐNG</small><b>{roomSeatMap.selected_showtime?.movie_title||'Chưa chọn suất chiếu'}</b></span></header>{roomSeatMap.selected_showtime?<><div className="room-seat-summary"><span><small>Còn trống</small><b>{roomSeatMap.summary.available}</b></span><span><small>Đã đặt</small><b>{roomSeatMap.summary.booked}</b></span><span><small>Đang giữ</small><b>{roomSeatMap.summary.held}</b></span><span><small>Rạp khóa</small><b>{roomSeatMap.summary.locked}</b></span></div><div className="room-selection-summary"><small>GHẾ ĐANG CHỌN</small><b>{systemSelectedSeats.length?systemSelectedSeats.map(seat=>seat.seat_row+seat.seat_number).join(', '):'Chưa chọn ghế'}</b><p>Admin Tổng có thể khóa hoặc mở khóa ghế của đúng suất chiếu đang chọn.</p></div>{systemSelectionMode==='lock'&&<label className="room-lock-reason"><span>Lý do khóa ghế</span><textarea rows={3} maxLength={255} value={seatLockReason} onChange={event=>setSeatLockReason(event.target.value)} placeholder="Nhập lý do vận hành…"/></label>}<button type="button" className={`room-seat-action ${systemSelectionMode}`} disabled={!systemSelectedSeats.length||seatLockSaving} onClick={()=>void saveRoomSeatLocks(systemSelectionMode)}>{systemSelectionMode==='unlock'?<><Lock size={16}/> Mở khóa {systemSelectedSeats.length} ghế</>:<><ShieldAlert size={16}/> Khóa {systemSelectedSeats.length} ghế</>}</button></>:<div className="room-selection-summary"><small>HƯỚNG DẪN</small><b>Chọn một suất chiếu</b><p>Tình trạng ghế đặt, giữ và khóa được quản lý độc lập theo từng suất.</p></div>}<footer><span><i/> Đồng bộ Aurora DB</span><small>Phạm vi: {selectedCinema.name}</small></footer></aside>
+                  <aside className="room-seat-control"><header><ShieldCheck size={20}/><span><small>QUẢN TRỊ TOÀN HỆ THỐNG</small><b>{roomSeatMap.selected_showtime?.movie_title||'Chưa chọn suất chiếu'}</b></span></header>{roomSeatMap.selected_showtime?<><div className="room-seat-summary"><span><small>Còn trống</small><b>{roomSeatMap.summary.available}</b></span><span><small>Đã đặt</small><b>{roomSeatMap.summary.booked}</b></span><span><small>Đang giữ</small><b>{roomSeatMap.summary.held}</b></span><span><small>Rạp khóa</small><b>{roomSeatMap.summary.locked}</b></span></div><div className="room-selection-summary"><small>GHẾ ĐANG CHỌN</small><b>{systemSelectedSeats.length?systemSelectedSeats.map(seat=>seat.seat_row+seat.seat_number).join(', '):'Chưa chọn ghế'}</b><p>Quản lý tổng có thể khóa hoặc mở khóa ghế của đúng suất chiếu đang chọn.</p></div>{systemSelectionMode==='lock'&&<label className="room-lock-reason"><span>Lý do khóa ghế</span><textarea rows={3} maxLength={255} value={seatLockReason} onChange={event=>setSeatLockReason(event.target.value)} placeholder="Nhập lý do vận hành…"/></label>}<button type="button" className={`room-seat-action ${systemSelectionMode}`} disabled={!systemSelectedSeats.length||seatLockSaving} onClick={()=>void saveRoomSeatLocks(systemSelectionMode)}>{systemSelectionMode==='unlock'?<><Lock size={16}/> Mở khóa {systemSelectedSeats.length} ghế</>:<><ShieldAlert size={16}/> Khóa {systemSelectedSeats.length} ghế</>}</button></>:<div className="room-selection-summary"><small>HƯỚNG DẪN</small><b>Chọn một suất chiếu</b><p>Tình trạng ghế đặt, giữ và khóa được quản lý độc lập theo từng suất.</p></div>}<footer><span><i/> Đồng bộ Aurora DB</span><small>Phạm vi: {selectedCinema.name}</small></footer></aside>
                 </div>
               </>}
             </div>}
@@ -3157,14 +3220,14 @@ export default function App() {
     }
 
     // ========================================================
-    // TRUNG TÂM ĐIỀU HÀNH VÒNG ĐỜI PHIM (ADMIN TỔNG)
+    // TRUNG TÂM ĐIỀU HÀNH VÒNG ĐỜI PHIM (QUẢN LÝ TỔNG)
     // ========================================================
     if (a === 'movie-management') {
       return <MovieManagementWorkspace apiBase={API_BASE} notify={showSystemNotice} onOpenCatalog={() => setActive('Danh sách phim')} />;
     }
 
     // ========================================================
-    // DANH SÁCH / KHO HỒ SƠ PHIM (USE CASE 5 - ADMIN TỔNG)
+    // DANH SÁCH / KHO HỒ SƠ PHIM (USE CASE 5 - QUẢN LÝ TỔNG)
     // ========================================================
     if (a === 'movies' || a === 'Danh sách phim') {
       const normalizedMovieQuery = movieCatalogSearch.trim().toLocaleLowerCase('vi-VN');
@@ -3283,7 +3346,7 @@ export default function App() {
     }
 
     // ========================================================
-    // MOVIE PLAN VIEWS (ADMIN RẠP - USE CASES 2, 3, 4)
+    // MOVIE PLAN VIEWS (QUẢN LÝ RẠP - USE CASES 2, 3, 4)
     // ========================================================
     if (a === 'movie_plan' || a === 'Xem kế hoạch phim' || a === 'Kế hoạch đang hiệu lực' || a === 'Xác nhận kế hoạch' || a === 'Triển khai phim tại rạp' || a === 'Lịch sử kế hoạch') {
       const myTheaterId = Number(currentUser?.theater_id || 0);
@@ -3373,13 +3436,13 @@ export default function App() {
           <div className="movie-schedule-overview-metrics" aria-label="Tổng quan lịch chiếu"><span><b>{movieCards.length}</b><small>Kế hoạch đang hiệu lực</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_schedule_count||0),0).toLocaleString('vi-VN')}</b><small>Suất đang mở</small></span><span><b>{movieCards.reduce((sum,movie)=>sum+Number(movie.active_screen_count||0),0)}</b><small>Lượt dùng phòng</small></span></div>
           <div className="movie-schedule-overview-actions"><button type="button" className="tms-btn tms-btn-outline" disabled={schedulesLoading} onClick={()=>void loadScheduleMovies(scheduleTheaterFilter)}><RefreshCw size={15}/> Tải lại</button></div>
         </section>
-        <section className="movie-schedule-catalog-head"><div><span>MARKETING → ADMIN TỔNG → ADMIN RẠP → LỊCH CHIẾU</span><h3>Phim đã xác nhận và đang hiệu lực</h3><p>Chỉ hiển thị kế hoạch Marketing đã được Admin Tổng duyệt, phân bổ đúng rạp và được Admin Rạp xác nhận tiếp nhận.</p></div><label className="movie-catalog-search"><Search size={16}/><input value={scheduleSearch} onChange={event=>setScheduleSearch(event.target.value)} placeholder="Tìm phim, mã kế hoạch..."/></label></section>
+        <section className="movie-schedule-catalog-head"><div><span>TIẾP THỊ → QUẢN LÝ TỔNG → QUẢN LÝ RẠP → LỊCH CHIẾU</span><h3>Phim đã xác nhận và đang hiệu lực</h3><p>Chỉ hiển thị kế hoạch tiếp thị đã được Quản lý tổng duyệt, phân bổ đúng rạp và được Quản lý rạp xác nhận tiếp nhận.</p></div><label className="movie-catalog-search"><Search size={16}/><input value={scheduleSearch} onChange={event=>setScheduleSearch(event.target.value)} placeholder="Tìm phim, mã kế hoạch..."/></label></section>
         <section className="movie-schedule-card-grid">
           {movieCards.filter(movie => `${movie.title} ${movie.genre} ${movie.plan_code || ''} ${movie.plan_name || ''}`.toLocaleLowerCase().includes(scheduleSearch.toLocaleLowerCase())).map(movie => <button type="button" className="movie-schedule-card" key={movie.id} onClick={()=>chooseScheduleMovie(Number(movie.id))}>
             <div className="movie-schedule-poster">{movie.poster_url ? <img src={movie.poster_url} alt={`Poster ${movie.title}`}/> : <Film size={34}/>}<i>{movie.age_rating || 'P'}</i></div>
             <div className="movie-schedule-card-body"><div><small>{movie.genre || 'Đang cập nhật thể loại'}</small><h3>{movie.title}</h3><p>{movie.duration_minutes || '—'} phút · {movie.format || '2D'}</p></div><div className="movie-schedule-card-stats"><span><b>{Number(movie.active_schedule_count || 0)}</b> suất mở</span><span><b>{Number(movie.active_screen_count || 0)}</b> phòng</span></div><footer><span>{movie.next_showtime_at ? `Suất gần nhất · ${String(movie.next_showtime_at).slice(0,16).replace('T',' ')}` : movie.plan_code ? `Kế hoạch ${movie.plan_code}` : 'Kế hoạch đã được phân bổ'}</span><b>Xem lịch <ChevronDown size={15}/></b></footer></div>
           </button>)}
-          {!movieCards.length && <div className="movie-schedule-empty"><Film size={32}/><b>Chưa có phim được phân bổ</b><p>Admin Tổng cần duyệt và phân bổ kế hoạch phim cho rạp trước khi phim xuất hiện trong Lịch chiếu.</p></div>}
+          {!movieCards.length && <div className="movie-schedule-empty"><Film size={32}/><b>Chưa có phim được phân bổ</b><p>Quản lý tổng cần duyệt và phân bổ kế hoạch phim cho rạp trước khi phim xuất hiện trong Lịch chiếu.</p></div>}
         </section>
       </div>;
       return (
@@ -3463,7 +3526,7 @@ export default function App() {
           </section>
 
           {screenPreparation && selectedRoom && <section className="screen-readiness-panel">
-            <header><div><span><ShieldCheck size={20}/></span><div><small>BIÊN BẢN KIỂM TRA KỸ THUẬT</small><h3>{screenDisplayName(selectedRoom.name,selectedRoom.id)}</h3><p>{screenPreparation.allocation?.movie_title} · {readinessCompleted}/5 tiêu chí đã xác nhận</p></div></div><em className={Number(selectedRoom.system_ready)===1?'ready':'blocked'}>{Number(selectedRoom.system_ready)===1?'Thiết bị hệ thống đang online':'Cần xử lý trạng thái thiết bị'}</em></header>
+            <header><div><span><ShieldCheck size={20}/></span><div><small>BIÊN BẢN KIỂM TRA KỸ THUẬT</small><h3>{screenDisplayName(selectedRoom.name,selectedRoom.id)}</h3><p>{screenPreparation.allocation?.movie_title} · {readinessCompleted}/5 tiêu chí đã xác nhận</p></div></div><div className="screen-readiness-header-actions"><button type="button" className="screen-select-all" disabled={screenPreparationSaving} onClick={()=>setScreenReadinessForm(current=>{const selectAll=!readinessItems.every(item=>current[item.key]);return readinessItems.reduce((next,item)=>({...next,[item.key]:selectAll}),{...current});})}>{readinessItems.every(item=>screenReadinessForm[item.key])?'Bỏ chọn tất cả':'Tích chọn tất cả'}</button><em className={Number(selectedRoom.system_ready)===1?'ready':'blocked'}>{Number(selectedRoom.system_ready)===1?'Thiết bị hệ thống đang trực tuyến':'Cần xử lý trạng thái thiết bị'}</em></div></header>
             <div className="screen-system-status"><span className={selectedRoom.status==='active'?'ok':''}><i/>{selectedRoom.status==='active'?'Phòng đang hoạt động':'Phòng chưa hoạt động'}</span><span className={selectedRoom.projector_status==='online'?'ok':''}><i/>Máy chiếu: {selectedRoom.projector_status}</span><span className={selectedRoom.sound_system_status==='online'?'ok':''}><i/>Âm thanh: {selectedRoom.sound_system_status}</span><span className={Number(selectedRoom.total_seats)>0?'ok':''}><i/>{selectedRoom.total_seats} ghế đã cấu hình</span></div>
             <div className="screen-readiness-checks">{readinessItems.map(item => { const Icon=item.icon; return <label key={item.key} className={screenReadinessForm[item.key]?'checked':''}><input type="checkbox" checked={screenReadinessForm[item.key]} disabled={screenPreparationSaving} onChange={event=>setScreenReadinessForm(current=>({...current,[item.key]:event.target.checked}))}/><span><Icon size={17}/></span><div><b>{item.title}</b><small>{item.detail}</small></div><CheckCircle2 className="screen-readiness-checkmark" size={18}/></label>; })}</div>
             <label className="screen-readiness-note"><span>Ghi chú biên bản <small>(không bắt buộc)</small></span><textarea rows={3} maxLength={500} value={screenPreparationNote} disabled={screenPreparationSaving} onChange={event=>setScreenPreparationNote(event.target.value)} placeholder="Ví dụ: Đã cân chỉnh âm lượng, thay đèn chỉ dẫn hàng F…"/></label>
@@ -3640,14 +3703,18 @@ export default function App() {
       </div>;
     }
 
-    // Unified transaction and approval workspace. Legacy URLs are retained as
-    // aliases so saved browser links continue to work after the menu merge.
-    if (a === 'transaction_center' || a === 'Giao dịch & Phê duyệt' || a === 'transactions' || a === 'pos_txns' || a === 'Xem giao dịch' || a === 'Lịch sử thanh toán' || a === 'Giao dịch POS' || a === 'refunds' || a === 'approvals' || a === 'Hoàn tiền' || a === 'Hủy giao dịch' || a === 'Nghiệp vụ ngoại lệ') return <TransactionApprovalCenter apiBase={API_BASE} role={role!} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
+    if (a === 'refunds' || a === 'Hoàn tiền') {
+      if (role === 'accounting' || role === 'super_admin') return <AccountingRefunds apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
+      return <TransactionApprovalCenter apiBase={API_BASE} role={role!} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
+    }
+
+    // Transaction and approval workspace for submitting or reviewing requests.
+    if (a === 'transaction_center' || a === 'Giao dịch & Phê duyệt' || a === 'transactions' || a === 'pos_txns' || a === 'Xem giao dịch' || a === 'Lịch sử thanh toán' || a === 'Giao dịch POS' || a === 'approvals' || a === 'Hủy giao dịch' || a === 'Nghiệp vụ ngoại lệ') return <TransactionApprovalCenter apiBase={API_BASE} role={role!} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
     // PRICING
     if (a === 'pricing' || a === 'Chính sách giá chung' || a === 'Áp dụng giá vé') return (
       <div className="pricing-policy-page">
-        <section className="pricing-guide"><span><Clock size={17}/></span><div><b>Khung giờ được áp dụng</b><p><strong>Sáng</strong> trước 12:00 · <strong>Tiêu chuẩn</strong> 12:00–17:59 · <strong>Buổi tối</strong> từ 18:00. Giá được hệ thống chọn theo ngày chiếu.</p></div><em>{role === 'super_admin' ? 'Bạn có quyền ban hành giá' : 'Bảng giá do Admin Tổng ban hành'}</em></section>
+        <section className="pricing-guide"><span><Clock size={17}/></span><div><b>Khung giờ được áp dụng</b><p><strong>Sáng</strong> trước 12:00 · <strong>Tiêu chuẩn</strong> 12:00–17:59 · <strong>Buổi tối</strong> từ 18:00. Giá được hệ thống chọn theo ngày chiếu.</p></div><em>{role === 'super_admin' ? 'Bạn có quyền ban hành giá' : 'Bảng giá do Quản lý tổng ban hành'}</em></section>
         <section className="pricing-policy-card">
           <div className="pricing-card-heading"><div><h3>Bảng giá vé</h3><p>Giá áp dụng cho từng vé; vé ghế đôi tính theo cặp.</p></div><div className="pricing-heading-tools"><div className="pricing-legends"><i className="weekday"/>Ngày thường<i className="weekend"/>Cuối tuần<i className="holiday"/>Ngày lễ</div>{role === 'super_admin' && <button type="button" className="tms-btn tms-btn-primary pricing-create-button" onClick={openPricingCreate}><Plus size={16}/> Tạo loại vé</button>}<button type="button" className="tms-btn tms-btn-outline" onClick={loadPricingPolicies}><RefreshCw size={15}/> Đồng bộ giá</button></div></div>
           {pricingLoading ? <div className="pricing-empty">Đang đồng bộ chính sách giá từ Aurora DB…</div> : pricingTypes.length ? <div className="pricing-table-scroll"><table className="pricing-policy-table"><thead><tr><th rowSpan={2}>Loại vé</th><th colSpan={3} className="weekday">Ngày thường</th><th colSpan={3} className="weekend">Cuối tuần</th><th colSpan={3} className="holiday">Ngày lễ</th><th rowSpan={2}>Thao tác</th></tr><tr>{['Sáng','Tiêu chuẩn','Tối','Sáng','Tiêu chuẩn','Tối','Sáng','Tiêu chuẩn','Tối'].map((label, index)=><th key={`${label}-${index}`}>{label}</th>)}</tr></thead><tbody>{pricingTypes.map(ticket => <tr key={ticket.id}><td><b>{ticket.name}</b><small>{ticket.code}{ticket.code === 'TICKET_COUPLE' ? ' · / cặp' : ''}</small></td>{(['weekday','weekend','holiday'] as const).flatMap(day => (['morning','standard','evening'] as const).map(slot => { const value = Number(ticket.matrix?.[day]?.[slot] ?? 0); return <td key={`${day}-${slot}`} className={value < 0 ? 'unavailable' : value === 0 ? 'free' : ''}>{value < 0 ? 'Không áp dụng' : value === 0 ? 'Miễn phí' : `${value.toLocaleString('vi-VN')} ₫`}</td>; }))}<td>{role==='super_admin'?<button type="button" className="pricing-edit-button" onClick={()=>openPricingEditor(ticket)}><Edit size={14}/>{isStaffTicket(ticket) ? 'Xem quy định' : 'Chỉnh giá'}</button>:<span className="pricing-readonly">Chỉ xem</span>}</td></tr>)}</tbody></table></div> : <div className="pricing-empty">Chưa có dữ liệu giá vé. Hãy đồng bộ lại Aurora DB.</div>}
@@ -3657,13 +3724,13 @@ export default function App() {
 
     // PROMOTIONS & CTKM
     if (role === 'super_admin' && (a === 'promotions' || a === 'Chương trình khuyến mãi' || a === 'Quản lý CTKM hệ thống')) return <PromotionManagementWorkspace apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
-    if (role === 'cinema_admin' && (a === 'promotions' || a === 'Voucher / CTKM' || a === 'Voucher tại rạp' || a === 'Tiếp nhận CTKM' || a === 'Triển khai CTKM' || a === 'Đề xuất điều chỉnh' || a === 'Tiếp nhận & triển khai CTKM')) return <TheaterPromotionWorkspace apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
+    if (role === 'cinema_admin' && (a === 'promotions' || a === 'Mã ưu đãi / CTKM' || a === 'Mã ưu đãi tại rạp' || a === 'Tiếp nhận CTKM' || a === 'Triển khai CTKM' || a === 'Đề xuất điều chỉnh' || a === 'Tiếp nhận & triển khai CTKM')) return <TheaterPromotionWorkspace apiBase={API_BASE} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
     // PRODUCT MASTER DATA & THEATER DISTRIBUTION PLANS
     if (a === 'products' || a === 'Hàng hóa' || a === 'catalog' || a === 'Danh mục dùng chung') return <ProductCatalogManagement apiBase={API_BASE} role={role!} theaterName={currentUser?.theater_name} notify={showSystemNotice} requestConfirm={requestSystemConfirmation}/>;
 
     // EMS PAYROLL (accounting / super_admin / cinema_admin) — must precede generic reports check
-    if (a === 'ems_payroll' || a === 'Quỹ lương nhân sự') return <PayrollAccountingWorkspace apiBase={API_BASE} role={role!} notify={showSystemNotice}/>;
+    if (a === 'ems_payroll' || a === 'Quỹ lương nhân sự') return <PayrollAccountingWorkspace apiBase={API_BASE} canPay={canPerform('payroll','approve')} notify={showSystemNotice}/>;
 
     // REPORTS
     if (rbacModuleForView(a, role) === 'reports') {
@@ -3841,7 +3908,7 @@ export default function App() {
         {/* PAGE CONTENT */}
         <div className="content">
           {/* Page heading */}
-          {active !== 'transaction_center' && <div className="heading">
+          {active !== 'transaction_center' && !(active === 'refunds' && (role === 'accounting' || role === 'super_admin')) && <div className="heading">
             <div>
               <h1>{pageTitleFor(active, role)}</h1>
             </div>
@@ -3915,7 +3982,7 @@ export default function App() {
                 <section className="pricing-create-db-note"><ShieldCheck size={18}/><div><b>Lưu an toàn vào Aurora DB</b><p>Thông tin vé, 9 mức giá và lịch sử ban hành được ghi trong cùng một giao dịch dữ liệu.</p></div></section>
               </aside>
             </div>
-            <footer className="tms-modal-footer pricing-create-footer"><span><ShieldCheck size={15}/> Chỉ Admin Tổng có quyền tạo và ban hành loại vé.</span><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>{setShowPricingCreate(false);setPricingCreateError('');}}>Hủy</button><button type="submit" className="tms-btn tms-btn-primary" disabled={pricingSaving}><Plus size={16}/>{pricingSaving ? 'Đang ghi vào Aurora DB…' : 'Tạo & ban hành vé'}</button></div></footer>
+            <footer className="tms-modal-footer pricing-create-footer"><span><ShieldCheck size={15}/> Chỉ Quản lý tổng có quyền tạo và ban hành loại vé.</span><div><button type="button" className="tms-btn tms-btn-outline" onClick={()=>{setShowPricingCreate(false);setPricingCreateError('');}}>Hủy</button><button type="submit" className="tms-btn tms-btn-primary" disabled={pricingSaving}><Plus size={16}/>{pricingSaving ? 'Đang ghi vào Aurora DB…' : 'Tạo & ban hành vé'}</button></div></footer>
           </form>
         </div>
       )}
@@ -3953,7 +4020,7 @@ export default function App() {
                       </div>
                       {!scheduleForm.id && <div className="schedule-date-quick"><span>Chọn nhanh</span><button type="button" className={scheduleForm.show_date===localIsoDate()?'active':''} onClick={()=>applyScheduleDate(localIsoDate())}>Hôm nay</button><button type="button" className={scheduleForm.show_date===localIsoDate(1)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(1))}>Ngày mai</button><button type="button" className={scheduleForm.show_date===localIsoDate(2)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(2))}>Sau 2 ngày</button><button type="button" className={scheduleForm.show_date===localIsoDate(7)?'active':''} onClick={()=>applyScheduleDate(localIsoDate(7))}>Sau 7 ngày</button></div>}
                     </div>
-                    <div className="schedule-time-slot-list">{scheduleForm.time_slots.map((slot, index) => { const availability=scheduleSlotAvailability[slot.key]; const scheduleRooms=getScheduleScreens(); const selectedTimeChecked=availability?.requested?.start===slot.start_time&&Number(availability.screen?.id||0)===Number(slot.screen_id); return <div className={`schedule-time-slot-row ${selectedTimeChecked&&!availability?.requested?.available?'conflict':''}`} key={slot.key}><span className="schedule-time-slot-number">{index + 1}</span><div><label className="tms-form-label">Phòng chiếu <em>*</em></label><select required className="tms-form-select" value={slot.screen_id || 0} onChange={e => { const screenId=Number(e.target.value); delete scheduleSlotManuallyEdited.current[slot.key]; setScheduleSlotAvailability(current=>{const next={...current};delete next[slot.key];return next;}); const slots=scheduleForm.time_slots.map(item=>item.key===slot.key?{...item,screen_id:screenId}:item); setScheduleForm({...scheduleForm,time_slots:slots,screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean)))}); }}><option value={0} disabled>Chọn phòng</option>{scheduleRooms.map(s=><option key={s.id} value={s.id}>{screenDisplayName(s.name,s.id)} · {s.total_seats} ghế</option>)}</select><small>{scheduleRooms.find(s=>Number(s.id)===Number(slot.screen_id))?.screen_type || 'Phòng đang hoạt động'}</small></div><div><label className="tms-form-label">Giờ bắt đầu <em>*</em></label><div className="schedule-clock-control"><select aria-label="Giờ bắt đầu" value={String(slot.start_time).slice(0,2)} onChange={event=>updateScheduleSlotStart(slot.key,`${event.target.value}:${String(slot.start_time).slice(3,5)}`)}>{Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=><option key={hour}>{hour}</option>)}</select><i>:</i><select aria-label="Phút bắt đầu" value={String(slot.start_time).slice(3,5)} onChange={event=>updateScheduleSlotStart(slot.key,`${String(slot.start_time).slice(0,2)}:${event.target.value}`)}>{Array.from(new Set([...Array.from({length:12},(_,minute)=>String(minute*5).padStart(2,'0')),String(slot.start_time).slice(3,5)])).sort().map(minute=><option key={minute}>{minute}</option>)}</select><b>24H</b></div><small>Định dạng 24 giờ</small>{selectedTimeChecked&&!availability?.requested?.available?<span className="schedule-slot-conflict"><AlertTriangle size={12}/> Giờ này bị trùng{availability?.suggested&&<button type="button" onClick={()=>acceptScheduleSuggestion(slot.key,availability.suggested!)}>Dùng {availability.suggested.start}–{availability.suggested.end}</button>}</span>:availability?.occupied?.length?<span className="schedule-busy-slots">Đã bận: {availability.occupied.filter(item=>item.source==='saved').map(item=>`${item.start}–${item.end}`).join(', ') || 'suất đang thêm'}</span>:<span className="schedule-busy-slots free">Phòng còn trống trong ngày</span>}</div><div><label className="tms-form-label">Giờ kết thúc tự động</label><output>{slot.end_time}</output><small>{scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id))?.duration_minutes || 0} phút</small></div>{!scheduleForm.id && <button type="button" className="schedule-time-slot-remove" disabled={scheduleForm.time_slots.length === 1} aria-label="Xóa suất chiếu" onClick={() => { const slots = scheduleForm.time_slots.filter(item => item.key !== slot.key); setScheduleForm({...scheduleForm, time_slots:slots, screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean))), start_time:slots[0].start_time, end_time:slots[0].end_time}); }}><Trash2 size={15}/></button>}</div>; })}</div>
+                    <div className="schedule-time-slot-list">{scheduleForm.time_slots.map((slot, index) => { const availability=scheduleSlotAvailability[slot.key]; const scheduleRooms=getScheduleScreens(); const selectedTimeChecked=availability?.requested?.start===slot.start_time&&Number(availability.screen?.id||0)===Number(slot.screen_id); return <div className={`schedule-time-slot-row ${selectedTimeChecked&&!availability?.requested?.available?'conflict':''}`} key={slot.key}><span className="schedule-time-slot-number">{index + 1}</span><div><label className="tms-form-label">Phòng chiếu <em>*</em></label><select required className="tms-form-select" value={slot.screen_id || 0} onChange={e => { const screenId=Number(e.target.value); delete scheduleSlotManuallyEdited.current[slot.key]; setScheduleSlotAvailability(current=>{const next={...current};delete next[slot.key];return next;}); const slots=scheduleForm.time_slots.map(item=>item.key===slot.key?{...item,screen_id:screenId}:item); setScheduleForm({...scheduleForm,time_slots:slots,screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean)))}); }}><option value={0} disabled>{scheduleRooms.length ? 'Chọn phòng đã kiểm tra' : 'Chưa có phòng đã kiểm tra trong Triển khai phim'}</option>{scheduleRooms.map(s=><option key={s.id} value={s.id}>{screenDisplayName(s.name,s.id)} · {s.total_seats} ghế</option>)}</select><small>{scheduleRooms.find(s=>Number(s.id)===Number(slot.screen_id))?.screen_type || 'Phòng đang hoạt động'}</small></div><div><label className="tms-form-label">Giờ bắt đầu <em>*</em></label><div className="schedule-clock-control"><select aria-label="Giờ bắt đầu" value={String(slot.start_time).slice(0,2)} onChange={event=>updateScheduleSlotStart(slot.key,`${event.target.value}:${String(slot.start_time).slice(3,5)}`)}>{Array.from({length:24},(_,hour)=>String(hour).padStart(2,'0')).map(hour=><option key={hour}>{hour}</option>)}</select><i>:</i><select aria-label="Phút bắt đầu" value={String(slot.start_time).slice(3,5)} onChange={event=>updateScheduleSlotStart(slot.key,`${String(slot.start_time).slice(0,2)}:${event.target.value}`)}>{Array.from(new Set([...Array.from({length:12},(_,minute)=>String(minute*5).padStart(2,'0')),String(slot.start_time).slice(3,5)])).sort().map(minute=><option key={minute}>{minute}</option>)}</select><b>24H</b></div><small>Định dạng 24 giờ</small>{selectedTimeChecked&&!availability?.requested?.available?<span className="schedule-slot-conflict"><AlertTriangle size={12}/> Giờ này bị trùng{availability?.suggested&&<button type="button" onClick={()=>acceptScheduleSuggestion(slot.key,availability.suggested!)}>Dùng {availability.suggested.start}–{availability.suggested.end}</button>}</span>:availability?.occupied?.length?<span className="schedule-busy-slots">Đã bận: {availability.occupied.filter(item=>item.source==='saved').map(item=>`${item.start}–${item.end}`).join(', ') || 'suất đang thêm'}</span>:<span className="schedule-busy-slots free">Phòng còn trống trong ngày</span>}</div><div><label className="tms-form-label">Giờ kết thúc tự động</label><output>{slot.end_time}</output><small>{scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id))?.duration_minutes || 0} phút</small></div>{!scheduleForm.id && <button type="button" className="schedule-time-slot-remove" disabled={scheduleForm.time_slots.length === 1} aria-label="Xóa suất chiếu" onClick={() => { const slots = scheduleForm.time_slots.filter(item => item.key !== slot.key); setScheduleForm({...scheduleForm, time_slots:slots, screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean))), start_time:slots[0].start_time, end_time:slots[0].end_time}); }}><Trash2 size={15}/></button>}</div>; })}</div>
                     {!scheduleForm.id && <button type="button" className="schedule-time-slot-add" onClick={addAutomaticScheduleSlot}><Plus size={15}/> Thêm suất chiếu</button>}
                     <div className="schedule-section-heading pricing"><DollarSign size={16}/><div><b>Loại vé và ghi chú vận hành</b><small>Chọn loại vé áp dụng cho suất chiếu và thêm ghi chú khi cần.</small></div></div>
                     <div className="schedule-editor-grid"><div className="tms-form-group ticket-type-picker"><div className="ticket-type-picker-heading"><label className="tms-form-label">Loại vé áp dụng <em>*</em></label><button type="button" className={allAvailableScheduleTicketsSelected ? 'all-selected' : ''} disabled={!ticketTypesList.some(ticket => isTicketAvailableForSchedule(ticket, scheduleForm.show_date, scheduleForm.start_time))} onClick={toggleAllScheduleTicketTypes}><Check size={13}/>{allAvailableScheduleTicketsSelected ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</button></div><div className="ticket-type-select-list">{ticketTypesList.length ? ticketTypesList.map(ticketType => { const available = isTicketAvailableForSchedule(ticketType, scheduleForm.show_date, scheduleForm.start_time); const effectivePrice = getEffectiveTicketPrice(ticketType, scheduleForm.show_date, scheduleForm.start_time); return <label key={ticketType.id} className={`${scheduleForm.ticket_type_ids.includes(Number(ticketType.id)) ? 'selected' : ''} ${available ? '' : 'disabled'}`}><input type="checkbox" disabled={!available} checked={scheduleForm.ticket_type_ids.includes(Number(ticketType.id))} onChange={() => { const checked = scheduleForm.ticket_type_ids.includes(Number(ticketType.id)); const nextIds = checked ? scheduleForm.ticket_type_ids.filter(id => id !== Number(ticketType.id)) : [...scheduleForm.ticket_type_ids, Number(ticketType.id)]; const selectedPrices = ticketTypesList.filter(item => nextIds.includes(Number(item.id))).map(item => getEffectiveTicketPrice(item, scheduleForm.show_date, scheduleForm.start_time)); setScheduleForm({...scheduleForm, ticket_type_ids:nextIds, ticket_price:selectedPrices.length ? Math.min(...selectedPrices) : 0}); }}/><span><b>{ticketType.name}</b><small>{available ? ticketType.code : `${ticketType.code} · Không áp dụng`}</small></span><strong>{available ? effectivePrice === 0 ? 'Miễn phí' : `${effectivePrice.toLocaleString('vi-VN')} ₫` : '—'}</strong><Check size={15}/></label>; }) : <span className="ticket-type-loading">Chưa có loại vé hoạt động trong Aurora DB.</span>}</div></div><div className="tms-form-group"><label className="tms-form-label">Ghi chú vận hành</label><input maxLength={500} className="tms-form-input" value={scheduleForm.operational_note} onChange={e => setScheduleForm({...scheduleForm,operational_note:e.target.value})} placeholder="Ví dụ: Ưu tiên quầy vé 1, kiểm tra kính 3D"/></div></div>
@@ -4068,17 +4135,17 @@ export default function App() {
                 return <>
                   <section className="deployment-detail-hero">
                     <div className="deployment-detail-poster">{plan.poster_url ? <img src={plan.poster_url} alt={`Poster ${plan.movie_title}`} /> : <Film size={38} />}</div>
-                    <div className="deployment-detail-summary"><span className="deployment-detail-eyebrow">{plan.plan_code || `PHÂN BỔ #${plan.id}`}</span><h2>{plan.movie_title}</h2><p>{plan.original_title || 'Thông tin phim được Admin Tổng phân bổ cho rạp.'}</p><div><span>{plan.plan_format || plan.preferred_screen_types}</span><span>{plan.age_rating || 'Chưa phân loại'}</span><span>{plan.duration_minutes ? `${plan.duration_minutes} phút` : 'Thời lượng đang cập nhật'}</span></div></div>
+                    <div className="deployment-detail-summary"><span className="deployment-detail-eyebrow">{plan.plan_code || `PHÂN BỔ #${plan.id}`}</span><h2>{plan.movie_title}</h2><p>{plan.original_title || 'Thông tin phim được Quản lý tổng phân bổ cho rạp.'}</p><div><span>{plan.plan_format || plan.preferred_screen_types}</span><span>{plan.age_rating || 'Chưa phân loại'}</span><span>{plan.duration_minutes ? `${plan.duration_minutes} phút` : 'Thời lượng đang cập nhật'}</span></div></div>
                     <div className="deployment-progress"><small>TIẾN ĐỘ CHUẨN BỊ</small><strong>{progress}%</strong><div><i style={{ width: `${progress}%` }} /></div><span>{completedTasks}/{deploymentDetail.tasks.length} đầu việc hoàn tất</span></div>
                   </section>
 
                   <section className="deployment-detail-grid">
-                    <article className="deployment-detail-card plan"><header><CalendarCheck size={17} /><div><b>Kế hoạch cần triển khai</b><span>Chỉ tiêu do Admin Tổng ban hành</span></div></header><dl>
+                    <article className="deployment-detail-card plan"><header><CalendarCheck size={17} /><div><b>Kế hoạch cần triển khai</b><span>Chỉ tiêu do Quản lý tổng ban hành</span></div></header><dl>
                       <div><dt>Rạp triển khai</dt><dd>{plan.theater_name}</dd></div><div><dt>Thời gian áp dụng</dt><dd>{plan.allocated_start_date} — {plan.allocated_end_date}</dd></div>
                       <div><dt>Chỉ tiêu suất chiếu</dt><dd className="accent">Tối thiểu {plan.min_screenings_per_day} suất/ngày</dd></div><div><dt>Phòng chiếu ưu tiên</dt><dd>{plan.preferred_screen_types}</dd></div>
                       <div><dt>Độ ưu tiên</dt><dd>{plan.priority_level === 'blockbuster' ? 'Bom tấn' : plan.priority_level === 'high' ? 'Ưu tiên cao' : plan.priority_level === 'medium' ? 'Tiêu chuẩn' : 'Thông thường'}</dd></div><div><dt>Trạng thái tiếp nhận</dt><dd className="success">{plan.status === 'confirmed' ? 'Đã xác nhận tiếp nhận' : plan.status === 'deploying' ? 'Đang triển khai' : 'Chờ xác nhận'}</dd></div>
                     </dl></article>
-                    <article className="deployment-detail-card direction"><header><Target size={17} /><div><b>Định hướng phát hành</b><span>Ghi chú và yêu cầu từ kế hoạch</span></div></header><p>{plan.plan_note || 'Chưa có ghi chú bổ sung. Thực hiện theo chỉ tiêu suất chiếu, thời gian và phòng chiếu ưu tiên đã được phân bổ.'}</p><div className="deployment-detail-owner"><UserCheck size={15} /><span>Ban hành bởi <b>{plan.plan_created_by || 'Admin Tổng'}</b></span></div></article>
+                    <article className="deployment-detail-card direction"><header><Target size={17} /><div><b>Định hướng phát hành</b><span>Ghi chú và yêu cầu từ kế hoạch</span></div></header><p>{plan.plan_note || 'Chưa có ghi chú bổ sung. Thực hiện theo chỉ tiêu suất chiếu, thời gian và phòng chiếu ưu tiên đã được phân bổ.'}</p><div className="deployment-detail-owner"><UserCheck size={15} /><span>Ban hành bởi <b>{plan.plan_created_by || 'Quản lý tổng'}</b></span></div></article>
                   </section>
 
                   <section className="deployment-detail-card movie"><header><Film size={17} /><div><b>Thông tin phim</b><span>Hồ sơ sử dụng để vận hành và tư vấn khách hàng</span></div></header><p className="deployment-movie-description">{plan.description || plan.plot_details || 'Nội dung phim đang được cập nhật trong kho Aurora DB.'}</p><div className="deployment-movie-facts">{movieFacts.map((fact: any) => <div key={fact[0]}><small>{fact[0]}</small><b>{fact[1]}</b></div>)}</div></section>
@@ -4086,7 +4153,9 @@ export default function App() {
                   <section className="deployment-detail-card checklist"><header><CheckCircle2 size={17} /><div><b>Điều kiện triển khai tại rạp</b><span>Mỗi trạng thái được đối chiếu trực tiếp từ dữ liệu vận hành trong Aurora DB.</span></div></header><div className="deployment-task-list">{deploymentDetail.tasks.map((task: any, index: number) => {
                     const completedActionLabels: Record<string,string> = { review_assets:'Xem hồ sơ', prepare_screens:'Xem biên bản', create_showtimes:'Xem lịch chiếu', brief_team:'Gửi lại phân công' };
                     const actionLabel = task.status === 'completed' ? completedActionLabels[task.task_key] : task.action_label;
-                    return <div key={task.task_key} className={task.status === 'completed' ? 'done' : ''}><span className="deployment-task-status" aria-label={task.status === 'completed' ? 'Đã hoàn thành' : 'Chưa hoàn thành'}>{task.status === 'completed' ? <Check size={15} /> : <span>{index + 1}</span>}</span><p><b>{task.task_name}</b><span>{task.task_description}</span><em className={task.status === 'completed' ? '' : 'pending'}>{task.evidence}</em>{task.status === 'completed' && task.updated_at && <small className="deployment-task-meta">Đối chiếu gần nhất: {task.updated_at}</small>}</p>{actionLabel && <button type="button" className="deployment-task-action" onClick={() => handleDeploymentTaskAction(task)}>{actionLabel}</button>}</div>;
+                    const screensPrepared = deploymentDetail.tasks.some((t: any) => t.task_key === 'prepare_screens' && t.status === 'completed');
+                    const blockedByRooms = task.task_key === 'create_showtimes' && !screensPrepared;
+                    return <div key={task.task_key} className={task.status === 'completed' ? 'done' : ''}><span className="deployment-task-status" aria-label={task.status === 'completed' ? 'Đã hoàn thành' : 'Chưa hoàn thành'}>{task.status === 'completed' ? <Check size={15} /> : <span>{index + 1}</span>}</span><p><b>{task.task_name}</b><span>{task.task_description}</span><em className={task.status === 'completed' ? '' : 'pending'}>{blockedByRooms ? 'Cần hoàn thành bước 2 (Kiểm tra kỹ thuật phòng chiếu) trước khi xếp lịch.' : task.evidence}</em>{task.status === 'completed' && task.updated_at && <small className="deployment-task-meta">Đối chiếu gần nhất: {task.updated_at}</small>}</p>{actionLabel && <button type="button" className="deployment-task-action" disabled={blockedByRooms} title={blockedByRooms ? 'Hoàn thành bước Kiểm tra phòng chiếu trước' : undefined} style={blockedByRooms ? { opacity: 0.45, cursor: 'not-allowed' } : undefined} onClick={() => !blockedByRooms && handleDeploymentTaskAction(task)}>{actionLabel}</button>}</div>;
                   })}</div></section>
                 </>;
               })() : <div className="deployment-detail-loading"><AlertTriangle size={26} /><b>Không có dữ liệu kế hoạch để hiển thị.</b></div>}
@@ -4268,6 +4337,64 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* TMS Mobile App Bottom Navigation Bar (< 768px only, hidden on PC) */}
+      <nav className="tms-mobile-bottom-nav" aria-label="Điều hướng nhanh TMS">
+        <button
+          type="button"
+          className={active === 'dashboard' ? 'active' : ''}
+          onClick={() => setActive('dashboard')}
+        >
+          <Home size={19} />
+          <span>Tổng quan</span>
+        </button>
+        {currentUser?.role === 'super_admin' ? (
+          <>
+            <button
+              type="button"
+              className={active === 'cinemas' ? 'active' : ''}
+              onClick={() => setActive('cinemas')}
+            >
+              <Building2 size={19} />
+              <span>Hệ thống rạp</span>
+            </button>
+            <button
+              type="button"
+              className={active === 'movies' ? 'active' : ''}
+              onClick={() => setActive('movies')}
+            >
+              <Film size={19} />
+              <span>Phim</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              type="button"
+              className={active === 'schedules' || active === 'showtimes' ? 'active' : ''}
+              onClick={() => setActive(allowedTmsViews(currentUser?.role || 'cinema_admin').has('schedules') ? 'schedules' : 'showtimes')}
+            >
+              <CalendarDays size={19} />
+              <span>Lịch chiếu</span>
+            </button>
+            <button
+              type="button"
+              className={active === 'screens' || active === 'Phòng chiếu' ? 'active' : ''}
+              onClick={() => setActive(allowedTmsViews(currentUser?.role || 'cinema_admin').has('screens') ? 'screens' : 'dashboard')}
+            >
+              <Monitor size={19} />
+              <span>Phòng chiếu</span>
+            </button>
+          </>
+        )}
+        <button
+          type="button"
+          className={sidebarOpen ? 'active' : ''}
+          onClick={() => setSidebarOpen((open) => !open)}
+        >
+          <Menu size={19} />
+          <span>Menu</span>
+        </button>
+      </nav>
     </div>
   );
 }

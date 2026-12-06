@@ -258,7 +258,7 @@ a { color: inherit; text-decoration: none; }
 
 /* Theater profile v2 */
 .theater-profile-v2 { min-height: calc(100vh - 96px); padding: 30px 22px 55px; background: linear-gradient(180deg,#eef3f8,#f6f8fb 420px,#f3f6f9); color: #0d1b2e; }.theater-profile-v2 button,.theater-profile-v2 a { font: inherit; }.theater-profile-shell { max-width: 1220px; margin: 0 auto; }
-.theater-profile-heading { display: grid; grid-template-columns: minmax(0,1fr) minmax(420px,.75fr); gap: 40px; align-items: end; margin-bottom: 20px; }.theater-profile-heading > div:first-child > span { display: inline-flex; align-items: center; gap: 7px; color: #f4c04a; font-size: 9.5px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }.theater-profile-heading h1 { margin: 10px 0 7px; color: #0d1b2e; font-size: 34px; line-height: 1.1; letter-spacing: -.045em; }.theater-profile-heading p { max-width: 670px; margin: 0; color: #718297; font-size: 11.5px; line-height: 1.6; }.theater-profile-picker { display: flex; justify-content: flex-end; gap: 7px; overflow-x: auto; padding-bottom: 2px; }.theater-profile-picker button { flex: 0 0 auto; min-width: 97px; min-height: 47px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 8px 11px; border: 1px solid #dbe3ec; border-radius: 10px; background: #fff; color: #435970; cursor: pointer; text-align: left; }.theater-profile-picker button span { font-size: 9px; font-weight: 800; }.theater-profile-picker button small { margin-top: 2px; color: #93a0af; font-size: 7.5px; }.theater-profile-picker button.active { border-color: #0d1b2e; background: #0d1b2e; color: #f4c04a; box-shadow: 0 7px 15px rgba(13,27,46,.15); }.theater-profile-picker button.active small { color: #9fb2c5; }
+.theater-profile-heading { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 24px; align-items: end; margin-bottom: 20px; }.theater-profile-heading > div:first-child > span { display: inline-flex; align-items: center; gap: 7px; color: #f4c04a; font-size: 9.5px; font-weight: 850; letter-spacing: .1em; text-transform: uppercase; }.theater-profile-heading h1 { margin: 10px 0 7px; color: #0d1b2e; font-size: 34px; line-height: 1.1; letter-spacing: -.045em; }.theater-profile-heading p { max-width: 670px; margin: 0; color: #718297; font-size: 11.5px; line-height: 1.6; }.theater-profile-picker { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; max-width: 620px; padding-bottom: 2px; }.theater-profile-picker button { flex: 0 0 auto; min-width: 97px; min-height: 47px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; padding: 8px 11px; border: 1px solid #dbe3ec; border-radius: 10px; background: #fff; color: #435970; cursor: pointer; text-align: left; }.theater-profile-picker button span { font-size: 9px; font-weight: 800; }.theater-profile-picker button small { margin-top: 2px; color: #93a0af; font-size: 7.5px; }.theater-profile-picker button.active { border-color: #0d1b2e; background: #0d1b2e; color: #f4c04a; box-shadow: 0 7px 15px rgba(13,27,46,.15); }.theater-profile-picker button.active small { color: #9fb2c5; }
 .theater-profile-hero { position: relative; min-height: 365px; display: flex; align-items: flex-end; justify-content: space-between; gap: 30px; overflow: hidden; border-radius: 22px; background: radial-gradient(circle at 83% 20%,#0d1b2e,#0d1b2e 58%); color: #fff; box-shadow: 0 20px 44px rgba(13,27,46,.19); isolation: isolate; }.theater-profile-hero > img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }.theater-profile-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,rgba(13,27,46,.98),rgba(13,27,46,.86) 55%,rgba(13,27,46,.48)),linear-gradient(0deg,rgba(13,27,46,.7),transparent 65%); }.theater-profile-hero.loading { opacity: .75; }.theater-profile-hero-copy { max-width: 720px; padding: 40px; }.theater-profile-live { display: inline-flex; align-items: center; gap: 7px; color: #bcd1e4; font-size: 8.5px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }.theater-profile-live i { width: 7px; height: 7px; border-radius: 50%; background: #43d39a; box-shadow: 0 0 0 4px rgba(67,211,154,.13); }.theater-profile-hero-copy > small { display: flex; align-items: center; gap: 6px; margin-top: 19px; color: #f4c04a; font-size: 9px; font-weight: 800; text-transform: uppercase; }.theater-profile-hero h2 { margin: 10px 0 8px; color: #fff; font-size: 43px; line-height: 1.05; letter-spacing: -.045em; }.theater-profile-hero-copy > p { max-width: 610px; margin: 0; color: #c4d2df; font-size: 13px; line-height: 1.65; }.theater-profile-address { display: flex; align-items: flex-start; gap: 7px; margin-top: 14px; color: #aebfd0; font-size: 10px; }.theater-profile-address svg { flex-shrink: 0; color: #f4c04a; }.theater-profile-actions { display: flex; gap: 9px; margin-top: 20px; }.theater-profile-actions button,.theater-profile-actions a { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; border-radius: 9px; cursor: pointer; font-size: 9.5px; font-weight: 850; text-decoration: none; }.theater-profile-actions button { border: 1px solid #f4c04a; background: #f4c04a; color: #0d1b2e; }.theater-profile-actions a { border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; backdrop-filter: blur(8px); }
 .theater-profile-facts { width: 218px; flex: 0 0 218px; margin: 0 28px 28px 0; overflow: hidden; border: 1px solid rgba(255,255,255,.15); border-radius: 14px; background: rgba(13,27,46,.78); backdrop-filter: blur(12px); }.theater-profile-facts > div { min-height: 62px; display: flex; align-items: center; gap: 10px; padding: 10px 15px; border-bottom: 1px solid rgba(255,255,255,.09); box-sizing: border-box; }.theater-profile-facts > div:last-child { border: 0; }.theater-profile-facts svg { width: 17px; color: #f4c04a; }.theater-profile-facts span { display: flex; flex-direction: column; color: #8fa5ba; font-size: 8px; }.theater-profile-facts b { color: #fff; font-size: 14px; }
 .theater-profile-metrics { display: grid; grid-template-columns: repeat(5,1fr); gap: 1px; margin: 16px 0; overflow: hidden; border: 1px solid #dfe6ee; border-radius: 15px; background: #e5ebf2; box-shadow: 0 8px 22px rgba(13,27,46,.05); }.theater-profile-metrics > div { min-height: 76px; display: flex; align-items: center; gap: 10px; padding: 13px 16px; background: #fff; }.theater-profile-metrics svg { width: 18px; color: #f4c04a; }.theater-profile-metrics span { display: flex; flex-direction: column; gap: 3px; }.theater-profile-metrics small { color: #8290a1; font-size: 8px; }.theater-profile-metrics b { color: #0d1b2e; font-size: 14px; }
@@ -432,7 +432,7 @@ a { color: inherit; text-decoration: none; }
 .aurora-cinema-screen:before{position:absolute;inset:0 0 auto;height:28px;border-top:4px solid #70a6e3;border-radius:50%;background:linear-gradient(180deg,rgba(105,164,230,.24),rgba(105,164,230,.04) 58%,transparent);filter:drop-shadow(0 8px 7px rgba(57,112,177,.12));content:""}
 .aurora-cinema-screen span,.aurora-cinema-screen small{display:block}.aurora-cinema-screen span{font-size:10px;font-weight:900;letter-spacing:.2em}.aurora-cinema-screen small{margin-top:4px;color:#9aa9b9;font-size:8px}
 .aurora-seat-loading{display:grid;min-height:300px;place-content:center;justify-items:center;color:#718297}.aurora-seat-loading>div{width:42px;height:42px;border:3px solid #e2e8f0;border-top-color:#0d1b2e;border-radius:50%;animation:spin .8s linear infinite}.aurora-seat-loading p{font-size:12px;font-weight:700}
-.aurora-seat-rows{position:relative;display:grid;box-sizing:border-box;width:min(100%,900px);min-width:720px;flex:0 0 auto;gap:6px;margin:0 auto;padding:0 38px;perspective:900px}.aurora-seat-rows:before,.aurora-seat-rows:after{position:absolute;top:0;bottom:0;display:grid;width:24px;place-items:center;border:1px dashed #cbd8e6;border-radius:12px;color:#93a4b7;background:linear-gradient(180deg,rgba(239,245,251,.82),rgba(250,252,254,.52));font-size:7px;font-weight:900;letter-spacing:.12em;writing-mode:vertical-rl;content:"LỐI ĐI"}.aurora-seat-rows:before{left:2px}.aurora-seat-rows:after{right:2px;transform:rotate(180deg)}
+.aurora-seat-rows{position:relative;display:grid;box-sizing:border-box;width:max-content;min-width:min(100%,720px);flex:0 0 auto;gap:6px;margin:0 auto;padding:0 38px;perspective:900px}.aurora-seat-rows:before,.aurora-seat-rows:after{position:absolute;top:0;bottom:0;display:grid;width:24px;place-items:center;border:1px dashed #cbd8e6;border-radius:12px;color:#93a4b7;background:linear-gradient(180deg,rgba(239,245,251,.82),rgba(250,252,254,.52));font-size:7px;font-weight:900;letter-spacing:.12em;writing-mode:vertical-rl;content:"LỐI ĐI"}.aurora-seat-rows:before{left:2px}.aurora-seat-rows:after{right:2px;transform:rotate(180deg)}
 .aurora-seat-row{display:grid;width:100%;grid-template-columns:22px minmax(0,1fr) 22px;align-items:center;gap:8px;margin-inline:auto;transition:width .2s ease}.aurora-seat-row:nth-child(1){width:88%}.aurora-seat-row:nth-child(2){width:91%}.aurora-seat-row:nth-child(3){width:94%}.aurora-seat-row:nth-child(4){width:96%}.aurora-seat-row:nth-child(5){width:98%}
 .aurora-row-label{color:#8c9aad;font-size:9px;font-weight:900;text-align:center}.aurora-seat-row.couple-row .aurora-row-label{color:#a43c75}
 .aurora-seat-row-grid{display:grid;gap:6px}
@@ -444,5 +444,163 @@ a { color: inherit; text-decoration: none; }
 .aurora-seat:disabled{border-color:#d9e0e8;color:#a9b4c1;background:repeating-linear-gradient(135deg,#eef1f4 0,#eef1f4 5px,#e7ebef 5px,#e7ebef 10px);box-shadow:inset 0 -3px 0 #d9dfe6;cursor:not-allowed;opacity:.78}
 .aurora-seat-legend{display:flex;width:max-content;flex:0 0 auto;align-items:center;justify-content:center;gap:7px;margin:17px auto 0;padding:8px 12px;border:1px solid #e1e8f0;border-radius:20px;background:#fff;box-shadow:0 4px 12px rgba(28,55,87,.05)}
 .aurora-seat-legend span{display:inline-flex;align-items:center;gap:6px;padding:0 5px;color:#718196;font-size:9px;font-weight:650;white-space:nowrap}.aurora-seat-legend i{width:12px;height:12px;border:1px solid #b9c7d7;border-radius:4px;background:#fff}.aurora-seat-legend i.vip{border-color:#e5ad42;background:#fff5d9}.aurora-seat-legend i.couple{border-color:#e28bbb;background:#fce7f3}.aurora-seat-legend i.selected{border-color:#f4c04a;background:#0d1b2e}.aurora-seat-legend i.occupied{border-color:#d9e0e8;background:#e7ebef}
-@media(max-width:720px){.aurora-seat-map{padding-inline:12px}.aurora-seat-rows{min-width:690px;padding-inline:34px}.aurora-seat{min-height:34px}.aurora-seat-legend{justify-content:flex-start}}
+@media(max-width:720px){
+  .aurora-seat-map{padding:14px 10px 16px!important}
+  .aurora-cinema-screen{position:sticky!important;left:0!important;width:100%!important;max-width:100%!important;margin:0 auto 12px!important}
+  .aurora-seat-rows{width:max-content!important;min-width:100%!important;padding:0 6px!important;gap:5px!important}
+  .aurora-seat-rows:before,.aurora-seat-rows:after{display:none!important}
+  .aurora-seat-row,.aurora-seat-row:nth-child(n){width:100%!important;grid-template-columns:18px max-content 18px!important;justify-content:center!important;gap:5px!important}
+  .aurora-seat-row-grid{gap:4px!important}
+  .aurora-seat{min-width:29px!important;min-height:30px!important;border-radius:6px 6px 4px 4px!important}
+  .aurora-seat span{font-size:8.5px!important}
+  .aurora-seat-legend{position:sticky!important;left:0!important;width:100%!important;max-width:100%!important;justify-content:center!important;flex-wrap:wrap!important;gap:6px 10px!important;padding:8px 10px!important;margin:14px 0 0!important;box-sizing:border-box!important;border-radius:12px!important}
+}
+
+/* Mobile App Navigation & PWA Install Banner (Hidden on Desktop >= 768px) */
+.aurora-mobile-menu-btn,.aurora-mobile-bottom-nav,.aurora-mobile-drawer-backdrop,.aurora-pwa-install-banner,.aurora-pwa-guide-backdrop{display:none}
+
+/* Global responsive enhancements for Mobile, iPad & Tablet */
+html,body,#root{max-width:100vw;overflow-x:clip}
+@media (max-width: 1024px) {
+  .aurora-header-inner{height:auto!important;flex-wrap:wrap!important;padding:10px 14px!important;gap:10px 12px!important}
+  .aurora-header-logo{order:1}
+  .aurora-header-actions{order:2;margin-left:auto}
+  .aurora-header-theater{order:3}
+  .aurora-header-nav{order:4;flex:1 1 100%!important;width:100%!important;justify-content:flex-start!important;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding:8px 0 2px!important;border-top:1px solid #eef2f6;gap:16px!important}
+  .aurora-header-nav::-webkit-scrollbar{display:none}
+  .aurora-home-3col{grid-template-columns:1fr!important}
+  .aurora-quickbook-grid{grid-template-columns:1fr 1fr!important}
+  .aurora-bottom-features{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .aurora-footer-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important}
+  .aurora-seat-map,.customer-unified-seat-map{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .aurora-auth-layout{grid-template-columns:1fr!important;gap:20px!important;max-width:480px!important;margin:0 auto!important}
+  .aurora-auth-hero{display:none!important}
+  .aurora-auth-card{max-width:100%!important;width:100%!important;height:auto!important;min-height:0!important}
+  /* Booking Page & Movie Detail: stack vertically on tablets & phones so seat map gets 100% width */
+  .aurora-booking-body{flex-direction:column!important;overflow-y:auto!important;overflow-x:hidden!important;-webkit-overflow-scrolling:touch}
+  .aurora-booking-main{flex:none!important;width:100%!important;overflow:visible!important;padding:16px 14px!important;box-sizing:border-box!important}
+  .booking-summary-panel{width:100%!important;height:auto!important;overflow:visible!important;border-left:0!important;border-top:2px solid #e2e8f0!important;box-shadow:none!important;padding-bottom:84px!important}
+  .aurora-movie-detail-hero{flex-direction:column!important;gap:18px!important;padding:18px 16px!important}
+  .aurora-movie-detail-poster{width:190px!important;min-height:275px!important;margin:0 auto!important}
+}
+@media (max-width: 768px), (display-mode: standalone) and (max-width: 1024px) {
+  /* Native Mobile App Shell: Clean 1-row top app bar + Bottom Tab Bar */
+  .aurora-topbar{display:none!important}
+  .aurora-header-theater,.aurora-header-nav{display:none!important}
+  .aurora-header-inner{display:flex!important;flex-wrap:nowrap!important;align-items:center!important;justify-content:space-between!important;height:54px!important;padding:0 12px!important;gap:8px!important}
+  .aurora-mobile-menu-btn{display:inline-flex!important;align-items:center;justify-content:center;width:36px;height:36px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;cursor:pointer;flex-shrink:0;padding:0}
+  .aurora-header-logo{order:unset!important;margin-right:auto}
+  .aurora-header-logo img{width:108px!important;height:30px!important}
+  .aurora-header-actions{order:unset!important;margin-left:0!important;gap:6px!important;flex-wrap:nowrap!important}
+  .aurora-header-actions button{font-size:11.5px!important;padding:5px 10px!important;height:32px!important;min-height:32px!important;white-space:nowrap!important;border-radius:10px!important}
+  .aurora-header-actions button:first-child{width:32px!important;height:32px!important;padding:0!important;border-radius:50%!important;flex-shrink:0!important}
+  .aurora-header-actions button:nth-child(3){display:none!important}
+
+  /* Mobile Drawer */
+  .aurora-mobile-drawer-backdrop{display:block!important;position:fixed;inset:0;z-index:1200;background:rgba(13,27,46,.55);backdrop-filter:blur(2px)}
+  .aurora-mobile-drawer{position:fixed;top:0;bottom:0;left:0;width:min(300px,84vw);background:#fff;display:flex;flex-direction:column;box-shadow:10px 0 36px rgba(13,27,46,.25);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .aurora-mobile-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;border-bottom:1px solid #eef2f6}
+  .aurora-mobile-drawer-head button{width:34px;height:34px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;display:grid;place-items:center;color:#0d1b2e;cursor:pointer}
+  .aurora-mobile-drawer-user{margin:12px 14px 6px;padding:12px 14px;border-radius:14px;background:linear-gradient(135deg,#0d1b2e,#193354);color:#fff}
+  .aurora-mobile-drawer-user-row{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:800}
+  .aurora-mobile-drawer-user small{display:block;margin-top:4px;font-size:11px;color:#cbd5e1}
+  .aurora-mobile-drawer-user strong{color:#f4c04a}
+  .aurora-mobile-drawer-section{padding:10px 14px}
+  .aurora-mobile-drawer-label{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#64748b;margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+  .aurora-mobile-drawer-select{width:100%;height:38px;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;padding:0 10px;font-size:13px;font-weight:700;color:#0d1b2e}
+  .aurora-mobile-drawer-nav{display:flex;flex-direction:column;padding:6px 10px;gap:2px;flex:1}
+  .aurora-mobile-drawer-nav button{display:flex;align-items:center;justify-content:space-between;padding:11px 12px;border:0;border-radius:10px;background:transparent;color:#334155;font-size:13px;font-weight:700;text-align:left;cursor:pointer}
+  .aurora-mobile-drawer-nav button.active{background:#fff8e6;color:#0d1b2e;border:1px solid #f4c04a}
+  .aurora-mobile-drawer-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 18px;border-top:1px solid #eef2f6}
+  .aurora-mobile-drawer-foot button{height:34px;border-radius:9px;border:1px solid #cbd5e1;background:#fff;color:#475569;font-size:12px;font-weight:700;cursor:pointer}
+  .aurora-mobile-drawer-foot button.active{background:#0d1b2e;color:#f4c04a;border-color:#0d1b2e}
+
+  /* Mobile Bottom Tab Bar — Native App Polish + iPhone Safe Area */
+  html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
+  .aurora-app-shell{height:100dvh!important}
+  .aurora-site-header{backdrop-filter:blur(14px);background:rgba(255,255,255,.97)!important;padding-top:env(safe-area-inset-top,0px)!important}
+  .cinema-schedule-hero{padding:18px 16px!important;gap:14px!important;border-radius:16px!important}
+  .cinema-schedule-page,.theater-detail-page,.movies-page,.membership-page,.support-page{padding:12px 10px 84px!important}
+  .cinema-schedule-layout{grid-template-columns:1fr!important;gap:14px!important}
+  .cinema-schedule-stats{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:8px!important}
+  .cinema-schedule-stats>div{padding:10px 8px!important;flex-direction:column!important;align-items:center!important;text-align:center!important;gap:4px!important}
+  .aurora-m-stack{grid-template-columns:1fr!important;gap:12px!important}
+  .aurora-booking-assistant-wrap{display:none!important}
+  /* Booking Page Mobile Topbar & Live Seat Strip */
+  .aurora-booking-topbar{padding:env(safe-area-inset-top,0px) 12px 0!important;height:calc(52px + env(safe-area-inset-top,0px))!important;gap:8px!important;justify-content:space-between!important}
+  .aurora-booking-back-btn{padding:6px 10px!important;font-size:12px!important;white-space:nowrap!important;flex-shrink:0!important;gap:5px!important}
+  .aurora-booking-brand{margin-left:auto!important;margin-right:auto!important}
+  .aurora-booking-brand-logo,.aurora-booking-user,.aurora-booking-breadcrumb{display:none!important}
+  .aurora-booking-brand span{font-size:13px!important;white-space:nowrap!important}
+  .aurora-booking-stepbar-wrap{padding:8px 10px!important}
+  .aurora-seat-live-strip{grid-template-columns:1fr!important;gap:10px!important;padding:12px 14px!important}
+  .aurora-seat-live-stats{display:grid!important;grid-template-columns:1fr 1fr!important;gap:8px!important;border-top:1px solid rgba(255,255,255,.12);padding-top:10px!important}
+  .aurora-seat-live-stats>div{border-left:0!important;padding:8px 10px!important;background:rgba(255,255,255,.06);border-radius:10px;text-align:center!important}
+  .aurora-mobile-bottom-nav{display:grid!important;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:100;height:calc(58px + env(safe-area-inset-bottom,0px));background:rgba(255,255,255,.97);backdrop-filter:blur(16px);border-top:1px solid #e2e8f0;box-shadow:0 -4px 20px rgba(13,27,46,.08);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .aurora-mobile-bottom-nav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;color:#64748b;font-size:10px;font-weight:700;cursor:pointer;padding:4px 2px;transition:transform .12s ease,color .15s}
+  .aurora-mobile-bottom-nav button:active{transform:scale(.93)}
+  .aurora-mobile-bottom-nav button.active{color:#0d1b2e}
+  .aurora-mobile-bottom-nav button.active::before{content:'';position:absolute;top:0;left:22%;right:22%;height:2.5px;border-radius:0 0 4px 4px;background:#f4c04a}
+  .aurora-mobile-bottom-nav button.active svg{color:#d99a1b;stroke-width:2.5}
+
+  /* PWA Install Banner — sits cleanly at top under header, NEVER overlaps Mascot or Bottom Tab Bar */
+  .aurora-pwa-install-banner{display:flex!important;align-items:center;gap:10px;position:fixed;left:10px;right:10px;top:calc(60px + env(safe-area-inset-top,0px));bottom:auto!important;z-index:95;padding:9px 11px;border-radius:13px;background:linear-gradient(135deg,#0d1b2e,#162c49);color:#fff;border:1px solid rgba(244,192,74,.45);box-shadow:0 10px 26px rgba(13,27,46,.28)}
+  .aurora-pwa-icon{width:38px;height:38px;border-radius:10px;flex-shrink:0;box-shadow:0 4px 10px rgba(0,0,0,.25)}
+  .aurora-pwa-copy{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+  .aurora-pwa-copy strong{font-size:12px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aurora-pwa-copy span{font-size:10.5px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .aurora-pwa-btn{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 11px;border-radius:9px;border:0;background:#f4c04a;color:#0d1b2e;font-size:11.5px;font-weight:800;white-space:nowrap;cursor:pointer;flex-shrink:0}
+  .aurora-pwa-close{width:26px;height:26px;border-radius:50%;border:0;background:rgba(255,255,255,.12);color:#cbd5e1;display:grid;place-items:center;cursor:pointer;flex-shrink:0;padding:0}
+  .aurora-pwa-guide-backdrop{display:grid!important;place-items:end center;position:fixed;inset:0;z-index:1300;background:rgba(13,27,46,.6);backdrop-filter:blur(3px);padding:12px}
+  .aurora-pwa-guide-modal{width:100%;max-width:420px;background:#fff;border-radius:20px;padding:18px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+  .aurora-pwa-guide-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid #eef2f6}
+  .aurora-pwa-guide-head strong{display:block;font-size:14px;color:#0d1b2e}
+  .aurora-pwa-guide-head small{display:block;font-size:11.5px;color:#64748b;margin-top:2px}
+  .aurora-pwa-guide-head button{width:32px;height:32px;border-radius:10px;border:1px solid #e2e8f0;background:#f8fafc;display:grid;place-items:center;color:#0d1b2e;cursor:pointer}
+  .aurora-pwa-guide-steps{list-style:none;margin:14px 0;padding:0;display:grid;gap:10px}
+  .aurora-pwa-guide-steps li{display:flex;align-items:center;gap:10px;font-size:13px;color:#334155;line-height:1.45;background:#f8fafc;padding:10px 12px;border-radius:12px;border:1px solid #e2e8f0}
+  .aurora-pwa-guide-steps .step-icon{width:32px;height:32px;border-radius:9px;background:#0d1b2e;color:#f4c04a;display:grid;place-items:center;flex-shrink:0}
+  .aurora-pwa-guide-ok{width:100%;height:42px;border-radius:11px;border:0;background:#0d1b2e;color:#f4c04a;font-size:13px;font-weight:800;cursor:pointer}
+
+  /* Auth Login/Register Mobile App Card */
+  .aurora-auth-layout{grid-template-columns:1fr!important;gap:0!important;max-width:440px!important;margin:0 auto!important}
+  .aurora-auth-hero{display:none!important}
+  .aurora-auth-card{max-width:100%!important;width:100%!important;height:auto!important;min-height:0!important;padding:20px 18px 22px!important;border-radius:16px!important}
+
+  /* Mobile Confirmation Modal — zero clipping */
+  .aurora-confirm-modal{padding:22px 16px 20px!important;border-radius:18px!important;max-width:calc(100vw - 24px)!important}
+  .aurora-confirm-heading{font-size:17px!important}
+  .aurora-confirm-divider{margin:14px 0 12px!important}
+  .aurora-confirm-title{font-size:21px!important;padding-bottom:12px!important}
+  .aurora-confirm-details{grid-template-columns:1fr!important;gap:8px!important;margin-top:12px!important}
+  .aurora-confirm-cell{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;padding:10px 12px!important;background:#f8fafc!important;border:1px solid #e2e8f0!important;border-radius:11px!important}
+  .aurora-confirm-cell>div:first-child{padding:0!important;font-size:12.5px!important;justify-content:flex-start!important;color:#64748b!important}
+  .aurora-confirm-cell>div:last-child{padding:0!important;background:transparent!important;font-size:13.5px!important;white-space:nowrap!important;text-align:right!important}
+  .aurora-confirm-footer{margin-top:18px!important;padding-top:14px!important;display:grid!important;grid-template-columns:1fr 1.25fr!important;gap:10px!important}
+  .aurora-confirm-footer button{padding:11px 12px!important;font-size:12.5px!important;width:100%!important}
+
+  /* Account Page Mobile Polish */
+  .aurora-account-hero{padding:20px 14px 44px!important}
+  .aurora-account-card-outer{padding:0 10px!important;margin:-24px auto 0!important}
+  .aurora-account-tabs{scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .aurora-account-tabs::-webkit-scrollbar{display:none}
+  .aurora-account-tabs button{flex:0 0 auto!important;min-width:max-content!important;padding:13px 14px!important;font-size:11px!important}
+  .aurora-account-panel{padding:18px 14px!important}
+
+  .home-v2{padding:10px 12px 92px!important}
+  .aurora-site-footer{padding-bottom:78px!important}
+  .home-v2-hero{min-height:310px!important;border-radius:16px!important}
+  .home-v2-hero-content{padding:16px 14px!important}
+  .home-v2-hero h1{font-size:23px!important;line-height:1.18!important}
+  .home-v2-hero-actions{flex-direction:row!important;flex-wrap:nowrap!important;gap:8px!important}
+  .home-v2-hero-actions button{flex:1 1 0%!important;padding:10px 12px!important;font-size:12px!important;white-space:nowrap!important}
+  .aurora-quickbook-grid,.aurora-bottom-features,.aurora-footer-grid{grid-template-columns:1fr!important}
+  .movie-catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+  .offers-featured,.offers-grid{grid-template-columns:1fr!important}
+  table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  input,select,textarea{max-width:100%;box-sizing:border-box}
+}
+@media (max-width: 360px) {
+  .movie-catalog-grid{grid-template-columns:1fr!important}
+}
 

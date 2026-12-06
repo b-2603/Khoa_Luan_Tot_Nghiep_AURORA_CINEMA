@@ -194,7 +194,7 @@ export default function ScreenCreateModal({
             </div>
             <div>
               <div style={{ fontSize: 11, fontWeight: 700, color: '#2563eb', letterSpacing: 0.6, textTransform: 'uppercase' }}>
-                ADMIN TỔNG · MỞ RỘNG PHÒNG CHIẾU
+                QUẢN LÝ TỔNG · MỞ RỘNG PHÒNG CHIẾU
               </div>
               <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: '#0f172a' }}>
                 Thêm phòng chiếu mới cho {theaterName}
@@ -218,8 +218,8 @@ export default function ScreenCreateModal({
           )}
 
           {/* Thông tin phòng */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(155px, 1fr))', gap: 14 }}>
+            <label style={{ display: 'grid', gap: 5, minWidth: 0, fontSize: 12, fontWeight: 700, color: '#334155' }}>
               Tên phòng chiếu *
               <input
                 type="text"
@@ -227,25 +227,25 @@ export default function ScreenCreateModal({
                 onChange={(e) => setName(e.target.value)}
                 required
                 placeholder="VD: Phòng 01"
-                style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}
+                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600 }}
               />
             </label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: 5, minWidth: 0, fontSize: 12, fontWeight: 700, color: '#334155' }}>
               Mã phòng
               <input
                 type="text"
                 value={screenCode}
                 onChange={(e) => setScreenCode(e.target.value.toUpperCase())}
                 placeholder="VD: P01"
-                style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 700, fontFamily: 'monospace' }}
+                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 700, fontFamily: 'monospace' }}
               />
             </label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: 5, minWidth: 0, fontSize: 12, fontWeight: 700, color: '#334155' }}>
               Định dạng phòng
               <select
                 value={screenType}
                 onChange={(e) => setScreenType(e.target.value)}
-                style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
+                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
               >
                 <option value="2D">2D Tiêu chuẩn</option>
                 <option value="3D">3D Digital</option>
@@ -254,22 +254,22 @@ export default function ScreenCreateModal({
                 <option value="VIP">VIP Gold Class</option>
               </select>
             </label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: 5, minWidth: 0, fontSize: 12, fontWeight: 700, color: '#334155' }}>
               Số ghế mỗi hàng
               <select
                 value={seatsPerRow}
                 onChange={(e) => setSeatsPerRow(Number(e.target.value))}
-                style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
+                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
               >
                 {[8, 10, 12, 14, 16, 18].map(n => <option key={n} value={n}>{n} ghế / hàng</option>)}
               </select>
             </label>
-            <label style={{ display: 'grid', gap: 5, fontSize: 12, fontWeight: 700, color: '#334155' }}>
+            <label style={{ display: 'grid', gap: 5, minWidth: 0, fontSize: 12, fontWeight: 700, color: '#334155' }}>
               Trạng thái
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value as 'active' | 'inactive')}
-                style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
+                style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', padding: '9px 12px', borderRadius: 10, border: '1px solid #cbd5e1', fontSize: 13, fontWeight: 600, background: '#fff' }}
               >
                 <option value="active">Sẵn sàng hoạt động</option>
                 <option value="inactive">Tạm ngưng (đang lắp đặt)</option>

@@ -4,6 +4,8 @@ import { getCourses, saveCourse, getQuizzes } from '../services/storage';
 import {
   fetchCourses,
   fetchQuizzes,
+  fetchLivePromotionsApi,
+  LivePromotionItem,
   saveCourseApi,
   deleteCourseApi,
   saveQuizApi,
@@ -119,6 +121,8 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   // Core Data
   const [courses, setCourses] = useState<Course[]>(getCourses());
   const [quizzes, setQuizzes] = useState<Quiz[]>(getQuizzes());
+  const [approvedPromos, setApprovedPromos] = useState<LivePromotionItem[]>([]);
+  const [loadingPromos, setLoadingPromos] = useState(false);
 
   // Search & Filter for Tab 1
   const [searchTerm, setSearchTerm] = useState('');
@@ -220,12 +224,102 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   };
 
   // Sync data on mount
+  const loadApprovedPromos = async () => {
+    setLoadingPromos(true);
+    try {
+      const list = await fetchLivePromotionsApi();
+      setApprovedPromos(list || []);
+    } finally {
+      setLoadingPromos(false);
+    }
+  };
+
   useEffect(() => {
     Promise.all([fetchCourses(), fetchQuizzes()]).then(([courseData, quizData]) => {
       if (courseData && courseData.length > 0) setCourses(courseData);
       if (quizData && quizData.length > 0) setQuizzes(quizData);
     });
+    void loadApprovedPromos();
   }, []);
+
+  const formatPromoDiscount = (p: LivePromotionItem) => {
+    const val = Number(p.discount_value || 0);
+    if (val <= 0) return 'Quà tặng / Ưu đãi đặc biệt';
+    if (p.discount_type === 'percent' && val <= 100) return `Giảm ${val}%`;
+    return `Giảm ${val.toLocaleString('vi-VN')}đ`;
+  };
+
+  const handleCreateCourseFromPromo = (promo: LivePromotionItem) => {
+    const discountText = formatPromoDiscount(promo);
+    const period = promo.start_date || promo.end_date
+      ? `${promo.start_date || 'Hiện tại'} → ${promo.end_date || 'Không giới hạn'}`
+      : 'Theo lịch áp dụng của rạp';
+    setEditingCourseId(null);
+    setCourseTitle(`Đào tạo CTKM: ${promo.name} (${promo.promotion_code})`);
+    setCourseCategory('Box ticket');
+    setCourseLevel('Khuyến Mãi Nóng (CTKM)');
+    setCourseDuration(30);
+    setCourseDescription(
+      `Kế hoạch CTKM đã được Admin tổng phê duyệt (${promo.promotion_code}). Mức ưu đãi: ${discountText}. Thời gian hiệu lực: ${period}. ${promo.description ? promo.description : 'Nhân viên nắm rõ thể lệ, điều kiện áp dụng tại quầy POS và tư vấn chính xác cho khách hàng.'}`
+    );
+    setExamCheckpoints([
+      `Nắm chính xác mã CTKM ${promo.promotion_code}, mức ưu đãi (${discountText}) và thời gian hiệu lực (${period})`,
+      'Thao tác áp dụng nút CTKM tại quầy POS và tư vấn đúng đối tượng khách hàng',
+    ]);
+    setModules([
+      {
+        id: `m-promo-${promo.id}-1`,
+        title: `Bài 1: Tổng quan & Thể lệ chương trình "${promo.name}"`,
+        contentType: 'document',
+        contentUrl: '',
+        duration: '15 phút',
+        contentSummary: `Giới thiệu chi tiết CTKM ${promo.promotion_code} (${discountText}), thời gian áp dụng ${period}. ${promo.description || ''}`,
+        keyTakeaways: [
+          `Mã chương trình: ${promo.promotion_code}`,
+          `Mức ưu đãi: ${discountText}`,
+          `Hiệu lực: ${period}`,
+        ],
+      },
+      {
+        id: `m-promo-${promo.id}-2`,
+        title: `Bài 2: Quy trình áp dụng tại quầy POS & Tư vấn khách hàng`,
+        contentType: 'interactive',
+        contentUrl: '',
+        duration: '15 phút',
+        contentSummary: 'Hướng dẫn thu ngân kiểm tra điều kiện hợp lệ, chọn đúng nút CTKM trên màn hình POS và giải đáp thắc mắc của khách.',
+        keyTakeaways: [
+          'Kiểm tra điều kiện áp dụng trước khi xác nhận thanh toán',
+          'Không áp dụng chồng chéo với các ưu đãi ngoài quy định',
+          'Thông báo rõ quyền lợi và giá sau giảm trên màn hình khách hàng',
+        ],
+      },
+    ]);
+    setActiveTab('create_course');
+    showToast(`Đã nạp kế hoạch CTKM "${promo.name}" vào trình soạn bài học!`, 'info');
+  };
+
+  const handleCreateQuizFromPromo = (promo: LivePromotionItem) => {
+    const discountText = formatPromoDiscount(promo);
+    const period = promo.start_date || promo.end_date
+      ? `${promo.start_date || 'Hiện tại'} đến ${promo.end_date || 'Không giới hạn'}`
+      : 'Theo lịch rạp';
+    const matchedCourse = courses.find(
+      c =>
+        (promo.training_course_id && c.id === promo.training_course_id) ||
+        c.title.toLowerCase().includes((promo.promotion_code || '').toLowerCase()) ||
+        c.title.toLowerCase().includes((promo.name || '').toLowerCase())
+    );
+    if (matchedCourse) {
+      setSelectedCourseForQuiz(matchedCourse.id);
+    }
+    setQuizTitle(`Bài kiểm tra nghiệp vụ CTKM: ${promo.name}`);
+    setTopicPrompt(
+      `Chương trình khuyến mãi "${promo.name}" (Mã: ${promo.promotion_code}), mức ưu đãi: ${discountText}, hiệu lực: ${period}. ${promo.description || ''} Tạo câu hỏi trắc nghiệm kiểm tra nhân viên rạp về điều kiện áp dụng, cách tư vấn khách và thao tác trên POS.`
+    );
+    setQuizCreatorMode('ai');
+    setActiveTab('create_quiz');
+    showToast(`Đã chuyển sang trình soạn bài trắc nghiệm cho CTKM "${promo.name}"!`, 'info');
+  };
 
   // Update quiz state cleanly when target course changes
   useEffect(() => {
@@ -532,6 +626,9 @@ export const ManagerQuizCreatorPage: React.FC = () => {
 
     try {
       const questions = await generateAiQuizFromTopic(topicPrompt, aiQuestionCount);
+      if (questions.length !== aiQuestionCount) {
+        throw new Error(`Gemini chỉ trả về ${questions.length}/${aiQuestionCount} câu. Chưa thêm câu nào; hãy thử lại.`);
+      }
       if (questions && questions.length > 0) {
         const startIdx = generatedQuestions.length;
         setGeneratedQuestions(prev => [...prev, ...questions]);
@@ -546,7 +643,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
       }
     } catch (err) {
       console.error(err);
-      showToast('Lỗi kết nối AI, vui lòng thử lại.', 'error');
+      showToast(err instanceof Error ? err.message : 'Lỗi kết nối Gemini, vui lòng thử lại.', 'error');
     } finally {
       setIsAiGenerating(false);
     }
@@ -834,6 +931,108 @@ export const ManagerQuizCreatorPage: React.FC = () => {
       {/* ═══════════════════════════════════════════════════════════════════ */}
       {activeTab === 'list' && (
         <div className="space-y-5">
+          {/* Kế hoạch CTKM đã được Admin tổng duyệt gửi xuống Quản lý Đào tạo */}
+          <div className="bg-white border border-amber-200 rounded-2xl p-5 shadow-xs space-y-3.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center shrink-0">
+                  <Sparkles className="w-4.5 h-4.5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">
+                    Kế hoạch CTKM đã được Admin tổng duyệt ({approvedPromos.length})
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Tự động đồng bộ từ Marketing / TMS ngay khi Admin tổng phê duyệt — Quản lý Đào tạo soạn bài học &amp; đề trắc nghiệm cho nhân viên.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void loadApprovedPromos()}
+                disabled={loadingPromos}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 cursor-pointer self-start sm:self-center"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingPromos ? 'animate-spin' : ''}`} />
+                Đồng bộ CTKM
+              </button>
+            </div>
+
+            {approvedPromos.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-500 text-center">
+                Chưa có kế hoạch CTKM mới nào được Admin tổng phê duyệt.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                {approvedPromos.map((p) => {
+                  const hasCourseLocal = Boolean(
+                    p.has_training_course ||
+                    courses.some(
+                      c =>
+                        c.title.toLowerCase().includes((p.promotion_code || '').toLowerCase()) ||
+                        c.title.toLowerCase().includes((p.name || '').toLowerCase())
+                    )
+                  );
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-3.5 rounded-xl border flex flex-col justify-between gap-2.5 ${
+                        hasCourseLocal
+                          ? 'bg-emerald-50/40 border-emerald-200/80'
+                          : 'bg-amber-50/50 border-amber-200'
+                      }`}
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
+                            {p.promotion_code}
+                          </span>
+                          {hasCourseLocal ? (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-emerald-700 bg-emerald-100/80 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 className="w-3 h-3" /> Đã có bài học
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                              <AlertCircle className="w-3 h-3" /> Chờ soạn bài học
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-extrabold text-slate-900 line-clamp-2">{p.name}</div>
+                        <div className="flex items-center justify-between text-[11px] text-slate-600">
+                          <span className="font-bold text-rose-700">{formatPromoDiscount(p)}</span>
+                          {(p.start_date || p.end_date) && (
+                            <span className="font-mono text-[10.5px] text-slate-500">
+                              {p.start_date || '...'} → {p.end_date || '...'}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleCreateCourseFromPromo(p)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold cursor-pointer transition"
+                        >
+                          <BookOpen className="w-3.5 h-3.5 text-amber-400" />
+                          {hasCourseLocal ? 'Soạn thêm bài' : 'Soạn bài học'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleCreateQuizFromPromo(p)}
+                          className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-[11px] font-bold cursor-pointer transition"
+                        >
+                          <FileQuestion className="w-3.5 h-3.5" />
+                          Tạo trắc nghiệm
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* Minimal KPI Strip */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
             {[
@@ -1720,7 +1919,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Thêm Câu Hỏi Mới</h3>
                 <p className="text-xs text-slate-500">
-                  Chọn tạo nhanh bằng trợ lý AI hoặc nhập thủ công chi tiết từng đáp án
+                  Gemini tạo câu hỏi theo chủ đề hoặc nội dung bạn nhập; có thể hỏi về nhiều lĩnh vực
                 </p>
               </div>
 
@@ -1796,6 +1995,17 @@ export const ManagerQuizCreatorPage: React.FC = () => {
                         {n} câu
                       </button>
                     ))}
+                    <input
+                      type="number"
+                      min={1}
+                      max={100}
+                      step={1}
+                      value={aiQuestionCount}
+                      aria-label="Số câu hỏi muốn AI tạo"
+                      onChange={e => setAiQuestionCount(Math.max(1, Math.min(100, Math.trunc(Number(e.target.value)) || 1)))}
+                      className="w-20 px-2.5 py-1.5 rounded-lg text-xs font-bold border border-slate-200 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                    <span className="text-xs text-slate-500">Tùy chọn (1–100)</span>
                   </div>
 
                   <button
@@ -1811,12 +2021,12 @@ export const ManagerQuizCreatorPage: React.FC = () => {
                     {isAiGenerating ? (
                       <>
                         <RefreshCw className="w-4 h-4 animate-spin" />
-                        <span>Đang khởi tạo câu hỏi...</span>
+                        <span>Gemini đang soạn đề...</span>
                       </>
                     ) : (
                       <>
                         <Sparkles className="w-4 h-4 text-amber-300" />
-                        <span>Tạo {aiQuestionCount} Câu Hỏi Với AI</span>
+                        <span>Tạo {aiQuestionCount} Câu Hỏi Với Gemini</span>
                       </>
                     )}
                   </button>

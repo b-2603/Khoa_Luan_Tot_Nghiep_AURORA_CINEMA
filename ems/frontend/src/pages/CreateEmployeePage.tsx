@@ -134,10 +134,10 @@ export const CreateEmployeePage: React.FC = () => {
               onChange={(e) => setDepartment(e.target.value as Department)}
               className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-900 font-semibold focus:outline-none focus:border-amber-500 focus:bg-white transition"
             >
-              <option value="Box ticket">1. Box ticket: Nhân viên bán vé</option>
-              <option value="Concession">2. Concession: Nhân viên bán bắp nước</option>
-              <option value="Usher">3. Usher: Nhân viên dọn rạp</option>
-              <option value="Processing">4. Processing: Nhân viên chế biến</option>
+              <option value="Box ticket">1. Quầy vé: Nhân viên bán vé</option>
+              <option value="Concession">2. Quầy bắp nước: Nhân viên bán bắp nước</option>
+              <option value="Usher">3. Soát vé và hướng dẫn khách</option>
+              <option value="Processing">4. Chế biến: Nhân viên chế biến</option>
             </select>
           </div>
 

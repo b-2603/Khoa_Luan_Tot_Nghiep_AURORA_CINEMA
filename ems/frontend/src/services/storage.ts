@@ -38,7 +38,10 @@ export function getCurrentUser(): User | null {
     // Xóa key cũ ở localStorage để tránh tự đăng nhập lại sau khi tắt hệ thống
     localStorage.removeItem(KEYS.CURRENT_USER);
     const item = sessionStorage.getItem(KEYS.CURRENT_USER);
-    return item ? JSON.parse(item) : null;
+    if (!item) return null;
+    const user = JSON.parse(item) as User;
+    if (user.name) user.name = user.name.replace(/\s*\(Training Manager\)/i, ' (Quản lý Đào tạo)');
+    return user;
   } catch {
     return null;
   }
@@ -577,6 +580,24 @@ export const saveAttendanceException = (exc: Omit<AttendanceException, 'id'>): A
   list.push(created);
   setItem(KEYS.EXCEPTIONS, list);
   return created;
+};
+export const reconcileAttendanceException = (exc: Omit<AttendanceException, 'id'>, serverId: string | number): AttendanceException => {
+  const list = getAttendanceExceptions();
+  const userId = String(exc.userId).replace(/^usr-/, '');
+  const matchIndex = list.findIndex(item =>
+    String(item.userId).replace(/^usr-/, '') === userId &&
+    item.type === exc.type && item.targetDate === exc.targetDate &&
+    item.reason.trim() === exc.reason.trim() && item.submittedAt === exc.submittedAt
+  );
+  const reconciled: AttendanceException = {
+    ...(matchIndex >= 0 ? list[matchIndex] : {} as AttendanceException),
+    ...exc,
+    id: `exc-${serverId}`,
+  };
+  if (matchIndex >= 0) list[matchIndex] = reconciled;
+  else list.push(reconciled);
+  setItem(KEYS.EXCEPTIONS, list);
+  return reconciled;
 };
 export const updateAttendanceExceptionStatus = (id: string, status: 'approved' | 'rejected', reviewer: string, comment?: string): void => {
   const list = getAttendanceExceptions();

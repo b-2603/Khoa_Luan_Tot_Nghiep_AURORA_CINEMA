@@ -1,6 +1,9 @@
 <?php
 @ini_set('display_errors', '0');
 @ini_set('html_errors', '0');
+if (function_exists('mysqli_report') && defined('MYSQLI_REPORT_OFF')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
 // POS still runs on the supplied PHP 5.2 WAMP stack. Keep this entrypoint
 // backwards-compatible while enforcing a database-backed employee session.
 if (session_id() === '') {
@@ -16,7 +19,9 @@ $allowed = array(
     'http://127.0.0.1:5173', 'http://127.0.0.1:5174', 'http://127.0.0.1:5175', 'http://127.0.0.1:5176', 'http://127.0.0.1:3000'
 );
 
-if (in_array($origin, $allowed, true)) {
+$serverHost = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : '';
+$originHost = $origin !== '' ? strtolower((string)parse_url($origin, PHP_URL_HOST)) : '';
+if (in_array($origin, $allowed, true) || ($originHost !== '' && $serverHost !== '' && $originHost === $serverHost)) {
     header('Access-Control-Allow-Origin: ' . $origin);
     header('Access-Control-Allow-Credentials: true');
 }
@@ -29,15 +34,40 @@ if ($requestMethod === 'OPTIONS') {
     exit;
 }
 
+function posHostingOrigin() {
+    $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+    $scheme = $https ? 'https' : 'http';
+    $host = isset($_SERVER['HTTP_HOST']) ? trim((string)$_SERVER['HTTP_HOST']) : 'localhost';
+    return $scheme . '://' . $host;
+}
+
+function posRewriteLocalAssetUrls($value) {
+    $hostOnly = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : 'localhost';
+    if ($hostOnly === '' || $hostOnly === 'localhost' || $hostOnly === '127.0.0.1') {
+        return $value;
+    }
+    if (is_string($value)) {
+        return preg_replace('#^https?://localhost(?::\d+)?/AURORA(?:%20| )CINEMA/#i', posHostingOrigin() . '/', $value);
+    }
+    if (is_array($value)) {
+        foreach ($value as $k => $v) {
+            $value[$k] = posRewriteLocalAssetUrls($v);
+        }
+    }
+    return $value;
+}
+
 function jsonResponse($payload, $status = 200) {
-    if ($status === 204) header('HTTP/1.1 204 No Content');
+    if (function_exists('http_response_code')) {
+        http_response_code((int)$status);
+    } else if ($status === 204) header('HTTP/1.1 204 No Content');
     else if ($status === 400) header('HTTP/1.1 400 Bad Request');
     else if ($status === 401) header('HTTP/1.1 401 Unauthorized');
     else if ($status === 403) header('HTTP/1.1 403 Forbidden');
     else if ($status === 404) header('HTTP/1.1 404 Not Found');
     else if ($status === 500) header('HTTP/1.1 500 Internal Server Error');
     else header('HTTP/1.1 ' . $status . ' OK');
-    echo json_encode($payload);
+    echo json_encode(posRewriteLocalAssetUrls($payload));
     exit;
 }
 
@@ -128,7 +158,7 @@ function requirePosUser() {
         jsonResponse(array(
             'success' => false,
             'code' => 'SHIFT_AUTHORIZATION_REQUIRED',
-            'message' => 'Phiên làm việc đã kết thúc hoặc chưa được cấp lại. Vui lòng liên hệ Admin Rạp hoặc Supervisor để mở phiên mới.'
+            'message' => 'Phiên làm việc đã kết thúc hoặc chưa được cấp lại. Vui lòng liên hệ Quản lý rạp hoặc Giám sát ca để mở phiên mới.'
         ), 403);
     }
     $user['capabilities'] = posCapabilitiesForAreas($shift['sales_areas']);
@@ -300,7 +330,7 @@ function ensurePosPromotionSchema($db) {
 function posResolvePromotion($db,$deploymentId,$theaterId,$orderSubtotal,$ticketTotal,$comboTotal,$isMember,$ticketQuantity,$comboQuantity) {
     $deploymentId=(int)$deploymentId;$theaterId=(int)$theaterId;
     if($deploymentId<1)return null;
-    $result=$db->query("SELECT d.id,d.voucher_id,d.applies_to,d.pos_button_label,p.name,p.audience,p.benefit_type,p.benefit_title,p.benefit_description,p.gift_product_id,p.gift_quantity,p.buy_quantity,p.get_quantity,p.application_scope,p.redemption_instructions,p.discount_type,p.discount_value,p.min_order_amount,p.max_discount,v.code,v.usage_limit,v.used_count FROM promotion_theater_deployments d INNER JOIN marketing_promotions p ON p.id=d.promotion_id INNER JOIN vouchers v ON v.id=d.voucher_id WHERE d.id={$deploymentId} AND d.theater_id={$theaterId} AND d.status='active' AND d.pos_enabled=1 AND p.publication_status='published' AND v.status='active' AND NOW() BETWEEN v.starts_at AND v.ends_at LIMIT 1");
+    $result=$db->query("SELECT d.id,d.voucher_id,d.applies_to,d.pos_button_label,p.name,p.audience,p.benefit_type,p.benefit_title,p.benefit_description,p.gift_product_id,p.gift_quantity,p.buy_quantity,p.get_quantity,p.application_scope,p.redemption_instructions,p.discount_type,p.discount_value,p.min_order_amount,p.max_discount,v.code,v.usage_limit,v.used_count FROM promotion_theater_deployments d INNER JOIN marketing_promotions p ON p.id=d.promotion_id INNER JOIN vouchers v ON v.id=d.voucher_id WHERE d.id={$deploymentId} AND d.theater_id={$theaterId} AND d.status='active' AND d.pos_enabled=1 AND p.publication_status='published' AND v.status='active' AND (v.ends_at IS NULL OR v.ends_at>=NOW()) LIMIT 1");
     $promotion=$result?$result->fetch_assoc():null;
     if(!$promotion)throw new Exception('Chương trình khuyến mãi không còn khả dụng tại rạp này.');
     if((int)$promotion['usage_limit']>0&&(int)$promotion['used_count']>=(int)$promotion['usage_limit'])throw new Exception('Chương trình khuyến mãi đã hết lượt sử dụng.');
@@ -500,8 +530,16 @@ function posOpenShift($db, $user, $theater) {
     return $existing && $existing['status']==='active' ? $existing : null;
 }
 
-// POS, TMS và customer dùng chung aurora_db.
-$db = @new mysqli('127.0.0.1', 'root', '', 'aurora_db', 3306);
+// POS, TMS và customer dùng chung aurora_db (hoặc đọc cấu hình hosting-config.php khi đưa lên host).
+$posHostingCfgFile = dirname(dirname(dirname(dirname(__FILE__)))) . DIRECTORY_SEPARATOR . 'hosting-config.php';
+$posHostingCfg = is_file($posHostingCfgFile) ? (require $posHostingCfgFile) : array();
+$posHostingDb = (is_array($posHostingCfg) && isset($posHostingCfg['db']) && is_array($posHostingCfg['db'])) ? $posHostingCfg['db'] : array();
+$dbHost = isset($posHostingDb['host']) ? (string)$posHostingDb['host'] : '127.0.0.1';
+$dbUser = isset($posHostingDb['username']) ? (string)$posHostingDb['username'] : 'root';
+$dbPass = array_key_exists('password', $posHostingDb) ? (string)$posHostingDb['password'] : '';
+$dbName = isset($posHostingDb['database']) ? (string)$posHostingDb['database'] : 'aurora_db';
+$dbPort = isset($posHostingDb['port']) ? (int)$posHostingDb['port'] : 3306;
+$db = @new mysqli($dbHost, $dbUser, $dbPass, $dbName, $dbPort);
 
 if ($db->connect_error) {
     jsonResponse(array('success' => false, 'message' => 'Không thể kết nối aurora_db: ' . $db->connect_error), 500);
@@ -544,7 +582,7 @@ if ($action === 'login' && $requestMethod === 'POST') {
     }
     if ($user['role'] === 'admin') {
         posLogAuthEvent($db, (int)$user['id'], $username, 'LOGIN_DENIED_SYSTEM_ACCOUNT', false);
-        jsonResponse(array('success'=>false,'message'=>'Tài khoản quản trị hệ thống không phải tài khoản nhân viên POS. Hãy dùng tài khoản Thu ngân hoặc Supervisor đã được TMS cấp phiên.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Tài khoản quản trị hệ thống không phải tài khoản nhân viên POS. Hãy dùng tài khoản Thu ngân hoặc Giám sát ca đã được TMS cấp phiên.'),403);
     }
 
     $theater = getPosTheater($db, isset($user['theater_id']) ? (int)$user['theater_id'] : 1);
@@ -555,7 +593,7 @@ if ($action === 'login' && $requestMethod === 'POST') {
     $shift = posOpenShift($db, $user, $theater);
     if (!$shift) {
         posLogAuthEvent($db, (int)$user['id'], $username, 'LOGIN_DENIED_NO_SHIFT', false);
-        jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa có phiên bán hàng được cấp. Vui lòng liên hệ Admin Rạp hoặc Supervisor để mở lại phiên.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa có phiên bán hàng được cấp. Vui lòng liên hệ Quản lý rạp hoặc Giám sát ca để mở lại phiên.'),403);
     }
     $user['capabilities'] = posCapabilitiesForAreas($shift['sales_areas']);
     $user['counter_role_name'] = posAreaLabel($shift['sales_areas']);
@@ -594,11 +632,9 @@ if ($action === 'login' && $requestMethod === 'POST') {
 if ($action === 'logout') {
     $user = isset($_SESSION['pos_user']) ? $_SESSION['pos_user'] : null;
     if ($user) posLogAuthEvent($db, (int)$user['id'], $user['username'], 'LOGOUT', true);
-    $shiftId = isset($_SESSION['pos_shift_id']) ? (int)$_SESSION['pos_shift_id'] : 0;
-    if ($user && $shiftId > 0) {
-        $now = date('Y-m-d H:i:s'); $pause = $db->prepare("UPDATE pos_shifts SET status='paused', updated_at=? WHERE id=? AND user_id=? AND status='active'");
-        if ($pause) { $userId = (int)$user['id']; $pause->bind_param('sii', $now, $shiftId, $userId); $pause->execute(); $pause->close(); }
-    }
+    // Logging out ends the authenticated browser session only. The sales shift
+    // remains active until the cashier explicitly calls close_shift or the
+    // business-day rollover closes it.
     unset($_SESSION['pos_user']);
     unset($_SESSION['pos_shift_id']);
     if (session_id()) {
@@ -664,7 +700,7 @@ if ($action === 'sales_catalog' && $requestMethod === 'GET') {
     $salesArea=isset($_GET['area'])?trim((string)$_GET['area']):'box_ticket';
     if(!in_array($salesArea,array('box_ticket','concession','merchandise'),true))jsonResponse(array('success'=>false,'message'=>'Khu vực bán hàng không hợp lệ.'),422);
     $areaCapability=array('box_ticket'=>'sell_tickets','concession'=>'sell_concessions','merchandise'=>'sell_merchandise');
-    if($posUser['role']!=='admin'&&empty($posUser['capabilities'][$areaCapability[$salesArea]]))jsonResponse(array('success'=>false,'message'=>'Phiên hiện tại chưa được Admin Rạp cấp quyền '.$salesArea.'.'),403);
+    if($posUser['role']!=='admin'&&empty($posUser['capabilities'][$areaCapability[$salesArea]]))jsonResponse(array('success'=>false,'message'=>'Phiên hiện tại chưa được Quản lý rạp cấp quyền '.$salesArea.'.'),403);
     $theaterId = isset($posUser['theater_id']) ? (int)$posUser['theater_id'] : 1;
     if (!ensurePosSalesTables($db)) {
         jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo dữ liệu bán hàng.'), 500);
@@ -866,7 +902,7 @@ if ($action === 'online_booking_redeem' && $requestMethod === 'POST') {
 if ($action === 'pos_promotions' && $requestMethod === 'GET') {
     $posUser=requirePosUser();$theaterId=(int)$posUser['theater_id'];
     if(!ensurePosPromotionSchema($db))jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu CTKM trên POS.'),500);
-    $sql="SELECT d.id,d.pos_button_label label,d.pos_button_color color,d.pos_button_icon icon,d.applies_to,d.pos_sort_order sort_order,p.name,p.description,p.audience,p.benefit_type,p.benefit_title,p.benefit_description,p.gift_quantity,p.buy_quantity,p.get_quantity,p.redemption_instructions,p.discount_type,p.discount_value,p.min_order_amount,p.max_discount,p.start_date,p.end_date,v.code,v.usage_limit,v.used_count FROM promotion_theater_deployments d INNER JOIN marketing_promotions p ON p.id=d.promotion_id INNER JOIN vouchers v ON v.id=d.voucher_id WHERE d.theater_id={$theaterId} AND d.status='active' AND d.pos_enabled=1 AND p.publication_status='published' AND v.status='active' AND NOW() BETWEEN v.starts_at AND v.ends_at AND (v.usage_limit=0 OR v.used_count<v.usage_limit) ORDER BY d.pos_sort_order,d.id";
+    $sql="SELECT d.id,d.pos_button_label label,d.pos_button_color color,d.pos_button_icon icon,d.applies_to,d.pos_sort_order sort_order,p.name,p.description,p.audience,p.benefit_type,p.benefit_title,p.benefit_description,p.gift_quantity,p.buy_quantity,p.get_quantity,p.redemption_instructions,p.discount_type,p.discount_value,p.min_order_amount,p.max_discount,p.start_date,p.end_date,v.code,v.usage_limit,v.used_count FROM promotion_theater_deployments d INNER JOIN marketing_promotions p ON p.id=d.promotion_id INNER JOIN vouchers v ON v.id=d.voucher_id WHERE d.theater_id={$theaterId} AND d.status='active' AND d.pos_enabled=1 AND p.publication_status='published' AND v.status='active' AND (v.ends_at IS NULL OR v.ends_at>=NOW()) AND (v.usage_limit=0 OR v.used_count<v.usage_limit) ORDER BY d.pos_sort_order,d.id";
     $result=$db->query($sql);if(!$result)jsonResponse(array('success'=>false,'message'=>'Không thể tải nút CTKM từ aurora_db.'),500);$rows=array();
     while($row=$result->fetch_assoc()){$row['id']=(int)$row['id'];$row['discount_value']=(float)$row['discount_value'];$row['min_order_amount']=(float)$row['min_order_amount'];$row['max_discount']=(float)$row['max_discount'];$row['usage_limit']=(int)$row['usage_limit'];$row['used_count']=(int)$row['used_count'];$rows[]=$row;}
     jsonResponse(array('success'=>true,'data'=>$rows,'meta'=>array('theater_id'=>$theaterId,'source'=>'aurora_db')));
@@ -900,7 +936,7 @@ if ($action === 'sales_order' && $requestMethod === 'POST') {
     $theaterId = isset($posUser['theater_id']) ? (int)$posUser['theater_id'] : 1;
     if (!ensurePosSalesTables($db) || !ensurePosPromotionSchema($db)) jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo dữ liệu bán hàng và CTKM.'), 500);
     $activeShift = posCurrentShift($db, (int)$posUser['id']);
-    if (!$activeShift || $activeShift['status'] !== 'active') jsonResponse(array('success' => false, 'message' => 'Phiên bán hàng đã tạm dừng hoặc kết thúc. Vui lòng liên hệ Admin Rạp trước khi tiếp tục bán.'), 409);
+    if (!$activeShift || $activeShift['status'] !== 'active') jsonResponse(array('success' => false, 'message' => 'Phiên bán hàng đã tạm dừng hoặc kết thúc. Vui lòng liên hệ Quản lý rạp hoặc Giám sát ca trước khi tiếp tục bán.'), 409);
     $_SESSION['pos_shift_id'] = (int)$activeShift['id'];
     $input = requestJson();
     $showtimeId = isset($input['showtime_id']) ? (int)$input['showtime_id'] : 0;

@@ -18,9 +18,40 @@ class AccountingReconciliationController
             LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id';
     }
 
+    private function ensureSchema()
+    {
+        $this->query("CREATE TABLE IF NOT EXISTS tms_payment_reconciliations (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            theater_id BIGINT UNSIGNED NOT NULL,
+            business_date DATE NOT NULL,
+            payment_method VARCHAR(30) NOT NULL,
+            revision INT UNSIGNED NOT NULL DEFAULT 1,
+            system_count INT UNSIGNED NOT NULL DEFAULT 0,
+            system_amount DECIMAL(16,2) NOT NULL DEFAULT 0.00,
+            actual_amount DECIMAL(16,2) NOT NULL DEFAULT 0.00,
+            reference_code VARCHAR(120) NOT NULL DEFAULT '',
+            note VARCHAR(500) NOT NULL DEFAULT '',
+            recorded_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
+            recorder_name VARCHAR(120) NOT NULL DEFAULT '',
+            recorded_at DATETIME NOT NULL,
+            UNIQUE KEY uq_reconcile_rev (theater_id, business_date, payment_method, revision),
+            KEY idx_reconcile_theater_date (theater_id, business_date)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        $this->query("CREATE TABLE IF NOT EXISTS payments (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            order_id BIGINT UNSIGNED NOT NULL,
+            method VARCHAR(20) NOT NULL,
+            amount DECIMAL(12,2) NOT NULL,
+            reference_code VARCHAR(80) NOT NULL DEFAULT '',
+            created_at DATETIME NOT NULL,
+            INDEX idx_payments_order (order_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+    }
+
     public function handle($method, $actor)
     {
         try {
+            $this->ensureSchema();
             if ($method === 'POST') $this->record($actor);
             $view = isset($_GET['view']) ? $_GET['view'] : 'transactions';
             if ($view === 'transactions') $this->transactions();

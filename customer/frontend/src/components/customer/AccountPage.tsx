@@ -10,10 +10,9 @@ import QRCode from 'qrcode';
 import SafeAvatar from './SafeAvatar';
 import { BookingDetail, ElectronicTicket, saveBookingReceiptPdf } from '../../lib/bookingReceiptPdf';
 import './AccountPage.css';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const VITE_ENV = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
-const API_URL = VITE_ENV?.VITE_CUSTOMER_API_URL?.trim()
-  || `${window.location.protocol}//${window.location.hostname}/AURORA%20CINEMA/customer/backend/public/api.php`;
+const API_URL = CUSTOMER_API_URL;
 
 type Profile = {
   id: number;
@@ -566,7 +565,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     <div style={{ minHeight: '100vh', background: 'linear-gradient(180deg,#f0f4f8 0%,#eef0f4 100%)', fontFamily: "'Inter','Segoe UI',Arial,sans-serif" }}>
 
       {/* Page Header */}
-      <div style={{ background: 'linear-gradient(135deg,#0d1b2e 0%,#0d1b2e 100%)', padding: '32px 20px 56px', position: 'relative', overflow: 'hidden' }}>
+      <div className="aurora-account-hero" style={{ background: 'linear-gradient(135deg,#0d1b2e 0%,#0d1b2e 100%)', padding: '32px 20px 56px', position: 'relative', overflow: 'hidden' }}>
         <input ref={avatarInputRef} type="file" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onChange={event => handleAvatarFileSelected(event.target.files?.[0])} style={{ display:'none' }} />
         <div style={{ position: 'absolute', top: -40, right: -40, width: 200, height: 200, borderRadius: '50%', background: 'rgba(244,192,74,0.07)' }} />
         <div style={{ position: 'absolute', bottom: -60, left: -30, width: 180, height: 180, borderRadius: '50%', background: 'rgba(244,192,74,0.05)' }} />
@@ -600,17 +599,17 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
       </div>
 
       {/* Main card */}
-      <div style={{ maxWidth: 1100, margin: '-28px auto 0', padding: '0 20px', position: 'relative', zIndex: 10 }}>
+      <div className="aurora-account-card-outer" style={{ maxWidth: 1100, margin: '-28px auto 0', padding: '0 20px', position: 'relative', zIndex: 10 }}>
         <div style={{ background: '#fff', borderRadius: 16, boxShadow: '0 8px 32px rgba(0,0,0,0.12)', overflow: 'hidden' }}>
 
           {/* Tabs */}
-          <div style={{ display: 'flex', borderBottom: '1px solid #e8edf4', overflowX: 'auto' }}>
+          <div className="aurora-account-tabs" style={{ display: 'flex', borderBottom: '1px solid #e8edf4', overflowX: 'auto' }}>
             {TABS.map(tab => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
                 <button key={tab.id} onClick={() => setActiveTab(tab.id)} style={{
-                  flex: 1, minWidth: 120, padding: '16px 12px',
+                  flex: 1, flexShrink: 0, minWidth: 'max-content', padding: '16px 14px',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6,
                   fontSize: 11.5, fontWeight: active ? 800 : 600, letterSpacing: 0.5,
                   color: active ? '#0d1b2e' : '#6b7f94',
@@ -626,7 +625,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
           {/* ── TAB: THÔNG TIN TÀI KHOẢN ── */}
           {activeTab === 'info' && (
-            <div style={{ padding: 32 }}>
+            <div className="aurora-account-panel" style={{ padding: 32 }}>
               {loading ? (
                 <div style={{ textAlign: 'center', padding: '48px 0', color: '#94a3b8' }}>
                   <div style={{ fontSize: 32, marginBottom: 12 }}>⏳</div>Đang tải thông tin...
@@ -651,7 +650,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
                   {/* Section: Cá nhân */}
                   <SectionTitle>THÔNG TIN CÁ NHÂN</SectionTitle>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 28 }}>
+                  <div className="aurora-m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 28 }}>
                     <InputField label="Họ và tên" value={fullName} onChange={setFullName} required icon={User} placeholder="Nguyễn Văn A" />
                     <InputField label="Email" value={authUser?.email || ''} onChange={() => {}} disabled icon={Mail} hint="Email không thể thay đổi" />
                     <InputField label="Số điện thoại" value={phone} onChange={setPhone} icon={Phone} placeholder="0901 234 567" type="tel" />
@@ -660,7 +659,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
                   {/* Section: Bổ sung */}
                   <SectionTitle>THÔNG TIN BỔ SUNG</SectionTitle>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 28 }}>
+                  <div className="aurora-m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 28 }}>
                     <VietnameseDateField value={birthday} onChange={setBirthday} />
                     <SelectField label="Giới tính" value={gender} onChange={setGender} options={[{ value: 'male', label: 'Nam' }, { value: 'female', label: 'Nữ' }, { value: 'other', label: 'Khác' }]} placeholder="Chọn giới tính" />
                   </div>
@@ -768,7 +767,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
           {/* ── TAB: THẺ THÀNH VIÊN ── */}
           {activeTab === 'member' && (
-            <div style={{ padding: 32 }}>
+            <div className="aurora-account-panel" style={{ padding: 32 }}>
               {membershipLoading && !membershipCard ? <LoadingState text="Đang cấp và tải thông tin thẻ thành viên..." /> : <>
               <div style={{ borderRadius: 20, padding: '30px 28px', background: 'linear-gradient(135deg,#0d1b2e,#0d1b2e 60%,#0d1b2e)', position: 'relative', overflow: 'hidden', marginBottom: 20, boxShadow: '0 16px 48px rgba(13,27,46,.35)' }}>
                 <div style={{ position:'absolute', width:220, height:220, border:'34px solid rgba(244,192,74,.10)', borderRadius:'50%', right:-68, top:-92 }} />
@@ -786,7 +785,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
               </div>
               <div style={{ border:'1px solid #e5ebf2', borderRadius:16, overflow:'hidden', marginBottom:20, background:'#fff' }}>
                 <div style={{ padding:'16px 20px', borderBottom:'1px solid #edf1f5', fontWeight:800, color:'#0d1b2e' }}>Thông tin thẻ và điểm thưởng</div>
-                <div style={{ display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))' }}>
+                <div className="aurora-m-stack" style={{ display:'grid', gridTemplateColumns:'repeat(3,minmax(0,1fr))' }}>
                   {[
                     ['Mã thành viên', membershipCard?.cardNumber || 'Đang cấp'], ['Hạng thẻ', MEMBERSHIP_CONFIG[membershipCard?.membershipLevel || memberLevel]?.label || 'Thành Viên'], ['Ngày kích hoạt', formatShortDate(membershipCard?.activatedAt)],
                     ['Tổng chi tiêu', formatMoney(membershipCard?.totalSpent || 0)], ['Điểm tích lũy', `${membershipCard?.pointsAccumulated ?? 0} điểm`], ['Điểm đã dùng', `${membershipCard?.pointsUsed ?? 0} điểm`],
@@ -830,7 +829,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
           {/* ── TAB: LỊCH SỬ ĐẶT VÉ ── */}
           {activeTab === 'history' && (
-            <div style={{ padding: 32 }}>
+            <div className="aurora-account-panel" style={{ padding: 32 }}>
               <PageHeading icon={ReceiptText} title="Lịch sử đặt vé" subtitle="Theo dõi tất cả giao dịch đặt vé của bạn." />
               {bookingDetailError&&<div className="booking-detail-error" role="alert"><AlertCircle size={16}/>{bookingDetailError}<button type="button" onClick={()=>setBookingDetailError('')}><X size={14}/></button></div>}
               {bookingsLoading ? <LoadingState text="Đang tải lịch sử đặt vé..." /> : bookings.length === 0 ? (
@@ -869,7 +868,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 
           {/* ── TAB: VOUCHER ── */}
           {activeTab === 'voucher' && (
-            <div style={{ padding: 32 }}>
+            <div className="aurora-account-panel" style={{ padding: 32 }}>
               <PageHeading icon={Gift} title="Voucher của tôi" subtitle="Lưu mã ưu đãi để áp dụng khi thanh toán vé." />
               <div style={{ display: 'flex', gap: 10, padding: 16, background: '#f8fafd', border: '1px solid #e8edf4', borderRadius: 14, marginBottom: 22, flexWrap: 'wrap' }}>
                 <Tag size={20} color="#f4c04a" style={{ marginTop: 8 }} /><input value={voucherCode} onChange={e => setVoucherCode(e.target.value.toUpperCase())} placeholder="Nhập mã voucher của bạn" style={{ flex: 1, minWidth: 200, border: '1px solid #d5dee9', borderRadius: 9, padding: '10px 12px', outline: 'none', fontSize: 13 }} /><button onClick={() => setVoucherCode('')} style={{ background: '#f4c04a', border: 'none', borderRadius: 9, padding: '0 18px', fontWeight: 800, color: '#0d1b2e', cursor: 'pointer' }}>ÁP DỤNG</button>

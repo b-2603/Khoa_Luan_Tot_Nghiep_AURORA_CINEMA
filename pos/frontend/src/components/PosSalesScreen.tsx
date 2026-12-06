@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft, Armchair, Banknote, CalendarDays, Check, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Coffee,
-  CreditCard, Film, Gift, ImageIcon, LoaderCircle, LockKeyhole, Minus, Package, Plus, Printer, QrCode, RotateCcw, Search, ShoppingCart, Ticket, Trash2, UserCheck,
+  CreditCard, Film, Gift, ImageIcon, LoaderCircle, LockKeyhole, Minus, Monitor, Package, Plus, Printer, QrCode, RotateCcw, Search, ShoppingCart, Ticket, Trash2, UserCheck,
 } from 'lucide-react';
 import type { PosUser } from '../App';
+import { POS_API_URL } from '../lib/apiConfig';
+import { CUSTOMER_DISPLAY_CHANNEL, CUSTOMER_DISPLAY_STORAGE_KEY, type CustomerDisplayPayload } from './CustomerSeatDisplay';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/pos/backend/public/api.php';
+const API_URL = POS_API_URL;
 
 type Showtime = {
   id: number;
@@ -46,6 +48,17 @@ type PromotionButton = { id:number; label:string; color:string; icon:string; app
 type Receipt = { code: string; total: number; subtotal?:number; discount?:number; member_discount?:number; promotion_discount?:number; loyalty_discount?:number; loyalty?:{points_redeemed:number;points_earned:number;balance_after:number;ticket_rate:number;product_rate:number;membership_level:string}; promotion_name?:string; promotion_benefit?:string; voucher_code?:string; amount_received: number; change: number; payment_method: string; items?:ReceiptItem[]; cashier_name?:string; counter?:string; theater_name?:string; created_at?:string };
 type SalesWorkspace = 'box_ticket'|'concession'|'merchandise';
 type TicketFlowStep = 'movies'|'seats'|'ticket_types'|'order';
+
+const productCategoryLabel = (category: string) => {
+  const key = category.trim().toLocaleUpperCase('vi-VN').replace(/[\s-]+/g, '_');
+  const labels: Record<string, string> = {
+    BEVERAGE: 'Đồ uống', BEVERAGES: 'Đồ uống', DRINK: 'Đồ uống', DRINKS: 'Đồ uống',
+    COMBO: 'Combo', COMBOS: 'Combo', POPCORN: 'Bắp rang', CORN: 'Bắp rang',
+    UPGRADE: 'Nâng cấp', UPGRADES: 'Nâng cấp', MERCHANDISE: 'Sản phẩm lưu niệm', MERCH: 'Sản phẩm lưu niệm',
+    ALL: 'Tất cả', OTHER: 'Khác', OTHERS: 'Khác', FOOD: 'Đồ ăn', FOOD_AND_BEVERAGE: 'Đồ ăn & đồ uống',
+  };
+  return labels[key] || category;
+};
 
 const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} đ`;
 const time = (value: string) => new Date(value.replace(' ', 'T')).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -107,6 +120,8 @@ export default function PosSalesScreen({
   const [productCategory,setProductCategory]=useState('all');
   const [seatHoldExpiresAt,setSeatHoldExpiresAt]=useState('');
   const seatHoldQueue=useRef<Promise<void>>(Promise.resolve());
+  const customerDisplayChannelRef = useRef<BroadcastChannel | null>(null);
+  const customerDisplayPayloadRef = useRef<CustomerDisplayPayload | null>(null);
 
   async function readApiResponse(response: Response) {
     const result = await response.json();
@@ -346,7 +361,7 @@ export default function PosSalesScreen({
 </style></head><body>
   <div class="brand">
     <h1>★ AURORA CINEMA ★</h1>
-    <p>${esc(item.theater_name || theaterName)} · ${esc(counter)}</p>
+    <p>${esc(item.theater_name || cinemaName)} · ${esc(counter)}</p>
     <p>VÉ XEM PHIM (ĐỔI VÉ ONLINE)</p>
   </div>
   <div class="movie">${esc(item.movie_title)}</div>
@@ -374,23 +389,169 @@ export default function PosSalesScreen({
   function updateProductQuantity(product:Combo,delta:number){setError('');setComboQuantities(current=>{const next=Math.max(0,Math.min(product.stock_quantity,(current[product.code]||0)+delta));return{...current,[product.code]:next}})}
   function startNewProductOrder(){clearOrder();void loadCatalog(selectedDate,workspace)}
 
+  const pushCustomerDisplay = (payload: CustomerDisplayPayload) => {
+    customerDisplayPayloadRef.current = payload;
+    try {
+      localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // ignore storage quota errors
+    }
+    try {
+      customerDisplayChannelRef.current?.postMessage(payload);
+    } catch {
+      // ignore channel errors
+    }
+  };
+
+  useEffect(() => {
+    if (typeof BroadcastChannel === 'undefined') return;
+    const ch = new BroadcastChannel(CUSTOMER_DISPLAY_CHANNEL);
+    customerDisplayChannelRef.current = ch;
+    ch.onmessage = (event) => {
+      if (event.data?.type === 'REQUEST_STATE' && customerDisplayPayloadRef.current) {
+        ch.postMessage(customerDisplayPayloadRef.current);
+      }
+    };
+    return () => {
+      const welcomePayload: CustomerDisplayPayload = {
+        mode: 'welcome',
+        cinemaName,
+        counter,
+        updatedAt: Date.now(),
+      };
+      try {
+        localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(welcomePayload));
+      } catch {
+        // ignore
+      }
+      try {
+        ch.postMessage(welcomePayload);
+      } catch {
+        // ignore
+      }
+      ch.close();
+      customerDisplayChannelRef.current = null;
+    };
+  }, [cinemaName, counter]);
+
+  useEffect(() => {
+    if (paymentOpen) {
+      const checkoutItems = combos
+        .filter((combo) => (comboQuantities[combo.code] || 0) > 0)
+        .map((combo) => ({
+          name: combo.name,
+          quantity: comboQuantities[combo.code] || 0,
+          subtotal: combo.price * (comboQuantities[combo.code] || 0),
+        }));
+      pushCustomerDisplay({
+        mode: 'checkout',
+        cinemaName,
+        counter,
+        checkout: {
+          paymentMethod,
+          movieTitle: selectedShowtime?.movie_title,
+          screenName: selectedShowtime?.screen_name,
+          startsAt: selectedShowtime?.starts_at,
+          seatLabels: selectedSeatObjects.map((seat) => `${seat.row}${seat.number}`),
+          ticketTotal,
+          items: checkoutItems,
+          comboSubtotal,
+          memberDiscount,
+          promotionLabel: selectedPromotion?.label,
+          promotionDiscount,
+          loyaltyDiscount,
+          total,
+          memberName: selectedMember?.full_name,
+          memberLevel: selectedMember?.membership_level,
+          qr: paymentMethod === 'TRANSFER' ? posQr : null,
+        },
+        updatedAt: Date.now(),
+      });
+      return;
+    }
+
+    const isSeatMapVisible =
+      workspace === 'box_ticket' &&
+      ticketMode === 'sales' &&
+      !paymentOpen &&
+      ticketFlowStep === 'seats' &&
+      Boolean(selectedShowtime);
+
+    if (isSeatMapVisible && selectedShowtime) {
+      pushCustomerDisplay({
+        mode: 'seats',
+        cinemaName,
+        counter,
+        loadingSeats,
+        showtime: {
+          id: selectedShowtime.id,
+          movie_title: selectedShowtime.movie_title,
+          screen_name: selectedShowtime.screen_name,
+          format: selectedShowtime.format,
+          age_rating: selectedShowtime.age_rating,
+          starts_at: selectedShowtime.starts_at,
+        },
+        seatLayout: { columns: seatLayout.columns, aisle_after: seatLayout.aisle_after },
+        seats,
+        selectedSeats,
+        selectedLabels: selectedSeatObjects.map((seat) => `${seat.row}${seat.number}`),
+        ticketTotal,
+        updatedAt: Date.now(),
+      });
+    } else {
+      pushCustomerDisplay({
+        mode: 'welcome',
+        cinemaName,
+        counter,
+        updatedAt: Date.now(),
+      });
+    }
+  }, [
+    workspace, ticketMode, paymentOpen, paymentMethod, posQr,
+    ticketFlowStep, selectedShowtime, seats, seatLayout, selectedSeats, loadingSeats,
+    cinemaName, counter, ticketTotal, combos, comboQuantities, comboSubtotal,
+    memberDiscount, selectedPromotion, promotionDiscount, loyaltyDiscount, total, selectedMember,
+  ]);
+
+  const openCustomerDisplay = () => {
+    const url = `${window.location.pathname}?display=customer`;
+    window.open(url, 'aurora_pos_customer_display', 'width=1280,height=800,menubar=no,toolbar=no,location=no');
+    if (customerDisplayPayloadRef.current) {
+      setTimeout(() => {
+        if (customerDisplayPayloadRef.current) pushCustomerDisplay(customerDisplayPayloadRef.current);
+      }, 450);
+    }
+  };
+
+  const customerDisplayButton = (
+    <button
+      type="button"
+      className="pos-btn pos-btn-secondary btn-sm pos-customer-display-btn"
+      onClick={openCustomerDisplay}
+      title="Mở cửa sổ màn hình phụ hiển thị sơ đồ ghế cho khách tại quầy"
+    >
+      <Monitor size={15} />
+      <span>Màn hình khách</span>
+    </button>
+  );
+
   const memberToolbar=<div className={`pos-member-toolbar ${selectedMember?'selected':''}`}><span><UserCheck size={17}/><b>Thành viên Aurora</b></span>{selectedMember?<div className="member-toolbar-selected"><span><b>{selectedMember.full_name}</b><small>{selectedMember.membership_level} · {selectedMember.points.toLocaleString('vi-VN')} điểm khả dụng</small></span><button type="button" onClick={()=>{setSelectedMember(null);setRedeemPoints(0);setMemberQuery('');setMemberResults([])}}>Bỏ chọn</button></div>:<div className="member-toolbar-search"><input value={memberQuery} onChange={e=>setMemberQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void lookupMember()}}} placeholder="SĐT, email hoặc mã thẻ"/><button type="button" disabled={submitting||memberQuery.trim().length<3} onClick={()=>void lookupMember()}><Search size={14}/>Tra cứu</button>{memberResults.length>0&&<div className="member-toolbar-results">{memberResults.map(member=><button type="button" key={member.id} onClick={()=>{setSelectedMember(member);setRedeemPoints(0);setMemberResults([])}}><UserCheck size={15}/><span><b>{member.full_name}</b><small>{member.membership_level} · {member.points.toLocaleString('vi-VN')} điểm · {member.card_number||member.phone}</small></span></button>)}</div>}</div>}</div>;
 
   const operationMenu=[
-    {key:'box_ticket' as SalesWorkspace,label:'Box Ticket',description:'Bán và đổi vé',icon:Ticket,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_tickets)},
-    {key:'concession' as SalesWorkspace,label:'Concession',description:'Bắp nước & combo',icon:Coffee,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_concessions)},
-    {key:'merchandise' as SalesWorkspace,label:'Merchandise',description:'Sản phẩm điện ảnh',icon:Gift,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_merchandise)},
+    {key:'box_ticket' as SalesWorkspace,label:'Quầy vé',description:'Bán và đổi vé',icon:Ticket,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_tickets)},
+    {key:'concession' as SalesWorkspace,label:'Bắp nước',description:'Đồ uống, bắp rang & combo',icon:Coffee,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_concessions)},
+    {key:'merchandise' as SalesWorkspace,label:'Sản phẩm lưu niệm',description:'Sản phẩm điện ảnh',icon:Gift,granted:user?.role==='admin'||Boolean(user?.capabilities?.sell_merchandise)},
   ];
-  const topMenu=<div className="pos-operation-toolbar"><nav className="pos-operation-menu" aria-label="Khu vực nghiệp vụ POS">{operationMenu.map(item=>{const Icon=item.icon;return <button type="button" key={item.key} className={workspace===item.key?'active':''} disabled={!item.granted} title={item.granted?item.description:'Chưa được Admin Rạp cấp quyền trong phiên này'} onClick={()=>{setTicketMode('sales');setWorkspace(item.key);setError('')}}><span><Icon size={19}/></span><span><b>{item.label}</b><small>{item.granted?item.description:'Chưa được cấp quyền'}</small></span>{item.granted?<Check className="access-check" size={15}/>:<LockKeyhole className="access-lock" size={15}/>}</button>})}</nav>{memberToolbar}</div>;
+  const topMenu=<div className="pos-operation-toolbar"><nav className="pos-operation-menu" aria-label="Khu vực nghiệp vụ POS">{operationMenu.map(item=>{const Icon=item.icon;return <button type="button" key={item.key} className={workspace===item.key?'active':''} disabled={!item.granted} title={item.granted?item.description:'Chưa được Quản lý rạp cấp quyền trong phiên này'} onClick={()=>{setTicketMode('sales');setWorkspace(item.key);setError('')}}><span><Icon size={19}/></span><span><b>{item.label}</b><small>{item.granted?item.description:'Chưa được cấp quyền'}</small></span>{item.granted?<Check className="access-check" size={15}/>:<LockKeyhole className="access-lock" size={15}/>}</button>})}</nav>{memberToolbar}</div>;
 
   const paymentPage=paymentOpen?<div className="pos-sales-layout pos-payment-page">
-    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" disabled={submitting} onClick={()=>{setPaymentOpen(false);setError('')}}><ArrowLeft size={16}/>Quay lại giỏ hàng</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">Thanh toán tại quầy</span></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
+    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" disabled={submitting} onClick={()=>{setPaymentOpen(false);setError('')}}><ArrowLeft size={16}/>Quay lại giỏ hàng</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">Thanh toán tại quầy</span></div></div><div className="pos-sales-header-right">{customerDisplayButton}<span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
     <main className="payment-page-main">
     <section className="pos-payment-dialog payment-page-card" aria-labelledby="pos-payment-title">
       <header className="payment-dialog-head"><div><span><CircleDollarSign size={20}/></span><div><small>THANH TOÁN TẠI QUẦY</small><h2 id="pos-payment-title">Thanh toán đơn hàng</h2><p>Kiểm tra tổng tiền, chọn phương thức và xác nhận giao dịch.</p></div></div></header>
       <div className="payment-dialog-content">
         <div className="payment-dialog-main">
-          <div className="payment-section-title"><span>CTKM</span><div><h3>Ưu đãi tại quầy</h3><p>Các nút do Admin Rạp tiếp nhận và cấu hình từ kế hoạch Marketing đã duyệt.</p></div></div>
+          <div className="payment-section-title"><span>CTKM</span><div><h3>Ưu đãi tại quầy</h3><p>Các nút do Quản lý rạp tiếp nhận và cấu hình từ kế hoạch Marketing đã duyệt.</p></div></div>
           <div className="pos-promotion-buttons">{promotionButtons.length===0?<div className="pos-promotion-empty"><Gift size={18}/><span>Rạp chưa bật chương trình khuyến mãi nào trên POS.</span></div>:promotionButtons.map(promotion=>{const reason=promotionUnavailableReason(promotion);const benefit=promotion.discount_type==='percent'?`${promotion.discount_value}%`:promotion.discount_type==='amount'?money(promotion.discount_value):(promotion.benefit_title||'Quyền lợi đặc biệt');return <button type="button" key={promotion.id} disabled={Boolean(reason)} className={selectedPromotionId===promotion.id?'selected':''} style={{'--promotion-color':promotion.color} as React.CSSProperties} title={reason||promotion.description||promotion.name} onClick={()=>{setSelectedPromotionId(current=>current===promotion.id?null:promotion.id);setError('')}}><span className="promotion-button-icon"><Gift size={20}/></span><span><b>{promotion.label}</b><small>{reason||`${benefit} · ${promotion.code}`}</small></span>{selectedPromotionId===promotion.id&&<Check size={17}/>}</button>})}</div>
           <section className={`pos-loyalty-redemption ${selectedMember?'active':''}`}>
             <header><span><Gift size={19}/></span><div><small>ĐIỂM THƯỞNG AURORA</small><h3>{selectedMember?'Dùng điểm cho đơn hàng':'Chưa chọn thành viên'}</h3></div>{selectedMember&&<b>{selectedMember.points.toLocaleString('vi-VN')} điểm</b>}</header>
@@ -434,13 +595,13 @@ export default function PosSalesScreen({
   if(paymentOpen)return paymentPage;
 
   if(workspace!=='box_ticket') return <div className="pos-sales-layout role-workspace">
-    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/> Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">{user?.counter_role_name||'Nhân viên POS'}</span></div></div><div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
+    <header className="pos-sales-header pos-sales-header-sales"><div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/> Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">{user?.counter_role_name||'Nhân viên POS'}</span></div></div><div className="pos-sales-header-right">{customerDisplayButton}<span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span></div></header>
     {topMenu}<main className="role-workspace-main">
       <section className="product-workspace product-sales-pro">
         <div className="product-catalog">
-          <div className="product-catalog-heading"><div className="role-panel-title"><span className="role-panel-icon">{workspace==='merchandise'?<Gift size={22}/>:<Package size={22}/>}</span><div><small>{workspace==='merchandise'?'MERCHANDISE':'CONCESSION'}</small><h1>{workspace==='merchandise'?'Danh mục sản phẩm điện ảnh':'Danh mục bắp nước & combo'}</h1><p>Giá, nhóm hàng và tồn kho được đồng bộ theo rạp từ aurora_db.</p></div></div><div className="catalog-summary"><b>{combos.length}</b><span>Sản phẩm đang bán</span></div></div>
-          <div className="product-toolbar"><label><Search size={17}/><input value={productSearch} onChange={e=>setProductSearch(e.target.value)} placeholder="Tìm tên hoặc mã sản phẩm..."/></label><div className="product-category-tabs"><button className={productCategory==='all'?'active':''} onClick={()=>setProductCategory('all')}>Tất cả</button>{productCategories.map(category=><button key={category} className={productCategory===category?'active':''} onClick={()=>setProductCategory(category)}>{category}</button>)}</div></div>
-          {loading?<div className="product-empty-state"><LoaderCircle className="spin-icon"/><b>Đang tải danh mục</b><span>Đồng bộ giá và tồn kho từ aurora_db...</span></div>:visibleProducts.length===0?<div className="product-empty-state"><Package/><b>{combos.length?'Không tìm thấy sản phẩm':'Chưa có hàng hóa sẵn sàng bán'}</b><span>{combos.length?'Thử từ khóa hoặc danh mục khác.':'Admin Tổng cần phát hành Phân bố rạp để cấp quyền bán và tồn đầu kỳ cho POS này.'}</span></div>:<div className="product-grid">{visibleProducts.map(product=>{const quantity=comboQuantities[product.code]||0;return <article key={product.code} className={quantity?'selected':''}><div className="product-card-image">{product.image_url?<img src={product.image_url} alt={product.name}/>:<ImageIcon/>}<span className={product.stock_quantity<=Number(product.reorder_level||10)?'low':''}>{product.stock_quantity<=Number(product.reorder_level||10)?'Sắp hết':`Còn ${product.stock_quantity}`}</span></div><div className="product-card-body"><small>{product.category} · {product.code}</small><h3>{product.name}</h3><p>{product.description||`Đơn vị: ${product.unit||'Sản phẩm'}`}</p><div className="product-card-price"><strong>{money(productPrice(product))}</strong>{selectedMember&&<del>{money(product.price)}</del>}</div><div className="product-quantity"><button aria-label="Giảm số lượng" disabled={!quantity} onClick={()=>updateProductQuantity(product,-1)}><Minus/></button><b>{quantity}</b><button aria-label="Tăng số lượng" disabled={quantity>=product.stock_quantity} onClick={()=>updateProductQuantity(product,1)}><Plus/></button></div></div></article>})}</div>}
+          <div className="product-catalog-heading"><div className="role-panel-title"><span className="role-panel-icon">{workspace==='merchandise'?<Gift size={22}/>:<Package size={22}/>}</span><div><small>{workspace==='merchandise'?'SẢN PHẨM LƯU NIỆM':'BẮP NƯỚC'}</small><h1>{workspace==='merchandise'?'Danh mục sản phẩm điện ảnh':'Danh mục bắp nước & combo'}</h1><p>Giá, nhóm hàng và tồn kho được đồng bộ theo rạp từ cơ sở dữ liệu.</p></div></div><div className="catalog-summary"><b>{combos.length}</b><span>Sản phẩm đang bán</span></div></div>
+          <div className="product-toolbar"><label><Search size={17}/><input value={productSearch} onChange={e=>setProductSearch(e.target.value)} placeholder="Tìm tên hoặc mã sản phẩm..."/></label><div className="product-category-tabs"><button className={productCategory==='all'?'active':''} onClick={()=>setProductCategory('all')}>Tất cả</button>{productCategories.map(category=><button key={category} className={productCategory===category?'active':''} onClick={()=>setProductCategory(category)}>{productCategoryLabel(category)}</button>)}</div></div>
+          {loading?<div className="product-empty-state"><LoaderCircle className="spin-icon"/><b>Đang tải danh mục</b><span>Đồng bộ giá và tồn kho từ cơ sở dữ liệu...</span></div>:visibleProducts.length===0?<div className="product-empty-state"><Package/><b>{combos.length?'Không tìm thấy sản phẩm':'Chưa có hàng hóa sẵn sàng bán'}</b><span>{combos.length?'Thử từ khóa hoặc danh mục khác.':'Quản lý tổng cần phát hành phân bổ rạp để cấp quyền bán và tồn kho đầu kỳ cho quầy này.'}</span></div>:<div className="product-grid">{visibleProducts.map(product=>{const quantity=comboQuantities[product.code]||0;return <article key={product.code} className={quantity?'selected':''}><div className="product-card-image">{product.image_url?<img src={product.image_url} alt={product.name}/>:<ImageIcon/>}<span className={product.stock_quantity<=Number(product.reorder_level||10)?'low':''}>{product.stock_quantity<=Number(product.reorder_level||10)?'Sắp hết':`Còn ${product.stock_quantity}`}</span></div><div className="product-card-body"><small>{productCategoryLabel(product.category)} · {product.code}</small><h3>{product.name}</h3><p>{product.description||`Đơn vị: ${product.unit||'Sản phẩm'}`}</p><div className="product-card-price"><strong>{money(productPrice(product))}</strong>{selectedMember&&<del>{money(product.price)}</del>}</div><div className="product-quantity"><button aria-label="Giảm số lượng" disabled={!quantity} onClick={()=>updateProductQuantity(product,-1)}><Minus/></button><b>{quantity}</b><button aria-label="Tăng số lượng" disabled={quantity>=product.stock_quantity} onClick={()=>updateProductQuantity(product,1)}><Plus/></button></div></div></article>})}</div>}
         </div>
         <aside className="product-checkout">
           <header className="checkout-heading"><div><small>GIỎ HÀNG DÙNG CHUNG</small><h2>Chi tiết đơn hàng</h2></div><span><ShoppingCart/>{unifiedCartCount}</span></header>
@@ -458,7 +619,7 @@ export default function PosSalesScreen({
   return <div className="pos-sales-layout pos-ticket-redesign">
     <header className="pos-sales-header pos-sales-header-sales">
       <div className="pos-sales-header-left"><button type="button" className="pos-btn pos-btn-secondary btn-sm" onClick={()=>{clearOrder();onBackToDashboard()}}><ArrowLeft size={16}/>Ca làm việc</button><div><strong className="pos-sales-branch">{cinemaName} / {counter}</strong><span className="pos-sales-caption">Quầy vé · Giao dịch trực tiếp</span></div></div>
-      <div className="pos-sales-header-right"><span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span><button type="button" className="pos-icon-btn" title="Làm mới giao dịch" onClick={clearOrder}><RotateCcw size={17}/></button></div>
+      <div className="pos-sales-header-right">{customerDisplayButton}<span className="pos-sales-user"><UserCheck size={16}/>{staffName}</span><button type="button" className="pos-icon-btn" title="Làm mới giao dịch" onClick={clearOrder}><RotateCcw size={17}/></button></div>
     </header>
     {topMenu}
     {ticketMode==='redeem'?<main className="role-workspace-main ticket-service-workspace"><section className="redeem-panel"><div className="role-panel-title"><QrCode size={24}/><div><small>BOX TICKET</small><h1>Đổi vé online</h1><p>Tra cứu mã đặt vé đã thanh toán và xác nhận giao vé cho khách.</p></div><button type="button" className="ticket-return-button" onClick={()=>setTicketMode('sales')}><Ticket size={16}/>Bán vé tại quầy</button></div><div className="booking-search"><input value={bookingCode} onChange={e=>setBookingCode(e.target.value.toUpperCase())} placeholder="Nhập mã đặt vé, ví dụ AUR-8F2K9M"/><button onClick={()=>void lookupBooking()} disabled={submitting||bookingCode.trim().length<5}><Search size={17}/>Tra cứu</button></div>{error&&<div className="pos-sales-error">{error}</div>}{booking&&<article className="booking-result"><header><span>{String(booking.booking_code)}</span><b>{booking.redeemed_at?'Đã đổi vé':'Sẵn sàng đổi vé'}</b></header><h2>{String(booking.movie_title)}</h2><dl><div><dt>Suất chiếu</dt><dd>{String(booking.starts_at)}</dd></div><div><dt>Phòng / ghế</dt><dd>{String(booking.screen_name)} · {String(booking.seats)}</dd></div><div><dt>Khách hàng</dt><dd>{String(booking.customer_name||'Khách online')}</dd></div><div><dt>Tổng tiền</dt><dd>{money(Number(booking.total_amount))}</dd></div></dl><div style={{display:'flex',gap:12,flexWrap:'wrap',marginTop:14}}><button className="pos-pay-button" style={{flex:'1 1 240px',minHeight:48}} disabled={!booking.can_redeem||submitting} onClick={()=>void redeemBooking()}><Check size={18}/>{booking.redeemed_at?'VÉ ĐÃ ĐƯỢC XÁC NHẬN':'XÁC NHẬN ĐỔI VÉ & IN VÉ'}</button>{Boolean(booking.redeemed_at)&&<button type="button" className="pos-pay-button" style={{background:'#1d4ed8',color:'#fff',flex:'0 0 auto',minHeight:48,padding:'12px 24px'}} onClick={()=>printRedeemedTicket(booking)}><Printer size={18}/>IN LẠI VÉ</button>}</div></article>}</section></main>:<>

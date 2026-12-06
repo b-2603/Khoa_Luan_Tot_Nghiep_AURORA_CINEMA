@@ -46,7 +46,7 @@ class AuthController
         }
 
         // users là nguồn định danh duy nhất của TMS. Điều này bảo đảm tài khoản
-        // được Admin Tổng tạo (bao gồm Marketing) đăng nhập được ngay và id
+        // được Quản lý tổng tạo (bao gồm Marketing) đăng nhập được ngay và id
         // trong session luôn trùng với id mà requireAdmin() xác minh.
         $stmt = $this->db->prepare("SELECT u.id, u.username, u.password_hash, u.full_name, u.phone, u.email, u.role, u.status, u.theater_id, t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.username = ? AND u.role <> 'customer' LIMIT 1");
         if (!$stmt) {

@@ -22,7 +22,7 @@ type ResponseShape = {
 type Props = { apiBase:string; notify:(message:string)=>void };
 
 const EMPTY_SUMMARY = { total:0, today:0, last_24h:0, failed:0, unique_users:0 };
-const ROLE_LABELS:Record<string,string> = { super_admin:'Admin Tổng',cinema_admin:'Admin Rạp',supervisor:'Giám sát',accounting:'Kế toán',marketing_manager:'Marketing',system:'Hệ thống',guest:'Khách' };
+const ROLE_LABELS:Record<string,string> = { super_admin:'Quản lý tổng',cinema_admin:'Quản lý rạp',supervisor:'Giám sát',accounting:'Kế toán',marketing_manager:'Marketing',system:'Hệ thống',guest:'Khách' };
 const MODULE_LABELS:Record<string,string> = { security:'Bảo mật & tài khoản',schedules:'Lịch chiếu',movies:'Phim & phân bổ',finance:'Tài chính',operations:'Vận hành & POS',system:'Hệ thống' };
 
 function formatDateTime(value:string) {

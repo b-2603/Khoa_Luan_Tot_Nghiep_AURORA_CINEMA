@@ -2,12 +2,14 @@ import { FormEvent, useEffect, useState } from 'react';
 import { BadgeCheck, Clock3, Eye, EyeOff, LockKeyhole, LogIn, ShieldCheck, UserRound } from 'lucide-react';
 import ShiftDashboard, { ShiftInfo } from './components/ShiftDashboard';
 import PosSalesScreen from './components/PosSalesScreen';
+import CustomerSeatDisplay from './components/CustomerSeatDisplay';
+import { POS_API_URL } from './lib/apiConfig';
 
 type ViewMode = 'loading' | 'login' | 'dashboard' | 'sales';
 export type PosUser = { id:number; username:string; full_name:string; role:string; theater_name?:string; counter_code?:string; counter_role_code?:string; counter_role_name?:string; capabilities?:{sell_tickets:boolean;sell_concessions:boolean;redeem_online_booking:boolean;sell_merchandise:boolean} };
 type LoginResponse = { success: boolean; message?: string; data?: { user: PosUser; session: Record<string, unknown> } };
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/pos/backend/public/api.php';
+const API_URL = POS_API_URL;
 const defaultShift: ShiftInfo = { cinemaName: 'Aurora Cinema', staffName: '', workDate: '', shiftTime: '', counter: '', initialCash: '0 VNĐ', status: 'Đang hoạt động' };
 
 function formatCurrency(value: unknown) { return `${Number(value || 0).toLocaleString('vi-VN')} VNĐ`; }
@@ -21,6 +23,11 @@ function toShiftInfo(payload: Record<string, unknown>, user?: PosUser): ShiftInf
 }
 
 export default function App() {
+  const isCustomerDisplay =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('display') === 'customer';
+  if (isCustomerDisplay) return <CustomerSeatDisplay />;
+
   const [view, setView] = useState<ViewMode>('loading');
   const [user, setUser] = useState<PosUser | null>(null);
   const [shiftData, setShiftData] = useState<ShiftInfo>(defaultShift);
@@ -45,9 +52,27 @@ export default function App() {
   }
 
   useEffect(() => {
-    // Mỗi lần mở chương trình đều yêu cầu thao tác đăng nhập rõ ràng. Cookie
-    // cũ không được phép tự đưa tài khoản vào màn hình bán hàng.
-    setView('login');
+    let active = true;
+    fetch(`${API_URL}?action=dashboard`, { credentials: 'include' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => null);
+        if (!active) return;
+        if (response.ok && result?.success && result?.data?.user) {
+          const activeUser = result.data.user as PosUser;
+          setUser(activeUser);
+          setShiftData(toShiftInfo(result.data.shift as Record<string, unknown>, activeUser));
+          const savedView = sessionStorage.getItem('aurora-pos-view');
+          setView(savedView === 'sales' ? 'sales' : 'dashboard');
+          return;
+        }
+        setView('login');
+      })
+      .catch(() => {
+        if (active) setView('login');
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
@@ -64,10 +89,11 @@ export default function App() {
     finally { setIsSubmitting(false); }
   }
 
-  async function handleLogout() { try { await fetch(`${API_URL}?action=logout`, { method: 'POST', credentials: 'include' }); } finally { setUser(null); setPassword(''); setView('login'); } }
+  async function handleLogout() { try { await fetch(`${API_URL}?action=logout`, { method: 'POST', credentials: 'include' }); } finally { sessionStorage.removeItem('aurora-pos-view'); setUser(null); setPassword(''); setView('login'); } }
   function handleSessionExpired(message?: string) {
+    sessionStorage.removeItem('aurora-pos-view');
     setUser(null); setPassword(''); setSuccessMsg('');
-    setErrorMsg(message || 'Phiên làm việc đã kết thúc. Vui lòng liên hệ Admin Rạp hoặc Supervisor để mở phiên mới.');
+    setErrorMsg(message || 'Phiên làm việc đã kết thúc. Vui lòng liên hệ Quản lý rạp hoặc Giám sát ca để mở phiên mới.');
     setView('login');
   }
   async function handleCloseShift() {
@@ -79,25 +105,25 @@ export default function App() {
     } catch (error) { setErrorMsg(error instanceof Error ? error.message : 'Không thể đóng ca.'); setView('login'); }
   }
 
-  if (view === 'loading') return <div className="pos-boot"><span className="pos-boot-mark">✦</span><strong>AURORA POS</strong><small>Đang kiểm tra phiên làm việc…</small></div>;
-  if (view === 'sales') return <PosSalesScreen user={user||undefined} cinemaName={shiftData.cinemaName} staffName={shiftData.staffName} counter={shiftData.counter} onBackToDashboard={() => setView('dashboard')} onSessionExpired={handleSessionExpired} />;
-  if (view === 'dashboard') return <ShiftDashboard shiftData={shiftData} onSalesClick={() => setView('sales')} onLogout={handleLogout} onCloseShift={handleCloseShift} onReload={() => refreshDashboard().catch(() => setErrorMsg('Không thể làm mới dữ liệu ca trực.'))} />;
+  if (view === 'loading') return <div className="pos-boot"><span className="pos-boot-mark">✦</span><strong>AURORA</strong><small>Đang kiểm tra phiên làm việc…</small></div>;
+  if (view === 'sales') return <PosSalesScreen user={user||undefined} cinemaName={shiftData.cinemaName} staffName={shiftData.staffName} counter={shiftData.counter} onBackToDashboard={() => { sessionStorage.setItem('aurora-pos-view', 'dashboard'); setView('dashboard'); }} onSessionExpired={handleSessionExpired} />;
+  if (view === 'dashboard') return <ShiftDashboard shiftData={shiftData} onSalesClick={() => { sessionStorage.setItem('aurora-pos-view', 'sales'); setView('sales'); }} onLogout={handleLogout} onCloseShift={handleCloseShift} onReload={() => refreshDashboard().catch(() => setErrorMsg('Không thể làm mới dữ liệu ca trực.'))} />;
 
   return <main className="pos-auth-shell">
     <div className="pos-auth-decoration" aria-hidden="true">✦</div>
     <section className="pos-login-card" aria-label="Đăng nhập hệ thống POS">
         <header className="pos-simple-brand">
           <span className="pos-auth-logo">✦</span>
-          <span><strong>AURORA</strong><small>CINEMA · POS</small></span>
+          <span><strong>AURORA</strong><small>RẠP CHIẾU PHIM · BÁN HÀNG</small></span>
         </header>
         <div className="pos-login-heading">
           <span>HỆ THỐNG BÁN HÀNG</span>
-          <h1>Đăng nhập POS</h1>
+          <h1>Đăng nhập bán hàng</h1>
           <p>Nhập tài khoản nhân viên để bắt đầu ca làm việc.</p>
         </div>
         {successMsg && <div className="pos-login-alert success"><BadgeCheck size={18} />{successMsg}</div>}
         {errorMsg && <div className="pos-login-alert error"><span>!</span>{errorMsg}</div>}
-        {errorMsg.includes('chưa có phiên')&&<div className="pos-shift-required"><Clock3 size={18}/><div><b>Chưa được cấp phiên làm việc</b><p>Sau khi kết phiên, tài khoản chỉ đăng nhập lại khi Admin Rạp hoặc Supervisor cùng rạp mở phiên mới.</p></div></div>}
+        {errorMsg.includes('chưa có phiên')&&<div className="pos-shift-required"><Clock3 size={18}/><div><b>Chưa được cấp phiên làm việc</b><p>Sau khi kết phiên, tài khoản chỉ đăng nhập lại khi Quản lý rạp hoặc Giám sát ca cùng rạp mở phiên mới.</p></div></div>}
         <form className="pos-auth-form" onSubmit={handleLogin}>
           <label htmlFor="pos-username">Tên đăng nhập</label>
           <div className="pos-auth-input"><UserRound size={18} /><input id="pos-username" value={username} onChange={event => setUsername(event.target.value)} placeholder="Nhập tên đăng nhập" autoComplete="username" autoFocus required /></div>

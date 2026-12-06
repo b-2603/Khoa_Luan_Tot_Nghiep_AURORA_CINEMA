@@ -1,0 +1,9 @@
+{
+  "name": "Aurora Cinema POS",
+  "short_name": "Aurora POS",
+  "start_url": "/pos/",
+  "display": "standalone",
+  "background_color": "#0d1b2e",
+  "theme_color": "#0d1b2e"
+}
+

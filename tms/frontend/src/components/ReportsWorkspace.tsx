@@ -315,8 +315,8 @@ const reportKpis = (report: TabKey, data: ReportsData): Array<[string,string]> =
   ];
   if (report === 'transactions') return [['Bản ghi trong báo cáo',number(data.transactions.length)],['Giá trị hiển thị',money(data.transactions.reduce((sum,row)=>sum+Number(row.amount||0),0))],['Tiền hoàn',money(data.summary.refund_amount)],['Phương thức',number(new Set(data.transactions.map(row=>row.payment_method)).size)]];
   if (report === 'promotions') return [['Chương trình',number(data.promotions.length)],['Lượt sử dụng',number(data.promotions.reduce((sum,row)=>sum+Number(row.used_count||0),0))],['Giá trị ưu đãi',money(data.promotions.reduce((sum,row)=>sum+Number(row.discount_amount||0),0))],['Doanh thu liên quan',money(data.promotions.reduce((sum,row)=>sum+Number(row.related_revenue||0),0))]];
-  if (report === 'employees') return [['Ca làm việc',number(data.employees.length)],['Doanh số theo ca',money(data.employees.reduce((sum,row)=>sum+Number(row.net_revenue||0),0))],['Vé đã bán',number(data.employees.reduce((sum,row)=>sum+Number(row.tickets_sold||0),0))],['F&B / MER',money(data.employees.reduce((sum,row)=>sum+Number(row.concession_revenue||0),0))]];
-  return [['Doanh thu thuần',money(data.summary.net_revenue)],['Vé đã bán',`${number(data.summary.tickets_sold)} vé`],['F&B & hàng hóa',money(data.summary.concession_revenue)],['Tỷ lệ lấp đầy',`${Number(data.summary.occupancy_rate||0).toLocaleString('vi-VN')}%`]];
+  if (report === 'employees') return [['Ca làm việc',number(data.employees.length)],['Doanh số theo ca',money(data.employees.reduce((sum,row)=>sum+Number(row.net_revenue||0),0))],['Vé đã bán',number(data.employees.reduce((sum,row)=>sum+Number(row.tickets_sold||0),0))],['Bắp nước & hàng hóa',money(data.employees.reduce((sum,row)=>sum+Number(row.concession_revenue||0),0))]];
+  return [['Doanh thu thuần',money(data.summary.net_revenue)],['Vé đã bán',`${number(data.summary.tickets_sold)} vé`],['Bắp nước & hàng hóa',money(data.summary.concession_revenue)],['Tỷ lệ lấp đầy',`${Number(data.summary.occupancy_rate||0).toLocaleString('vi-VN')}%`]];
 };
 
 function buildProfessionalExcel(config: ExportConfig, data: ReportsData) {
@@ -393,8 +393,8 @@ const reconciliationColumns: ExportConfig['columns'] = [
 function getReportExportConfig(report: TabKey, data: ReportsData, daily: Row[]): ExportConfig {
   const item = data.report_catalog.find(entry => entry.key === report);
   const base = { title: item?.title || 'Báo cáo vận hành', fileName: `Bao_cao_${item?.number || report}` };
-  if (report === 'overview' || report === 'trends') return {...base,rows:daily,columns:[{key:'report_date',label:'Kỳ báo cáo'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'F&B / hàng hóa',format:'money'},{key:'net_revenue',label:'Doanh thu thuần',format:'money'}]};
-  if (report === 'theaters') return {...base,rows:data.theaters,columns:[{key:'name',label:'Rạp'},{key:'city',label:'Khu vực'},{key:'net_revenue',label:'Tổng doanh thu',format:'money'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'concession_revenue',label:'F&B / MER',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]};
+  if (report === 'overview' || report === 'trends') return {...base,rows:daily,columns:[{key:'report_date',label:'Kỳ báo cáo'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'net_revenue',label:'Doanh thu thuần',format:'money'}]};
+  if (report === 'theaters') return {...base,rows:data.theaters,columns:[{key:'name',label:'Rạp'},{key:'city',label:'Khu vực'},{key:'net_revenue',label:'Tổng doanh thu',format:'money'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]};
   if (report === 'movies') return {...base,rows:data.movies,columns:[{key:'title',label:'Phim'},{key:'genre',label:'Thể loại'},{key:'showtime_count',label:'Suất chiếu',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]};
   if (report === 'showtimes') return {...base,rows:data.showtimes,columns:[{key:'movie_title',label:'Phim'},{key:'theater_name',label:'Rạp'},{key:'screen_name',label:'Phòng'},{key:'starts_at',label:'Bắt đầu',format:'datetime'},{key:'tickets_sold',label:'Ghế bán',format:'number'},{key:'available_seats',label:'Sức chứa',format:'number'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'},{key:'ticket_revenue',label:'Doanh thu',format:'money'}]};
   if (report === 'channels') return {...base,rows:data.payment_methods,columns:paymentColumns};
@@ -403,7 +403,7 @@ function getReportExportConfig(report: TabKey, data: ReportsData, daily: Row[]):
   if (report === 'transactions') return {...base,rows:data.transactions,columns:[{key:'order_code',label:'Mã đơn'},{key:'payment_code',label:'Mã thanh toán'},{key:'theater_name',label:'Rạp'},{key:'created_at',label:'Thời gian',format:'datetime'},{key:'channel',label:'Kênh',format:'channel'},{key:'payment_method',label:'Phương thức',format:'payment'},{key:'amount',label:'Số tiền',format:'money'},{key:'payment_status',label:'Trạng thái'}]};
   if (report === 'reconciliation') return {...base,rows:data.reconciliation,columns:reconciliationColumns};
   if (report === 'promotions') return {...base,rows:data.promotions,columns:[{key:'code',label:'Mã'},{key:'name',label:'Chương trình'},{key:'source_type',label:'Loại'},{key:'start_date',label:'Bắt đầu'},{key:'end_date',label:'Kết thúc'},{key:'issued_count',label:'Phát hành',format:'number'},{key:'used_count',label:'Đã dùng',format:'number'},{key:'discount_amount',label:'Giá trị ưu đãi',format:'money'},{key:'related_revenue',label:'Doanh thu liên quan',format:'money'},{key:'status',label:'Trạng thái'}]};
-  if (report === 'employees') return {...base,rows:data.employees,columns:[{key:'employee_code',label:'Mã NV'},{key:'full_name',label:'Nhân viên'},{key:'theater_name',label:'Rạp'},{key:'counter',label:'Quầy'},{key:'opened_at',label:'Mở ca',format:'datetime'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'F&B / MER',format:'money'},{key:'net_revenue',label:'Tổng doanh số',format:'money'}]};
+  if (report === 'employees') return {...base,rows:data.employees,columns:[{key:'employee_code',label:'Mã NV'},{key:'full_name',label:'Nhân viên'},{key:'theater_name',label:'Rạp'},{key:'counter',label:'Quầy'},{key:'opened_at',label:'Mở ca',format:'datetime'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'net_revenue',label:'Tổng doanh số',format:'money'}]};
   const unavailable = data.availability[report];
   return {...base,rows:[{status:unavailable?.available?'Sẵn sàng':'Chưa có nguồn dữ liệu',message:unavailable?.message||'Chưa có dữ liệu phù hợp trong aurora_db.'}],columns:[{key:'status',label:'Trạng thái'},{key:'message',label:'Ghi chú nguồn dữ liệu'}]};
 }
@@ -413,12 +413,12 @@ function ReportView({ report, data, daily }: { report: TabKey; data: ReportsData
   if (report === 'trends') return <RevenueReport data={data} daily={daily}/>;
   if (report === 'channels') return <PaymentsReport data={data}/>;
   if (report === 'theaters') return <DataExplorer title="So sánh doanh thu theo rạp" icon={Building2} rows={data.theaters} columns={[
-    {key:'name',label:'Rạp'},{key:'city',label:'Khu vực'},{key:'net_revenue',label:'Tổng doanh thu',format:'money'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'concession_revenue',label:'F&B / MER',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]}/>;
+    {key:'name',label:'Rạp'},{key:'city',label:'Khu vực'},{key:'net_revenue',label:'Tổng doanh thu',format:'money'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]}/>;
   if (report === 'movies') return <DataExplorer title="Doanh thu và hiệu suất phim" icon={Film} rows={data.movies} columns={[
     {key:'title',label:'Phim'},{key:'genre',label:'Thể loại'},{key:'showtime_count',label:'Suất chiếu',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'}]}/>;
   if (report === 'showtimes') return <DataExplorer title="Hiệu suất từng suất chiếu" icon={Film} rows={data.showtimes} columns={[
     {key:'movie_title',label:'Phim'},{key:'theater_name',label:'Rạp'},{key:'screen_name',label:'Phòng'},{key:'starts_at',label:'Bắt đầu',format:'datetime'},{key:'tickets_sold',label:'Ghế bán',format:'number'},{key:'available_seats',label:'Sức chứa',format:'number'},{key:'occupancy_rate',label:'Lấp đầy',format:'percent'},{key:'ticket_revenue',label:'Doanh thu',format:'money'}]}/>;
-  if (report === 'fnb' || report === 'products') return <DataExplorer title={report === 'fnb' ? 'Doanh thu F&B và Merchandise' : 'Top sản phẩm và combo bán chạy'} icon={ShoppingBasket} rows={data.products} columns={[
+  if (report === 'fnb' || report === 'products') return <DataExplorer title={report === 'fnb' ? 'Doanh thu bắp nước và hàng hóa' : 'Sản phẩm và combo bán chạy'} icon={ShoppingBasket} rows={data.products} columns={[
     {key:'item_code',label:'SKU'},{key:'item_name',label:'Sản phẩm'},{key:'item_type',label:'Nhóm'},{key:'quantity',label:'Số lượng',format:'number'},{key:'order_count',label:'Số đơn',format:'number'},{key:'average_price',label:'Giá bán TB',format:'money'},{key:'revenue',label:'Doanh thu',format:'money'}]}/>;
   if (report === 'inventory') return <DataExplorer title="Nhập – xuất – tồn theo rạp" icon={Warehouse} rows={data.inventory} columns={[
     {key:'theater_name',label:'Rạp'},{key:'sku',label:'SKU'},{key:'product_name',label:'Mặt hàng'},{key:'category',label:'Danh mục'},{key:'received_quantity',label:'Nhập',format:'number'},{key:'issued_quantity',label:'Xuất',format:'number'},{key:'stock_quantity',label:'Tồn cuối',format:'number'},{key:'reorder_level',label:'Tồn tối thiểu',format:'number'},{key:'stock_value',label:'Giá trị tồn',format:'money'}]}/>;
@@ -428,7 +428,7 @@ function ReportView({ report, data, daily }: { report: TabKey; data: ReportsData
   if (report === 'promotions') return <DataExplorer title="Hiệu quả chương trình và voucher" icon={Percent} rows={data.promotions} columns={[
     {key:'code',label:'Mã'},{key:'name',label:'Chương trình'},{key:'source_type',label:'Loại'},{key:'start_date',label:'Bắt đầu'},{key:'end_date',label:'Kết thúc'},{key:'issued_count',label:'Phát hành',format:'number'},{key:'used_count',label:'Đã dùng',format:'number'},{key:'discount_amount',label:'Giá trị ưu đãi',format:'money'},{key:'related_revenue',label:'Doanh thu liên quan',format:'money'},{key:'status',label:'Trạng thái'}]}/>;
   if (report === 'employees') return <DataExplorer title="Doanh số nhân viên theo ca" icon={Users} rows={data.employees} columns={[
-    {key:'employee_code',label:'Mã NV'},{key:'full_name',label:'Nhân viên'},{key:'theater_name',label:'Rạp'},{key:'counter',label:'Quầy'},{key:'opened_at',label:'Mở ca',format:'datetime'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'F&B / MER',format:'money'},{key:'net_revenue',label:'Tổng doanh số',format:'money'}]}/>;
+    {key:'employee_code',label:'Mã NV'},{key:'full_name',label:'Nhân viên'},{key:'theater_name',label:'Rạp'},{key:'counter',label:'Quầy'},{key:'opened_at',label:'Mở ca',format:'datetime'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'net_revenue',label:'Tổng doanh số',format:'money'}]}/>;
   if (report === 'modifiers') return <AvailabilityNotice info={data.availability.modifiers}/>;
   return <AvailabilityNotice info={data.availability.feedback}/>;
 }
@@ -457,7 +457,7 @@ function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
   let cards: Array<{ label: string; value: string; note: string; change: any; changeSuffix?: string; icon: any; tone: string }> = [
     { label: 'Doanh thu thuần', value: money(s.net_revenue), note: `${number(s.order_count)} đơn đã thanh toán`, change: c.net_revenue_change, icon: CircleDollarSign, tone: 'blue' },
     { label: 'Vé đã bán', value: `${number(s.tickets_sold)} vé`, note: `${number(s.showtime_count)} suất chiếu`, change: c.tickets_sold_change, icon: Ticket, tone: 'green' },
-    { label: 'F&B & hàng hóa', value: money(s.concession_revenue), note: `${number(s.concession_items)} sản phẩm`, change: null, icon: ShoppingBasket, tone: 'orange' },
+    { label: 'Bắp nước & hàng hóa', value: money(s.concession_revenue), note: `${number(s.concession_items)} sản phẩm`, change: null, icon: ShoppingBasket, tone: 'orange' },
     { label: 'Tỷ lệ lấp đầy', value: `${Number(s.occupancy_rate || 0).toLocaleString('vi-VN')}%`, note: `${number(s.occupied_seats)}/${number(s.available_seats)} ghế`, change: c.occupancy_change, changeSuffix: ' điểm', icon: Percent, tone: 'purple' }
   ];
   if (active === 'channels' || active === 'reconciliation') {
@@ -482,7 +482,7 @@ function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
   ];
   if (active === 'promotions') cards = [
     {label:'Chương trình / voucher',value:number(data.promotions.length),note:'Cấu hình trong aurora_db',change:null,icon:Percent,tone:'blue'},
-    {label:'Lượt sử dụng',value:number(data.promotions.reduce((sum,row)=>sum+Number(row.used_count||0),0)),note:'Voucher đã ghi nhận',change:null,icon:Ticket,tone:'green'},
+    {label:'Lượt sử dụng',value:number(data.promotions.reduce((sum,row)=>sum+Number(row.used_count||0),0)),note:'Mã ưu đãi đã ghi nhận',change:null,icon:Ticket,tone:'green'},
     {label:'Giá trị ưu đãi',value:money(data.promotions.reduce((sum,row)=>sum+Number(row.discount_amount||0),0)),note:'Giảm giá trên đơn liên kết',change:null,icon:CircleDollarSign,tone:'orange'},
     {label:'Doanh thu liên quan',value:money(data.promotions.reduce((sum,row)=>sum+Number(row.related_revenue||0),0)),note:'Không đồng nhất với ROI',change:null,icon:TrendingUp,tone:'purple'}
   ];
@@ -490,7 +490,7 @@ function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
     {label:'Ca làm việc',value:number(data.employees.length),note:'Ca POS trong kỳ',change:null,icon:Users,tone:'blue'},
     {label:'Doanh số theo ca',value:money(data.employees.reduce((sum,row)=>sum+Number(row.net_revenue||0),0)),note:'Đơn gắn đúng pos_shift_id',change:null,icon:CircleDollarSign,tone:'green'},
     {label:'Vé đã bán',value:number(data.employees.reduce((sum,row)=>sum+Number(row.tickets_sold||0),0)),note:'Theo nhân viên và quầy',change:null,icon:Ticket,tone:'orange'},
-    {label:'F&B / MER',value:money(data.employees.reduce((sum,row)=>sum+Number(row.concession_revenue||0),0)),note:'Doanh thu bán kèm',change:null,icon:ShoppingBasket,tone:'purple'}
+    {label:'Bắp nước & hàng hóa',value:money(data.employees.reduce((sum,row)=>sum+Number(row.concession_revenue||0),0)),note:'Doanh thu bán kèm',change:null,icon:ShoppingBasket,tone:'purple'}
   ];
   return <section className="reports-kpi-grid">{cards.map(card => { const Icon = card.icon; return <article key={card.label} className={card.tone}><span className="reports-kpi-icon"><Icon/></span><div><small>{card.label}</small><strong>{card.value}</strong><p>{card.note}</p></div>{card.change !== null && <ChangeBadge value={card.change} suffix={card.changeSuffix || '%'}/>}</article>; })}</section>;
 }
@@ -498,7 +498,7 @@ function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
 function Overview({ data, daily }: { data: ReportsData; daily: Row[] }) {
   return <div className="reports-dashboard-grid">
     <section className="reports-panel reports-trend-panel"><PanelHeader title="Xu hướng doanh thu" subtitle="Doanh thu thuần theo ngày trong kỳ báo cáo" icon={TrendingUp}/><RevenueChart rows={daily}/></section>
-    <section className="reports-panel"><PanelHeader title="Cơ cấu doanh thu" subtitle="Tỷ trọng vé và F&B / hàng hóa" icon={WalletCards}/><RevenueMix summary={data.summary}/></section>
+    <section className="reports-panel"><PanelHeader title="Cơ cấu doanh thu" subtitle="Tỷ trọng vé và bắp nước & hàng hóa" icon={WalletCards}/><RevenueMix summary={data.summary}/></section>
     <section className="reports-panel"><PanelHeader title="Top phim theo doanh thu" subtitle="Hiệu suất lịch chiếu trong kỳ" icon={Film}/><RankList rows={data.movies.slice(0, 5)} labelKey="title" valueKey="ticket_revenue" secondaryKey="tickets_sold" secondarySuffix=" vé"/></section>
     <section className="reports-panel"><PanelHeader title="Khung giờ bán hàng" subtitle="Doanh thu ghi nhận theo giờ tạo đơn" icon={Receipt}/><HourlyBars rows={data.hourly}/></section>
     <section className="reports-panel reports-wide"><PanelHeader title="Hiệu suất theo rạp" subtitle="So sánh doanh thu và tỷ lệ lấp đầy" icon={Building2}/><TheaterCompact rows={data.theaters}/></section>
@@ -514,7 +514,7 @@ function RevenueReport({ data, daily }: { data: ReportsData; daily: Row[] }) {
       <article className="net"><small>Doanh thu sau giảm giá</small><b>{money(s.net_revenue)}</b></article><i>•</i>
       <article className="deduction"><small>Hoàn tiền đã duyệt</small><b>{money(s.refund_amount)}</b></article>
     </section>
-    <section className="reports-panel"><PanelHeader title="Diễn biến doanh thu" subtitle="Tách doanh thu vé và F&B theo từng ngày" icon={TrendingUp}/><RevenueChart rows={daily} detailed/></section>
+    <section className="reports-panel"><PanelHeader title="Diễn biến doanh thu" subtitle="Tách doanh thu vé và bắp nước theo từng ngày" icon={TrendingUp}/><RevenueChart rows={daily} detailed/></section>
     <section className="reports-panel"><PanelHeader title="Chi tiết giao dịch" subtitle={`Hiển thị ${data.orders.length} giao dịch gần nhất trong kỳ`} icon={Receipt}/><OrdersTable rows={data.orders}/></section>
   </div>;
 }
@@ -540,7 +540,7 @@ function RevenueChart({ rows, detailed = false }: { rows: Row[]; detailed?: bool
   const area = rows.length ? `${line} L ${x(rows.length - 1)} ${height - padBottom} L ${x(0)} ${height - padBottom} Z` : '';
   const labelStep = Math.max(1, Math.ceil(rows.length / 7));
   return <div className="reports-chart-shell">
-    <div className="reports-chart-legend"><span><i className="revenue"/>Doanh thu thuần</span>{detailed && <><span><i className="ticket"/>Vé</span><span><i className="concession"/>F&B / hàng hóa</span></>}</div>
+    <div className="reports-chart-legend"><span><i className="revenue"/>Doanh thu thuần</span>{detailed && <><span><i className="ticket"/>Vé</span><span><i className="concession"/>bắp nước & hàng hóa</span></>}</div>
     <svg className="reports-line-chart" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" role="img" aria-label="Biểu đồ doanh thu theo ngày">
       <defs><linearGradient id="auroraRevenueGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2878f0" stopOpacity=".28"/><stop offset="1" stopColor="#2878f0" stopOpacity=".02"/></linearGradient></defs>
       {[0, .25, .5, .75, 1].map(step => <g key={step}><line x1={padX} x2={width - padX} y1={y(max * step)} y2={y(max * step)} className="grid"/><text x={padX - 8} y={y(max * step) + 4} textAnchor="end">{compactMoney(max * step)}</text></g>)}
@@ -555,7 +555,7 @@ function RevenueChart({ rows, detailed = false }: { rows: Row[]; detailed?: bool
 function RevenueMix({ summary }: { summary: Row }) {
   const ticket = Number(summary.ticket_revenue || 0), concession = Number(summary.concession_revenue || 0), total = Math.max(1, ticket + concession);
   const ticketShare = ticket * 100 / total;
-  return <div className="reports-mix"><div className="reports-donut" style={{ background: `conic-gradient(#2878f0 0 ${ticketShare}%, #f59e0b ${ticketShare}% 100%)` }}><span><b>{number(summary.order_count)}</b><small>đơn hàng</small></span></div><div className="reports-mix-list"><div><i className="blue"/><span><b>Doanh thu vé</b><small>{ticketShare.toFixed(1)}% tổng cơ cấu</small></span><strong>{money(ticket)}</strong></div><div><i className="orange"/><span><b>F&B & hàng hóa</b><small>{(100 - ticketShare).toFixed(1)}% tổng cơ cấu</small></span><strong>{money(concession)}</strong></div><div><i className="gray"/><span><b>Giá trị đơn trung bình</b><small>Trên mỗi giao dịch</small></span><strong>{money(summary.average_order)}</strong></div></div></div>;
+  return <div className="reports-mix"><div className="reports-donut" style={{ background: `conic-gradient(#2878f0 0 ${ticketShare}%, #f59e0b ${ticketShare}% 100%)` }}><span><b>{number(summary.order_count)}</b><small>đơn hàng</small></span></div><div className="reports-mix-list"><div><i className="blue"/><span><b>Doanh thu vé</b><small>{ticketShare.toFixed(1)}% tổng cơ cấu</small></span><strong>{money(ticket)}</strong></div><div><i className="orange"/><span><b>Bắp nước & hàng hóa</b><small>{(100 - ticketShare).toFixed(1)}% tổng cơ cấu</small></span><strong>{money(concession)}</strong></div><div><i className="gray"/><span><b>Giá trị đơn trung bình</b><small>Trên mỗi giao dịch</small></span><strong>{money(summary.average_order)}</strong></div></div></div>;
 }
 
 function RankList({ rows, labelKey, valueKey, secondaryKey, secondarySuffix }: { rows: Row[]; labelKey: string; valueKey: string; secondaryKey: string; secondarySuffix: string }) {

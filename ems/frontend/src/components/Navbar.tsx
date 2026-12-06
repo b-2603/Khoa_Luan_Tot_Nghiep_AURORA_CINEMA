@@ -1,19 +1,24 @@
 import React from 'react';
 import { User } from '../types';
-import { Film, Bot, LogOut } from 'lucide-react';
+import { Film, Bot, LogOut, Menu, X } from 'lucide-react';
 import { logoutUser } from '../services/storage';
+import { emsAsset } from '../services/apiClient';
 
 interface NavbarProps {
   currentUser: User;
   onUserChange: (user: User | null) => void;
   onOpenAiAssistant: () => void;
   onOpenAiKeyClick?: () => void;
+  isSidebarOpen?: boolean;
+  onToggleSidebar?: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
   currentUser,
   onUserChange,
   onOpenAiAssistant,
+  isSidebarOpen = false,
+  onToggleSidebar,
 }) => {
 
   const handleLogout = () => {
@@ -22,13 +27,24 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   return (
-    <header className="glass-nav sticky top-0 z-40 px-4 lg:px-8 py-3 flex items-center justify-between shadow-sm bg-white/95 border-b border-slate-200 shrink-0">
+    <header className="glass-nav sticky top-0 z-40 px-3 sm:px-4 lg:px-8 py-2.5 sm:py-3 flex items-center justify-between shadow-sm bg-white/95 border-b border-slate-200 shrink-0">
       {/* Brand & Logo - Synchronized with POS and TMS */}
-      <div className="flex items-center gap-3.5">
+      <div className="flex items-center gap-2.5 sm:gap-3.5 min-w-0">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-slate-700 transition cursor-pointer shrink-0"
+            aria-label={isSidebarOpen ? 'Đóng menu điều hướng' : 'Mở menu điều hướng'}
+            title={isSidebarOpen ? 'Đóng menu' : 'Mở menu'}
+          >
+            {isSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+        )}
         <img
-          src="/aurora-logo.svg"
+          src={emsAsset('aurora-logo.svg')}
           alt="Aurora Cinema"
-          className="h-10 w-auto object-contain cursor-pointer"
+          className="h-8 sm:h-10 w-auto object-contain cursor-pointer shrink-0"
         />
         <div className="h-7 w-px bg-slate-200 hidden sm:block" />
         <div className="hidden sm:flex flex-col">

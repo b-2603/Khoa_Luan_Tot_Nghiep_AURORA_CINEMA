@@ -74,7 +74,7 @@ export default function TransactionCaseModal({ apiBase, orderId, orderCode, onCl
   const dialog = useRef<HTMLDialogElement>(null);
   const requestInFlight = useRef(false);
   const [detail, setDetail] = useState<OrderDetail>();
-  const [type, setType] = useState<CaseType>('cancel');
+  const [type, setType] = useState<CaseType>('refund');
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [loadError, setLoadError] = useState('');

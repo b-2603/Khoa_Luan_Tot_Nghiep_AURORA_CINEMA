@@ -147,7 +147,7 @@ function aurora_send_booking_eticket_email($db, $bookingId) {
     $dateStr = $dow . ', ' . date('d/m/Y', $ts);
     $timeStr = date('H:i', $ts);
     $totalFmt = number_format((float)$b['total_amount'], 0, ',', '.') . 'đ';
-    $frontendUrl = rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL', 'http://localhost:3000'), '/');
+    $frontendUrl = function_exists('aurora_frontend_url') ? aurora_frontend_url() : rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL', 'http://localhost:3000'), '/');
 
     // Fetch 4 recommended now_showing movies from aurora_db
     $recHtml = '';

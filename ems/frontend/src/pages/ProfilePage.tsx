@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from '../types';
-import { Mail, Phone, Calendar, Shield, Award, Star, Camera, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Trash2, X, Sparkles, Upload, Image, Link as LinkIcon, Check, Lock, Key, Maximize2, Crop, ZoomIn } from 'lucide-react';
+import { Mail, Phone, Calendar, Shield, Award, Star, Camera, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Trash2, X, Sparkles, Upload, Image, Link as LinkIcon, Check, Lock, Key, Maximize2, Crop, ZoomIn, Landmark, CreditCard } from 'lucide-react';
 import { getCertificates, updateUser } from '../services/storage';
-import { updateEmployee } from '../services/apiClient';
+import { fetchEmployees, updateEmployee } from '../services/apiClient';
 import { changePasswordApi } from '../services/authApi';
 import { getEnrolledFace, saveEnrolledFace, removeEnrolledFace, startWebcamStream, extractFaceFromVideo, FaceFeatures } from '../services/biometrics';
 import { formatDateDMY } from '../utils/dateUtils';
@@ -74,6 +74,89 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
   const [passLoading, setPassLoading] = useState(false);
   const [passErrorMsg, setPassErrorMsg] = useState('');
   const [passSuccessMsg, setPassSuccessMsg] = useState('');
+
+  // Mandatory Company Payroll Bank Account (MB Bank)
+  const MANDATORY_BANK_NAME = 'MB Bank';
+  const [bankAccountNo, setBankAccountNo] = useState<string>(currentUser.bankAccountNo || '');
+  const [bankAccountName, setBankAccountName] = useState<string>(
+    currentUser.bankAccountName || currentUser.name.toUpperCase()
+  );
+  const [bankSaving, setBankSaving] = useState(false);
+  const [bankError, setBankError] = useState('');
+  const [bankSuccess, setBankSuccess] = useState('');
+  const [savedBankAccountNo, setSavedBankAccountNo] = useState<string>(currentUser.bankAccountNo || '');
+
+  useEffect(() => {
+    setBankAccountNo(currentUser.bankAccountNo || '');
+    setSavedBankAccountNo(currentUser.bankAccountNo || '');
+    setBankAccountName(currentUser.bankAccountName || currentUser.name.toUpperCase());
+  }, [currentUser.id, currentUser.bankAccountNo, currentUser.bankAccountName, currentUser.name]);
+
+  useEffect(() => {
+    let active = true;
+    fetchEmployees().then(list => {
+      if (!active) return;
+      const clean = (v?: string) => String(v || '').replace('usr-', '').trim();
+      const me = list.find(u => clean(u.id) === clean(currentUser.id) || (u.phone && u.phone === currentUser.phone));
+      if (me && me.bankAccountNo !== undefined) {
+        setBankAccountNo(me.bankAccountNo || '');
+        setSavedBankAccountNo(me.bankAccountNo || '');
+        if (me.bankAccountName) setBankAccountName(me.bankAccountName);
+        if (me.bankAccountNo !== currentUser.bankAccountNo && onUpdateUser) {
+          onUpdateUser({
+            ...currentUser,
+            bankName: me.bankName || MANDATORY_BANK_NAME,
+            bankAccountNo: me.bankAccountNo || '',
+            bankAccountName: me.bankAccountName || currentUser.name.toUpperCase(),
+          });
+        }
+      }
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [currentUser.id]);
+
+  const handleSaveBankAccount = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBankError('');
+    setBankSuccess('');
+    const cleanedNo = bankAccountNo.replace(/\s+/g, '').trim();
+    if (!cleanedNo) {
+      setBankError('Vui lòng nhập Số tài khoản MB Bank để Kế toán chuyển lương.');
+      return;
+    }
+    if (!/^\d{6,20}$/.test(cleanedNo)) {
+      setBankError('Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).');
+      return;
+    }
+    const holderName = (bankAccountName.trim() || currentUser.name).toUpperCase();
+    setBankSaving(true);
+    try {
+      const updated = await updateEmployee(currentUser.id, {
+        ...currentUser,
+        bankName: MANDATORY_BANK_NAME,
+        bankAccountNo: cleanedNo,
+        bankAccountName: holderName,
+      });
+      const nextUser: User = {
+        ...currentUser,
+        ...(updated || {}),
+        bankName: MANDATORY_BANK_NAME,
+        bankAccountNo: cleanedNo,
+        bankAccountName: holderName,
+      };
+      updateUser(currentUser.id, nextUser);
+      if (onUpdateUser) onUpdateUser(nextUser);
+      setBankAccountNo(cleanedNo);
+      setSavedBankAccountNo(cleanedNo);
+      setBankAccountName(holderName);
+      setBankSuccess('Đã lưu tài khoản MB Bank nhận lương thành công! Kế toán có thể tất toán lương về tài khoản này.');
+      showNotification('Cập nhật Số tài khoản MB Bank nhận lương thành công!', 'success');
+    } catch (err: any) {
+      setBankError(err?.message || 'Không thể lưu thông tin tài khoản ngân hàng lên máy chủ. Vui lòng đăng xuất và đăng nhập lại.');
+    } finally {
+      setBankSaving(false);
+    }
+  };
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -603,6 +686,118 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
         )}
       </div>
 
+      {/* TÀI KHOẢN NGÂN HÀNG NHẬN LƯƠNG (BẮT BUỘC — MB BANK) */}
+      <div className={`bg-white border rounded-3xl p-6 md:p-8 shadow-sm ${savedBankAccountNo ? 'border-slate-200' : 'border-amber-300 ring-2 ring-amber-100'}`}>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4 mb-5">
+          <div className="flex items-center gap-3">
+            <div className={`p-2.5 rounded-2xl ${savedBankAccountNo ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'}`}>
+              <Landmark className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="font-bold text-base text-slate-900">Tài Khoản Ngân Hàng Nhận Lương (Bắt buộc)</h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Quy định Aurora Cinema: toàn bộ nhân sự sử dụng tài khoản <strong className="text-indigo-700">MB Bank</strong> để Kế toán tất toán lương hàng tháng.
+              </p>
+            </div>
+          </div>
+
+          {savedBankAccountNo ? (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 self-start sm:self-center whitespace-nowrap">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              Đã xác thực STK MB Bank
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-300 self-start sm:self-center whitespace-nowrap">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Bắt buộc cập nhật để nhận lương
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handleSaveBankAccount} className="max-w-xl space-y-4">
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1 flex items-center justify-between">
+              <span>Ngân Hàng Nhận Lương (Quy Định Công Ty) *</span>
+              <span className="text-[10px] text-indigo-600 font-semibold">Cố định 1 ngân hàng chung</span>
+            </label>
+            <div className="flex items-center gap-2.5 px-3.5 py-2.5 bg-indigo-50/70 border border-indigo-200 rounded-xl text-xs font-bold text-indigo-900">
+              <CreditCard className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>MB Bank — Ngân hàng TMCP Quân Đội</span>
+              <span className="ml-auto inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">
+                <Lock className="w-3 h-3" /> Bắt buộc
+              </span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Số Tài Khoản MB Bank *
+              </label>
+              <input
+                type="text"
+                inputMode="numeric"
+                required
+                placeholder="VD: 0901234567 hoặc 6868686868"
+                value={bankAccountNo}
+                onChange={(e) => {
+                  setBankAccountNo(e.target.value.replace(/[^\d\s]/g, ''));
+                  setBankError('');
+                  setBankSuccess('');
+                }}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-mono font-bold text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white transition"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Tên Chủ Tài Khoản (In Hoa) *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="VD: NGUYEN VAN A"
+                value={bankAccountName}
+                onChange={(e) => {
+                  setBankAccountName(e.target.value.toUpperCase());
+                  setBankError('');
+                  setBankSuccess('');
+                }}
+                className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold uppercase text-slate-900 focus:outline-none focus:border-indigo-500 focus:bg-white transition"
+              />
+            </div>
+          </div>
+
+          {bankError && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{bankError}</span>
+            </div>
+          )}
+
+          {bankSuccess && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>{bankSuccess}</span>
+            </div>
+          )}
+
+          <div className="flex items-center gap-3 pt-1">
+            <button
+              type="submit"
+              disabled={bankSaving}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-bold shadow-sm transition cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              {bankSaving ? 'Đang lưu...' : savedBankAccountNo ? 'Cập nhật STK MB Bank' : 'Lưu tài khoản nhận lương'}
+            </button>
+            <span className="text-[11px] text-slate-500">
+              Kế toán TMS sẽ đối chiếu STK này trước khi chi trả lương.
+            </span>
+          </div>
+        </form>
+      </div>
+
       {/* BẢO MẬT & ĐỔI MẬT KHẨU TÀI KHOẢN NỘI BỘ */}
       <div className="bg-white border border-slate-200 rounded-3xl p-6 md:p-8 shadow-sm">
         <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
@@ -977,7 +1172,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
                 <label className="block text-xs font-bold text-slate-700 mb-1.5">
                   3. Hoặc chọn nhanh từ bộ sưu tập ảnh đại diện
                 </label>
-                <div className="grid grid-cols-6 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                   {PRESET_AVATARS.map((preset, idx) => (
                     <button
                       key={idx}

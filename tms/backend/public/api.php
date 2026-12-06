@@ -1,6 +1,9 @@
 <?php
 @ini_set('display_errors', '0');
 @ini_set('html_errors', '0');
+if (function_exists('mysqli_report') && defined('MYSQLI_REPORT_OFF')) {
+    mysqli_report(MYSQLI_REPORT_OFF);
+}
 date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 // Keep the TMS server-side session across page reloads for eight hours.
@@ -32,7 +35,9 @@ $allowed = array(
     'http://127.0.0.1:5173', 'http://127.0.0.1:5174', 'http://127.0.0.1:5175', 'http://127.0.0.1:5176', 'http://127.0.0.1:3000'
 );
 
-if (in_array($origin, $allowed, true)) {
+$serverHost = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : '';
+$originHost = $origin !== '' ? strtolower((string)parse_url($origin, PHP_URL_HOST)) : '';
+if (in_array($origin, $allowed, true) || ($originHost !== '' && $serverHost !== '' && $originHost === $serverHost)) {
     header('Access-Control-Allow-Origin: ' . $origin);
 }
 
@@ -46,8 +51,33 @@ if ($requestMethod === 'OPTIONS') {
     exit;
 }
 
+function tmsHostingOrigin() {
+    $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+    $scheme = $https ? 'https' : 'http';
+    $host = isset($_SERVER['HTTP_HOST']) ? trim((string)$_SERVER['HTTP_HOST']) : 'localhost';
+    return $scheme . '://' . $host;
+}
+
+function tmsRewriteLocalAssetUrls($value) {
+    $hostOnly = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : 'localhost';
+    if ($hostOnly === '' || $hostOnly === 'localhost' || $hostOnly === '127.0.0.1') {
+        return $value;
+    }
+    if (is_string($value)) {
+        return preg_replace('#^https?://localhost(?::\d+)?/AURORA(?:%20| )CINEMA/#i', tmsHostingOrigin() . '/', $value);
+    }
+    if (is_array($value)) {
+        foreach ($value as $k => $v) {
+            $value[$k] = tmsRewriteLocalAssetUrls($v);
+        }
+    }
+    return $value;
+}
+
 function jsonResponse($payload, $status = 200) {
-    if ($status === 204) header('HTTP/1.1 204 No Content');
+    if (function_exists('http_response_code')) {
+        http_response_code((int)$status);
+    } else if ($status === 204) header('HTTP/1.1 204 No Content');
     else if ($status === 400) header('HTTP/1.1 400 Bad Request');
     else if ($status === 401) header('HTTP/1.1 401 Unauthorized');
     else if ($status === 403) header('HTTP/1.1 403 Forbidden');
@@ -56,7 +86,7 @@ function jsonResponse($payload, $status = 200) {
     else if ($status === 422) header('HTTP/1.1 422 Unprocessable Entity');
     else if ($status === 500) header('HTTP/1.1 500 Internal Server Error');
     else header('HTTP/1.1 ' . $status . ' OK');
-    echo json_encode($payload);
+    echo json_encode(tmsRewriteLocalAssetUrls($payload));
     exit;
 }
 
@@ -129,14 +159,23 @@ function passwordMatches($password, $hash) {
     return crypt($password, $hash) === $hash;
 }
 
-// TMS và website customer dùng chung aurora_db.
-$db = @new mysqli('127.0.0.1', 'root', '', 'aurora_db', 3306);
+// TMS và website customer dùng chung aurora_db (hoặc đọc hosting-config.php khi đưa lên host).
+$tmsHostingCfgFile = dirname(dirname(dirname(dirname(__FILE__)))) . DIRECTORY_SEPARATOR . 'hosting-config.php';
+$tmsHostingCfg = is_file($tmsHostingCfgFile) ? (require $tmsHostingCfgFile) : array();
+$tmsHostingDb = (is_array($tmsHostingCfg) && isset($tmsHostingCfg['db']) && is_array($tmsHostingCfg['db'])) ? $tmsHostingCfg['db'] : array();
+$tmsDbHost = isset($tmsHostingDb['host']) ? (string)$tmsHostingDb['host'] : '127.0.0.1';
+$tmsDbUser = isset($tmsHostingDb['username']) ? (string)$tmsHostingDb['username'] : 'root';
+$tmsDbPass = array_key_exists('password', $tmsHostingDb) ? (string)$tmsHostingDb['password'] : '';
+$tmsDbName = isset($tmsHostingDb['database']) ? (string)$tmsHostingDb['database'] : 'aurora_db';
+$tmsDbPort = isset($tmsHostingDb['port']) ? (int)$tmsHostingDb['port'] : 3306;
+$db = @new mysqli($tmsDbHost, $tmsDbUser, $tmsDbPass, $tmsDbName, $tmsDbPort);
 
 if ($db->connect_error) {
     jsonResponse(array('success' => false, 'message' => 'Không thể kết nối aurora_db: ' . $db->connect_error), 500);
 }
 
 $db->set_charset('utf8');
+@$db->query("SET SESSION sql_mode = REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', '')");
 if (!$db->query("SET time_zone = '+07:00'")) {
     jsonResponse(array('success' => false, 'message' => 'Không thể đặt múi giờ Việt Nam cho kết nối aurora_db: ' . $db->error), 500);
 }
@@ -204,6 +243,59 @@ function writeTmsAuditLog($db, $action, $details, $options = array()) {
       VALUES ({$userSql},'{$values[0]}','{$values[1]}','{$values[2]}','{$values[3]}','{$values[4]}','{$values[5]}','{$values[6]}','{$values[7]}',{$statusSql},'{$values[8]}','{$values[9]}','{$values[10]}','{$values[11]}','{$values[12]}','{$values[13]}','{$occurredAt}')");
 }
 
+function ensureEmsPayrollPaymentColumns($db) {
+    $columns = array(
+        'payment_reference' => 'VARCHAR(120) NULL',
+        'payment_transfer_date' => 'DATE NULL',
+        'payment_evidence_path' => 'VARCHAR(180) NULL',
+        'payment_evidence_sha256' => 'CHAR(64) NULL',
+    );
+    foreach ($columns as $name => $definition) {
+        $found = $db->query("SHOW COLUMNS FROM ems_monthly_payrolls LIKE '".$db->real_escape_string($name)."'");
+        if ((!$found || $found->num_rows === 0) && !$db->query("ALTER TABLE ems_monthly_payrolls ADD COLUMN `{$name}` {$definition}")) return false;
+    }
+    return true;
+}
+
+function storeEmsPayrollPaymentEvidence($file) {
+    if (!is_array($file) || !isset($file['error']) || (int)$file['error'] !== UPLOAD_ERR_OK) {
+        return array('success'=>false, 'message'=>'Đính kèm biên lai chuyển khoản thành công trước khi xác nhận.');
+    }
+    if (empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+        return array('success'=>false, 'message'=>'Tệp biên lai tải lên không hợp lệ.');
+    }
+    if ((int)$file['size'] < 1 || (int)$file['size'] > 10 * 1024 * 1024) {
+        return array('success'=>false, 'message'=>'Biên lai phải có dung lượng từ 1 byte đến 10 MB.');
+    }
+    if (!function_exists('finfo_open')) {
+        return array('success'=>false, 'message'=>'Máy chủ chưa bật kiểm tra loại tệp an toàn cho biên lai.');
+    }
+    $finfo = finfo_open(FILEINFO_MIME_TYPE);
+    if (!$finfo) return array('success'=>false, 'message'=>'Không thể kiểm tra loại tệp biên lai.');
+    $mime = finfo_file($finfo, $file['tmp_name']);
+    finfo_close($finfo);
+    $allowed = array(
+        'application/pdf' => 'pdf',
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    );
+    if (!isset($allowed[$mime])) {
+        return array('success'=>false, 'message'=>'Biên lai chỉ nhận tệp PDF, JPG, PNG hoặc WEBP.');
+    }
+    $storageDir = dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence';
+    if (!is_dir($storageDir) && !@mkdir($storageDir, 0750, true) && !is_dir($storageDir)) {
+        return array('success'=>false, 'message'=>'Không thể tạo vùng lưu trữ riêng cho biên lai lương.');
+    }
+    $fileName = 'payroll-'.date('YmdHis').'-'.substr(sha1(uniqid((string)mt_rand(), true)), 0, 20).'.'.$allowed[$mime];
+    $destination = $storageDir.DIRECTORY_SEPARATOR.$fileName;
+    if (!move_uploaded_file($file['tmp_name'], $destination)) {
+        return array('success'=>false, 'message'=>'Không thể lưu biên lai lương trên máy chủ.');
+    }
+    @chmod($destination, 0640);
+    return array('success'=>true, 'path'=>$fileName, 'sha256'=>hash_file('sha256', $destination), 'mime'=>$mime);
+}
+
 function ensureTmsNotificationSchema($db) {
     $notifications = $db->query("CREATE TABLE IF NOT EXISTS tms_notifications (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -266,18 +358,25 @@ function syncTmsOperationalNotifications($db) {
             AND NOT EXISTS (SELECT 1 FROM marketing_vouchers v WHERE v.id=n.entity_id AND v.approval_status='pending_approval')");
     }
     if (tmsNotificationTableExists($db, 'refunds')) {
+        // Legacy refund rows are no longer an approval queue. New requests are
+        // sourced from tms_transaction_cases below.
         $db->query("UPDATE tms_notifications n SET n.expires_at=NOW()
-            WHERE n.entity_type='refund' AND NOT EXISTS
-            (SELECT 1 FROM refunds r WHERE r.id=n.entity_id AND r.status='pending')");
+            WHERE n.entity_type='refund' AND n.expires_at IS NULL");
+    }
+
+    if (tmsNotificationTableExists($db, 'tms_transaction_cases') && tmsNotificationTableExists($db, 'orders')) {
+        $db->query("UPDATE tms_notifications n SET n.expires_at=NOW()
+            WHERE n.entity_type='transaction_case' AND n.notification_key LIKE 'transaction-case:%' AND n.expires_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM tms_transaction_cases tc WHERE tc.id=n.entity_id AND tc.case_type='refund' AND tc.status='pending')");
         $db->query("INSERT INTO tms_notifications
-            (notification_key,category,severity,title,message,target_roles,action_view,action_label,entity_type,entity_id,created_by,created_at)
-            SELECT CONCAT('refund:',r.id),'refund','warning',
-                   CONCAT('Yêu cầu hoàn tiền #',r.id),
-                   CONCAT('Giao dịch ',COALESCE(t.transaction_code,CONCAT('#',r.transaction_id)),' đang chờ duyệt · ',FORMAT(r.amount,0),' đ'),
-                   'super_admin,supervisor,accounting','refunds','Xem yêu cầu','refund',r.id,'Aurora Finance',COALESCE(r.created_at,NOW())
-            FROM refunds r LEFT JOIN transactions t ON t.id=r.transaction_id
-            WHERE r.status='pending'
-            ON DUPLICATE KEY UPDATE title=VALUES(title),message=VALUES(message),severity=VALUES(severity),target_roles=VALUES(target_roles),action_view=VALUES(action_view),expires_at=NULL");
+            (notification_key,category,severity,title,message,target_roles,theater_id,action_view,action_label,entity_type,entity_id,created_by,created_at)
+            SELECT CONCAT('transaction-case:',tc.id),'refund','warning',
+                   CONCAT('Yêu cầu hoàn tiền #',tc.id),
+                   CONCAT('Giao dịch ',o.order_code,' chờ Kế toán duyệt · ',FORMAT(tc.amount,0),' đ · ',tc.requester_name),
+                   'accounting',tc.theater_id,'transaction_center','Xem hồ sơ','transaction_case',tc.id,tc.requester_name,tc.created_at
+            FROM tms_transaction_cases tc INNER JOIN orders o ON o.id=tc.order_id
+            WHERE tc.case_type='refund' AND tc.status='pending'
+            ON DUPLICATE KEY UPDATE title=VALUES(title),message=VALUES(message),severity=VALUES(severity),target_roles=VALUES(target_roles),theater_id=VALUES(theater_id),action_view=VALUES(action_view),action_label=VALUES(action_label),expires_at=NULL");
     }
 
     if (tmsNotificationTableExists($db, 'transactions') && tmsNotificationColumnExists($db, 'transactions', 'cancel_requested')) {
@@ -301,7 +400,7 @@ function syncTmsOperationalNotifications($db) {
             (notification_key,category,severity,title,message,target_roles,theater_id,action_view,action_label,entity_type,entity_id,created_by,created_at)
             SELECT CONCAT('movie-allocation:',id),'movie_plan','info','Có kế hoạch phim mới cần tiếp nhận',
                    CONCAT(movie_title,' · ',allocated_start_date,' đến ',allocated_end_date),
-                   'cinema_admin',theater_id,'movie_plan','Mở kế hoạch phim','movie_allocation',id,'Admin Tổng',NOW()
+                   'cinema_admin',theater_id,'movie_plan','Mở kế hoạch phim','movie_allocation',id,'Quản lý tổng',NOW()
             FROM movie_allocations WHERE status='pending'
             ON DUPLICATE KEY UPDATE title=VALUES(title),message=VALUES(message),theater_id=VALUES(theater_id),action_view=VALUES(action_view),expires_at=NULL");
     }
@@ -312,10 +411,10 @@ function syncTmsOperationalNotifications($db) {
             (SELECT 1 FROM product_plan_theaters pt WHERE pt.id=n.entity_id AND pt.status='sent')");
         $db->query("INSERT INTO tms_notifications
             (notification_key,category,severity,title,message,target_roles,theater_id,action_view,action_label,entity_type,entity_id,created_by,created_at)
-            SELECT CONCAT('product-plan-assignment:',pt.id),'product_plan','info','Kế hoạch hàng hóa mới từ Admin Tổng',
+            SELECT CONCAT('product-plan-assignment:',pt.id),'product_plan','info','Kế hoạch hàng hóa mới từ Quản lý tổng',
                    CONCAT(p.plan_code,' · ',p.title,' · áp dụng ',DATE_FORMAT(p.effective_date,'%d/%m/%Y')),
                    'cinema_admin',pt.theater_id,'products','Xem và xác nhận','product_plan_assignment',pt.id,
-                   COALESCE(NULLIF(p.sent_by_name,''),'Admin Tổng'),COALESCE(pt.sent_at,p.sent_at,NOW())
+                   COALESCE(NULLIF(p.sent_by_name,''),'Quản lý tổng'),COALESCE(pt.sent_at,p.sent_at,NOW())
             FROM product_plan_theaters pt INNER JOIN product_plans p ON p.id=pt.plan_id
             WHERE pt.status='sent' AND p.status='sent'
             ON DUPLICATE KEY UPDATE title=VALUES(title),message=VALUES(message),theater_id=VALUES(theater_id),action_view=VALUES(action_view),action_label=VALUES(action_label),expires_at=NULL");
@@ -341,7 +440,7 @@ function syncTmsOperationalNotifications($db) {
                           IF(COALESCE((SELECT SUM(di2.opening_stock) FROM product_distribution_items di2 WHERE di2.distribution_id=d.id),0)>0,
                              CONCAT(' · tồn đầu kỳ ',FORMAT((SELECT SUM(di3.opening_stock) FROM product_distribution_items di3 WHERE di3.distribution_id=d.id),0)),'')),
                    'cinema_admin',dt.theater_id,'products','Xem và xác nhận','product_distribution_assignment',dt.id,
-                   COALESCE(NULLIF(d.published_by_name,''),'Admin Tổng'),COALESCE(dt.published_at,d.published_at,NOW())
+                   COALESCE(NULLIF(d.published_by_name,''),'Quản lý tổng'),COALESCE(dt.published_at,d.published_at,NOW())
             FROM product_distribution_theaters dt
             INNER JOIN product_distributions d ON d.id=dt.distribution_id
             WHERE dt.status='published' AND d.status='published'
@@ -351,7 +450,7 @@ function syncTmsOperationalNotifications($db) {
     }
 
     // Marketing movie-plan approvals are submitted in another TMS workspace,
-    // but Admin Tổng must receive them in the same durable inbox.  The
+    // but Quản lý tổng must receive them in the same durable inbox.  The
     // submission timestamp is part of the key so a revised and re-submitted
     // plan becomes a genuinely new unread notification.
     if (tmsNotificationTableExists($db, 'movie_plans')
@@ -388,7 +487,7 @@ function syncTmsOperationalNotifications($db) {
                    CONCAT(COALESCE(NULLIF(mp.plan_code,''),CONCAT('KH-',mp.id)),' · ',COALESCE(NULLIF(mp.plan_name,''),mp.movie_title),
                           IF(mp.approval_status='revision_requested' AND COALESCE(mp.approval_note,'')<>'',CONCAT(' · ',mp.approval_note),'')),
                    'marketing_manager',mp.marketing_owner_id,'mkt-plans','Xem kết quả','marketing_movie_plan',mp.id,
-                   COALESCE(NULLIF(mp.reviewed_by,''),'Admin Tổng'),mp.reviewed_at
+                   COALESCE(NULLIF(mp.reviewed_by,''),'Quản lý tổng'),mp.reviewed_at
             FROM movie_plans mp
             WHERE mp.marketing_owner_id IS NOT NULL
               AND mp.approval_status IN ('approved','revision_requested')
@@ -479,12 +578,17 @@ if ($action === 'user-preferences') {
     $userPreferencesController->handle($requestMethod);
 }
 if ($action === 'communications') {
+    requireAdmin();
     $communicationController->handle($requestMethod);
 }
 if ($action === 'communication-file') {
+    requireAdmin();
+    $controller->requireRbacPermission('communications', 'view');
     $communicationController->download();
 }
 if ($action === 'ems-attendance') {
+    requireAdmin();
+    $controller->requireRbacPermission('attendance', 'view');
     $attendanceController->handle($requestMethod);
 }
 
@@ -1096,6 +1200,9 @@ if ($action === 'notifications') {
         'all',{$userId},'dashboard','Về tổng quan','Aurora System',NOW())");
 
     $scope = "(n.target_user_id={$userId} OR (n.target_user_id IS NULL AND (n.target_roles='all' OR FIND_IN_SET('{$role}',n.target_roles)>0)))";
+    if (AdminController::normalizeRole($user['role']) === 'accounting' && $theaterId > 0) {
+        $scope .= " AND (n.theater_id IS NULL OR n.theater_id={$theaterId})";
+    }
     if ($role !== 'super_admin' && $theaterId > 0) {
         $scope .= " AND (n.theater_id IS NULL OR n.theater_id={$theaterId})";
     } else if ($role !== 'super_admin') {
@@ -1176,7 +1283,7 @@ if ($action === 'notifications') {
 if ($action === 'promotion-plan-approvals') {
     $user = requireAdmin();
     if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-        jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xử lý hồ sơ khuyến mãi.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xử lý hồ sơ khuyến mãi.'),403);
     }
     if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
         jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
@@ -1188,7 +1295,7 @@ if ($action === 'promotion-plan-approvals') {
 if ($action === 'voucher-plan-approvals') {
     $user = requireAdmin();
     if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-        jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được truy cập hàng đợi duyệt voucher.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được truy cập hàng đợi duyệt voucher.'),403);
     }
     if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
         jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
@@ -1394,10 +1501,12 @@ if ($action === 'transactions') {
 if ($action === 'refunds') {
     requireAdmin();
     $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'GET' ? 'view' : ($requestMethod === 'PUT' ? 'approve' : 'create'));
-    if ($requestMethod === 'POST' || $requestMethod === 'PUT') {
-        $controller->updateRefund();
+    if ($requestMethod === 'GET') {
+        $_GET['view'] = 'refund';
+        $controller->transactionCenter();
     }
-    $controller->refunds();
+    if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateTransactionCenter();
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho hồ sơ hoàn tiền.'),405);
 }
 
 if ($action === 'accounting-reconciliation') {
@@ -1416,6 +1525,23 @@ if ($action === 'accounting-invoices') {
     }
     $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'POST' ? 'create' : 'view');
     $controller->accountingInvoices($requestMethod);
+}
+
+if ($action === 'accounting-refunds') {
+    $user = requireAdmin();
+    $role = AdminController::normalizeRole($user['role']);
+    if (!in_array($role,array('accounting','super_admin'),true)) {
+        jsonResponse(array('success'=>false,'message'=>'Chức năng thực hiện hoàn tiền dành cho Kế toán.'),403);
+    }
+    if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho chức năng hoàn tiền.'),405);
+    }
+    $controller->requireRbacPermission('refund_execution', $requestMethod === 'GET' ? 'view' : 'approve');
+    if ($requestMethod === 'GET') {
+        $_GET['view'] = 'refund';
+        $controller->transactionCenter();
+    }
+    $controller->updateTransactionCenter();
 }
 
 if ($action === 'transaction-center') {
@@ -1443,25 +1569,25 @@ if ($action === 'screen-seat-map') {
 
 if ($action === 'cinema-system-overview' && $requestMethod === 'GET') {
     requireAdmin();
-    $controller->requireRbacPermission('screens', 'view');
+    $controller->requireRbacPermission('cinemas', 'view');
     $controller->cinemaSystemOverview();
 }
 
 if ($action === 'cinema-address-catalog' && $requestMethod === 'GET') {
     requireAdmin();
-    $controller->requireRbacPermission('screens', 'view');
+    $controller->requireRbacPermission('cinemas', 'view');
     $controller->cinemaAddressCatalog();
 }
 
 if ($action === 'cinema-system-theaters' && in_array($requestMethod, array('POST','PUT'), true)) {
     requireAdmin();
-    $controller->requireRbacPermission('screens', $requestMethod === 'POST' ? 'create' : 'update');
+    $controller->requireRbacPermission('cinemas', $requestMethod === 'POST' ? 'create' : 'update');
     $controller->createCinemaTheater();
 }
 
 if ($action === 'cinema-system-screens' && $requestMethod === 'POST') {
     requireAdmin();
-    $controller->requireRbacPermission('screens', 'create');
+    $controller->requireRbacPermission('cinemas', 'create');
     $controller->createCinemaScreen();
 }
 
@@ -1478,12 +1604,41 @@ if ($action === 'report-export' && $requestMethod === 'POST') {
     $reportController->logExport();
 }
 
-if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
-    $user = requireAdmin();
-    $allowedRoles = array('accounting', 'super_admin', 'cinema_admin');
-    if (!in_array($user['role'], $allowedRoles, true)) {
-        jsonResponse(array('success' => false, 'message' => 'Chỉ Kế toán, Admin Rạp hoặc Admin Tổng mới có quyền xem quỹ lương EMS.'), 403);
+if ($action === 'ems-payroll-payment-evidence' && $requestMethod === 'GET') {
+    requireAdmin();
+    $controller->requireRbacPermission('payroll', 'view');
+    $monthKey = isset($_GET['month']) ? trim((string)$_GET['month']) : '';
+    $payrollId = isset($_GET['payrollId']) ? (int)$_GET['payrollId'] : 0;
+    if (!preg_match('/^\d{4}-\d{2}$/', $monthKey) || $payrollId < 1 || !ensureEmsPayrollPaymentColumns($db)) {
+        jsonResponse(array('success'=>false, 'message'=>'Thông tin chứng từ chi lương không hợp lệ.'), 400);
     }
+    $monthEsc = $db->real_escape_string($monthKey);
+    $result = $db->query("SELECT payment_evidence_path, payment_evidence_sha256 FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND status='paid' LIMIT 1");
+    $row = $result ? $result->fetch_assoc() : null;
+    $fileName = $row ? basename((string)$row['payment_evidence_path']) : '';
+    if ($fileName === '' || !preg_match('/^payroll-[A-Za-z0-9-]+\.(pdf|jpg|png|webp)$/i', $fileName)) {
+        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy biên lai chi lương.'), 404);
+    }
+    $evidencePath = dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$fileName;
+    if (!is_file($evidencePath)) jsonResponse(array('success'=>false, 'message'=>'Tệp biên lai không còn trên máy chủ.'), 404);
+    $actualHash = hash_file('sha256', $evidencePath);
+    if (!$actualHash || empty($row['payment_evidence_sha256']) || !hash_equals((string)$row['payment_evidence_sha256'], $actualHash)) {
+        jsonResponse(array('success'=>false, 'message'=>'Biên lai không vượt qua kiểm tra toàn vẹn. Liên hệ quản trị hệ thống.'), 409);
+    }
+    $mimeByExtension = array('pdf'=>'application/pdf', 'jpg'=>'image/jpeg', 'png'=>'image/png', 'webp'=>'image/webp');
+    $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
+    header('Content-Type: '.$mimeByExtension[$extension]);
+    header('Content-Length: '.filesize($evidencePath));
+    header('Content-Disposition: inline; filename="'.$fileName.'"');
+    header('Cache-Control: private, no-store, max-age=0');
+    header('X-Content-Type-Options: nosniff');
+    readfile($evidencePath);
+    exit;
+}
+
+if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
+    requireAdmin();
+    $controller->requireRbacPermission('payroll', 'view');
     $db->query("CREATE TABLE IF NOT EXISTS ems_monthly_payrolls (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         month_key VARCHAR(7) NOT NULL,
@@ -1507,10 +1662,17 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         paid_by VARCHAR(140) NULL,
         paid_at DATETIME NULL,
         payment_note VARCHAR(255) NULL,
+        payment_reference VARCHAR(120) NULL,
+        payment_transfer_date DATE NULL,
+        payment_evidence_path VARCHAR(180) NULL,
+        payment_evidence_sha256 CHAR(64) NULL,
         updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         UNIQUE KEY uniq_month_user (month_key, user_id),
         KEY idx_month_status (month_key, status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    if (!ensureEmsPayrollPaymentColumns($db)) {
+        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500);
+    }
 
     $availableMonths = array();
     $mRes = $db->query("SELECT DISTINCT month_key FROM ems_monthly_payrolls ORDER BY month_key DESC LIMIT 12");
@@ -1520,12 +1682,46 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         }
     }
 
+    // Đảm bảo ems_users có các cột tài khoản ngân hàng bắt buộc (MB Bank)
+    $usersById = array();
+    $usersByCode = array();
+    $tblUsersChk = $db->query("SHOW TABLES LIKE 'ems_users'");
+    if ($tblUsersChk && $tblUsersChk->num_rows > 0) {
+        $colBankName = $db->query("SHOW COLUMNS FROM ems_users LIKE 'bank_name'");
+        if ($colBankName && $colBankName->num_rows === 0) {
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_name VARCHAR(80) NOT NULL DEFAULT 'MB Bank'");
+        }
+        $colBankNo = $db->query("SHOW COLUMNS FROM ems_users LIKE 'bank_account_no'");
+        if ($colBankNo && $colBankNo->num_rows === 0) {
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_no VARCHAR(40) NOT NULL DEFAULT ''");
+        }
+        $colBankHolder = $db->query("SHOW COLUMNS FROM ems_users LIKE 'bank_account_name'");
+        if ($colBankHolder && $colBankHolder->num_rows === 0) {
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_name VARCHAR(120) NOT NULL DEFAULT ''");
+        }
+        $uRes = $db->query("SELECT id, name, staff_code, phone, department, bank_name, bank_account_no, bank_account_name FROM ems_users");
+        if ($uRes) {
+            while ($ur = $uRes->fetch_assoc()) {
+                $uidKey = (string)(int)$ur['id'];
+                $usersById[$uidKey] = $ur;
+                $sc = trim((string)($ur['staff_code'] ?? ''));
+                if ($sc !== '') $usersByCode[$sc] = $ur;
+                $ph = trim((string)($ur['phone'] ?? ''));
+                if ($ph !== '') $usersByCode[$ph] = $ur;
+            }
+        }
+    }
+
     $monthKey = isset($_GET['month']) ? trim($_GET['month']) : date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
         $monthKey = date('Y-m');
     }
     $monthEsc = $db->real_escape_string($monthKey);
-    $res = $db->query("SELECT * FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}' ORDER BY department ASC, user_name ASC");
+    $res = $db->query(
+        "SELECT * FROM ems_monthly_payrolls
+         WHERE month_key = '{$monthEsc}'
+         ORDER BY department ASC, user_name ASC"
+    );
     $items = array();
     $totalFund = 0;
     $totalHours = 0.0;
@@ -1534,12 +1730,56 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
     $approvedCount = 0;
     $paidCount = 0;
     $draftCount = 0;
+    $missingBankCount = 0;
 
+    // Gộp các dòng lương trùng của cùng 1 nhân viên (do id tạm trên trình duyệt + id thật trong CSDL)
+    $uniqueRows = array();
     if ($res) {
         while ($row = $res->fetch_assoc()) {
+            $rawUid = preg_replace('/^usr-/', '', trim((string)($row['user_id'] ?? '')));
+            $scKey = trim((string)($row['staff_code'] ?? ''));
+            $mu = null;
+            if ($rawUid !== '' && isset($usersById[$rawUid])) {
+                $mu = $usersById[$rawUid];
+            } elseif ($scKey !== '' && isset($usersByCode[$scKey])) {
+                $mu = $usersByCode[$scKey];
+            }
+            $dedupKey = $mu ? ('u' . (int)$mu['id']) : ($scKey !== '' ? ('s' . $scKey) : ('r' . $rawUid));
+            $isCanonical = $mu && $rawUid === (string)(int)$mu['id'];
+            $row['__mu'] = $mu;
+            $row['__canon'] = $isCanonical;
+            if (!isset($uniqueRows[$dedupKey])) {
+                $uniqueRows[$dedupKey] = $row;
+                continue;
+            }
+            $cur = $uniqueRows[$dedupKey];
+            $rank = function ($r) {
+                $s = ($r['status'] === 'paid') ? 4 : 0;
+                $s += !empty($r['__canon']) ? 2 : 0;
+                $s += ((float)$r['net_wage'] > 0) ? 1 : 0;
+                return $s;
+            };
+            if ($rank($row) > $rank($cur) || ($rank($row) === $rank($cur) && (float)$row['net_wage'] > (float)$cur['net_wage'])) {
+                $uniqueRows[$dedupKey] = $row;
+            }
+        }
+    }
+
+    foreach ($uniqueRows as $row) {
+        {
+            $matchedUser = $row['__mu'];
+            $bankName = $matchedUser && trim((string)($matchedUser['bank_name'] ?? '')) !== ''
+                ? trim((string)$matchedUser['bank_name'])
+                : 'MB Bank';
+            $bankNo = $matchedUser ? trim((string)($matchedUser['bank_account_no'] ?? '')) : '';
+            $bankHolder = $matchedUser ? trim((string)($matchedUser['bank_account_name'] ?? '')) : '';
+
             $net = (int)round((float)$row['net_wage']);
             $hrs = (float)$row['total_hours'];
             $st = $row['status'] ?: 'draft';
+            if ($bankNo === '') {
+                $missingBankCount++;
+            }
             $totalFund += $net;
             $totalHours += $hrs;
             if ($st === 'paid') {
@@ -1556,8 +1796,11 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
                 'monthKey' => $row['month_key'],
                 'employeeId' => (string)$row['user_id'],
                 'staffCode' => (string)$row['staff_code'],
-                'employeeName' => (string)$row['user_name'],
+                'employeeName' => ($matchedUser && trim((string)($matchedUser['name'] ?? '')) !== '') ? (string)$matchedUser['name'] : (string)$row['user_name'],
                 'department' => (string)$row['department'],
+                'bankName' => $bankName,
+                'bankAccountNo' => $bankNo,
+                'bankAccountName' => $bankHolder,
                 'hourlyRate' => (int)round((float)$row['hourly_rate']),
                 'totalShifts' => (int)$row['total_shifts'],
                 'totalHours' => round($hrs, 2),
@@ -1575,6 +1818,9 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
                 'paidBy' => $row['paid_by'],
                 'paidAt' => $row['paid_at'],
                 'paymentNote' => $row['payment_note'],
+                'paymentReference' => $row['payment_reference'],
+                'paymentTransferDate' => $row['payment_transfer_date'],
+                'paymentEvidenceAvailable' => !empty($row['payment_evidence_path']),
             );
         }
     }
@@ -1592,75 +1838,231 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
             'draftCount' => $draftCount,
             'approvedCount' => $approvedCount,
             'paidCount' => $paidCount,
+            'missingBankCount' => $missingBankCount,
         ),
         'items' => $items,
     ));
 }
 
 if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
-    $user = requireAdmin();
-    $allowedRoles = array('accounting', 'super_admin', 'cinema_admin');
-    if (!in_array($user['role'], $allowedRoles, true)) {
-        jsonResponse(array('success' => false, 'message' => 'Chỉ Kế toán hoặc quản trị cấp cao mới có quyền xác nhận chi trả lương.'), 403);
-    }
+    requireAdmin();
+    $controller->requireRbacPermission('payroll', 'approve');
     $body = requestJson();
     $monthKey = isset($body['month']) ? trim((string)$body['month']) : '';
     $employeeId = isset($body['employeeId']) ? trim((string)$body['employeeId']) : '';
+    $payrollId = isset($body['payrollId']) ? (int)$body['payrollId'] : 0;
     $payAllApproved = !empty($body['payAllApproved']);
     $paymentNote = isset($body['paymentNote']) ? trim((string)$body['paymentNote']) : '';
+    $paymentReference = isset($body['paymentReference']) ? trim((string)$body['paymentReference']) : '';
+    $transferDate = isset($body['transferDate']) ? trim((string)$body['transferDate']) : '';
+    $expectedAmount = isset($body['expectedAmount']) ? (int)$body['expectedAmount'] : 0;
+    $expectedBankAccountNo = isset($body['bankAccountNo']) ? trim((string)$body['bankAccountNo']) : '';
+    $batchManifestRaw = isset($body['batchManifest']) ? $body['batchManifest'] : array();
+    $batchManifest = is_array($batchManifestRaw) ? $batchManifestRaw : json_decode((string)$batchManifestRaw, true);
 
     if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
         jsonResponse(array('success' => false, 'message' => 'Kỳ lương (YYYY-MM) không hợp lệ.'), 400);
+    }
+    if (!ensureEmsPayrollPaymentColumns($db)) {
+        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500);
+    }
+    if (strlen($paymentReference) < 4 || strlen($paymentReference) > 120 || preg_match('/[\x00-\x1F\x7F]/', $paymentReference)) {
+        jsonResponse(array('success'=>false, 'message'=>'Nhập mã giao dịch ngân hàng hợp lệ (4–120 ký tự).'), 422);
+    }
+    $parsedTransferDate = DateTime::createFromFormat('!Y-m-d', $transferDate);
+    if (!$parsedTransferDate || $parsedTransferDate->format('Y-m-d') !== $transferDate || $transferDate > date('Y-m-d')) {
+        jsonResponse(array('success'=>false, 'message'=>'Ngày chuyển khoản không hợp lệ hoặc nằm trong tương lai.'), 422);
+    }
+    if (empty($_FILES['paymentEvidence'])) {
+        jsonResponse(array('success'=>false, 'message'=>'Bắt buộc đính kèm biên lai ngân hàng trước khi ghi nhận đã chi.'), 422);
     }
 
     $paidBy = !empty($user['full_name']) ? $user['full_name'] : $user['username'];
     $monthEsc = $db->real_escape_string($monthKey);
     $paidByEsc = $db->real_escape_string($paidBy);
     $noteEsc = $db->real_escape_string($paymentNote);
+    $referenceEsc = $db->real_escape_string($paymentReference);
+    $transferDateEsc = $db->real_escape_string($transferDate);
+    $usedReference = $db->query("SELECT id FROM ems_monthly_payrolls WHERE payment_reference='{$referenceEsc}' AND status='paid' LIMIT 1");
+    if ($usedReference && $usedReference->num_rows > 0) {
+        jsonResponse(array('success'=>false, 'message'=>'Mã giao dịch này đã được dùng để đối soát một kỳ lương khác.'), 409);
+    }
+
+    // Đảm bảo ems_users có cột bank_account_no & lập map tra cứu an toàn (tránh lỗi collation khi JOIN)
+    $usersById = array();
+    $usersByCode = array();
+    $tblUsersChk = $db->query("SHOW TABLES LIKE 'ems_users'");
+    if ($tblUsersChk && $tblUsersChk->num_rows > 0) {
+        $colBankNo = $db->query("SHOW COLUMNS FROM ems_users LIKE 'bank_account_no'");
+        if ($colBankNo && $colBankNo->num_rows === 0) {
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_name VARCHAR(80) NOT NULL DEFAULT 'MB Bank'");
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_no VARCHAR(40) NOT NULL DEFAULT ''");
+            @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_name VARCHAR(120) NOT NULL DEFAULT ''");
+        }
+        $uRes = $db->query("SELECT id, staff_code, phone, bank_account_no FROM ems_users");
+        if ($uRes) {
+            while ($ur = $uRes->fetch_assoc()) {
+                $usersById[(string)(int)$ur['id']] = $ur;
+                $sc = trim((string)($ur['staff_code'] ?? ''));
+                if ($sc !== '') $usersByCode[$sc] = $ur;
+                $ph = trim((string)($ur['phone'] ?? ''));
+                if ($ph !== '') $usersByCode[$ph] = $ur;
+            }
+        }
+    }
 
     if ($payAllApproved) {
-        $sql = "UPDATE ems_monthly_payrolls
-                SET status = 'paid',
-                    paid_by = '{$paidByEsc}',
-                    paid_at = NOW(),
-                    payment_note = IF('{$noteEsc}' <> '', '{$noteEsc}', payment_note)
-                WHERE month_key = '{$monthEsc}' AND status = 'approved'";
-        if (!$db->query($sql)) {
-            jsonResponse(array('success' => false, 'message' => 'Lỗi cập nhật chi trả hàng loạt: ' . $db->error), 500);
+        if (!is_array($batchManifest) || count($batchManifest) < 1) {
+            jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy danh sách lương đã xuất. Hãy tải lại file chi lương theo lô.'), 422);
         }
-        jsonResponse(array(
-            'success' => true,
-            'updated' => (int)$db->affected_rows,
-            'paidBy' => $paidBy,
-            'message' => 'Đã xác nhận chi trả cho ' . (int)$db->affected_rows . ' nhân sự đã chốt lương.',
-        ));
+        $pRes = $db->query("SELECT id, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}'");
+        if (!$pRes) jsonResponse(array('success'=>false, 'message'=>'Không thể tải danh sách lương cần đối soát.'), 500);
+        $uniqueRows = array();
+        while ($pr = $pRes->fetch_assoc()) {
+            $rawUid = preg_replace('/^usr-/', '', trim((string)($pr['user_id'] ?? '')));
+            $scKey = trim((string)($pr['staff_code'] ?? ''));
+            $mu = ($rawUid !== '' && isset($usersById[$rawUid]))
+                ? $usersById[$rawUid]
+                : (($scKey !== '' && isset($usersByCode[$scKey])) ? $usersByCode[$scKey] : null);
+            $dedupKey = $mu ? ('u'.(int)$mu['id']) : ($scKey !== '' ? ('s'.$scKey) : ('r'.$rawUid));
+            $isCanonical = $mu && $rawUid === (string)(int)$mu['id'];
+            $rank = (($pr['status'] === 'paid') ? 4 : 0) + ($isCanonical ? 2 : 0) + (((float)$pr['net_wage'] > 0) ? 1 : 0);
+            $pr['__rank'] = $rank;
+            if (!isset($uniqueRows[$dedupKey]) || $rank > $uniqueRows[$dedupKey]['__rank'] || ($rank === $uniqueRows[$dedupKey]['__rank'] && (float)$pr['net_wage'] > (float)$uniqueRows[$dedupKey]['net_wage'])) {
+                $uniqueRows[$dedupKey] = $pr;
+            }
+        }
+
+        $eligibleIds = array();
+        $eligibleRows = array();
+        $missingCount = 0;
+        $zeroPayCount = 0;
+        foreach ($uniqueRows as $pr) {
+            if ($pr['status'] !== 'approved') continue;
+            if ((float)$pr['net_wage'] <= 0) { $zeroPayCount++; continue; }
+            $rawUid = preg_replace('/^usr-/', '', trim((string)($pr['user_id'] ?? '')));
+            $scKey = trim((string)($pr['staff_code'] ?? ''));
+            $mu = ($rawUid !== '' && isset($usersById[$rawUid]))
+                ? $usersById[$rawUid]
+                : (($scKey !== '' && isset($usersByCode[$scKey])) ? $usersByCode[$scKey] : null);
+            $bankNo = $mu ? trim((string)($mu['bank_account_no'] ?? '')) : '';
+            if ($bankNo !== '') {
+                $payrollIdKey = (int)$pr['id'];
+                $eligibleIds[] = $payrollIdKey;
+                $eligibleRows[$payrollIdKey] = array(
+                    'employeeId'=>(string)$pr['user_id'],
+                    'bankAccountNo'=>$bankNo,
+                    'amount'=>(int)round((float)$pr['net_wage']),
+                );
+            }
+            else $missingCount++;
+        }
+        $manifestById = array();
+        foreach ($batchManifest as $manifestRow) {
+            if (!is_array($manifestRow)) jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422);
+            $manifestId = isset($manifestRow['payrollId']) ? (int)$manifestRow['payrollId'] : 0;
+            $manifestEmployeeId = isset($manifestRow['employeeId']) ? trim((string)$manifestRow['employeeId']) : '';
+            $manifestBankNo = isset($manifestRow['bankAccountNo']) ? trim((string)$manifestRow['bankAccountNo']) : '';
+            $manifestAmount = isset($manifestRow['amount']) ? (int)$manifestRow['amount'] : 0;
+            if ($manifestId < 1 || $manifestEmployeeId === '' || $manifestBankNo === '' || $manifestAmount < 1 || isset($manifestById[$manifestId])) {
+                jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422);
+            }
+            $manifestById[$manifestId] = array('employeeId'=>$manifestEmployeeId,'bankAccountNo'=>$manifestBankNo,'amount'=>$manifestAmount);
+        }
+        if (count($manifestById) !== count($eligibleRows)) {
+            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đủ điều kiện đã thay đổi sau khi xuất file. Tải lại file trước khi xác nhận.'), 409);
+        }
+        foreach ($eligibleRows as $id => $actualRow) {
+            if (!isset($manifestById[$id]) || $manifestById[$id]['employeeId'] !== $actualRow['employeeId'] || $manifestById[$id]['bankAccountNo'] !== $actualRow['bankAccountNo'] || $manifestById[$id]['amount'] !== $actualRow['amount']) {
+                jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi xuất file. Tải lại file và chuyển khoản theo dữ liệu mới.'), 409);
+            }
+        }
+        if (count($eligibleIds) === 0) {
+            jsonResponse(array('success'=>false, 'updated'=>0, 'skippedMissingBank'=>$missingCount, 'message'=>'Không có phiếu lương đã chốt, có STK hợp lệ và thực lãnh lớn hơn 0 để xác nhận.'), 422);
+        }
+
+        $evidence = storeEmsPayrollPaymentEvidence($_FILES['paymentEvidence']);
+        if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422);
+        $evidencePathEsc = $db->real_escape_string($evidence['path']);
+        $evidenceHashEsc = $db->real_escape_string($evidence['sha256']);
+        $idList = implode(',', $eligibleIds);
+        if (!$db->query('START TRANSACTION')) {
+            @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
+            jsonResponse(array('success'=>false, 'message'=>'Không thể mở giao dịch cập nhật chi lương.'), 500);
+        }
+        $sql = "UPDATE ems_monthly_payrolls
+                SET status='paid', paid_by='{$paidByEsc}', paid_at=NOW(),
+                    payment_note=IF('{$noteEsc}'<>'','{$noteEsc}',payment_note),
+                    payment_reference='{$referenceEsc}', payment_transfer_date='{$transferDateEsc}',
+                    payment_evidence_path='{$evidencePathEsc}', payment_evidence_sha256='{$evidenceHashEsc}'
+                WHERE id IN ({$idList}) AND status='approved' AND net_wage>0";
+        if (!$db->query($sql) || (int)$db->affected_rows !== count($eligibleIds)) {
+            $db->query('ROLLBACK');
+            @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
+            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đã thay đổi. Tải lại bảng lương trước khi xác nhận lô.'), 409);
+        }
+        $updatedCount = (int)$db->affected_rows;
+        if (!$db->query('COMMIT')) {
+            $db->query('ROLLBACK');
+            @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
+            jsonResponse(array('success'=>false, 'message'=>'Không thể hoàn tất giao dịch chi lương.'), 500);
+        }
+        $details = "Kỳ {$monthKey}: xác nhận chuyển lô {$updatedCount} nhân sự, mã giao dịch {$paymentReference}, ngày {$transferDate}.";
+        writeTmsAuditLog($db, 'PAYROLL_PAYMENT_BATCH_CONFIRMED', $details, array('module'=>'ems_payroll','entity_type'=>'monthly_payroll_batch','entity_id'=>$monthKey,'severity'=>'success','metadata'=>array('count'=>$updatedCount,'reference'=>$paymentReference,'transfer_date'=>$transferDate,'evidence_sha256'=>$evidence['sha256'])));
+        $msg = "Đã đối soát và ghi nhận {$updatedCount} phiếu lương từ lô chuyển khoản {$paymentReference}.";
+        if ($missingCount > 0) $msg .= " Bỏ qua {$missingCount} nhân sự chưa có STK MB Bank.";
+        if ($zeroPayCount > 0) $msg .= " Bỏ qua {$zeroPayCount} phiếu có thực lãnh bằng 0.";
+        jsonResponse(array('success'=>true,'updated'=>$updatedCount,'skippedMissingBank'=>$missingCount,'skippedZeroPay'=>$zeroPayCount,'paidBy'=>$paidBy,'message'=>$msg));
     }
 
-    if ($employeeId === '') {
-        jsonResponse(array('success' => false, 'message' => 'Thiếu mã nhân viên cần chi trả.'), 400);
+    if ($employeeId === '' || $payrollId < 1) {
+        jsonResponse(array('success'=>false, 'message'=>'Thiếu mã phiếu lương cần đối soát.'), 400);
+    }
+    if ($expectedAmount < 1 || $expectedBankAccountNo === '') {
+        jsonResponse(array('success'=>false, 'message'=>'Thiếu số tiền hoặc tài khoản nhận đã dùng khi tạo lệnh chuyển.'), 422);
     }
     $empEsc = $db->real_escape_string($employeeId);
-    $hasUserIdCol = false;
-    $colCheck = $db->query("SHOW COLUMNS FROM ems_monthly_payrolls LIKE 'user_id'");
-    if ($colCheck && $colCheck->num_rows > 0) {
-        $hasUserIdCol = true;
+    $payroll = $db->query("SELECT id, user_name, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND user_id='{$empEsc}' LIMIT 1");
+    if (!$payroll || !($payrollRow = $payroll->fetch_assoc())) {
+        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy phiếu lương để xác nhận.'), 404);
     }
-    $idCol = $hasUserIdCol ? 'user_id' : 'employee_id';
+    if ($payrollRow['status'] !== 'approved') {
+        jsonResponse(array('success'=>false, 'message'=>'Chỉ phiếu lương đã được EMS chốt mới được đối soát chi trả.'), 409);
+    }
+    if ((float)$payrollRow['net_wage'] <= 0) {
+        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương không có khoản thực lãnh cần chuyển.'), 422);
+    }
+    $rawUid = preg_replace('/^usr-/', '', trim((string)$payrollRow['user_id']));
+    $scKey = trim((string)$payrollRow['staff_code']);
+    $matchedUser = ($rawUid !== '' && isset($usersById[$rawUid]))
+        ? $usersById[$rawUid]
+        : (($scKey !== '' && isset($usersByCode[$scKey])) ? $usersByCode[$scKey] : null);
+    $currentBankAccountNo = $matchedUser ? trim((string)($matchedUser['bank_account_no'] ?? '')) : '';
+    if ($currentBankAccountNo === '') {
+        $empName = trim((string)$payrollRow['user_name']) ?: $employeeId;
+        jsonResponse(array('success'=>false, 'message'=>"Nhân sự {$empName} chưa cập nhật số tài khoản MB Bank trong hồ sơ EMS."), 422);
+    }
+    if ((int)round((float)$payrollRow['net_wage']) !== $expectedAmount || $currentBankAccountNo !== $expectedBankAccountNo) {
+        jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi mở lệnh chuyển. Tải lại bảng lương và tạo lệnh mới.'), 409);
+    }
+
+    $evidence = storeEmsPayrollPaymentEvidence($_FILES['paymentEvidence']);
+    if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422);
+    $evidencePathEsc = $db->real_escape_string($evidence['path']);
+    $evidenceHashEsc = $db->real_escape_string($evidence['sha256']);
     $sql = "UPDATE ems_monthly_payrolls
-            SET status = 'paid',
-                paid_by = '{$paidByEsc}',
-                paid_at = NOW(),
-                payment_note = IF('{$noteEsc}' <> '', '{$noteEsc}', payment_note)
-            WHERE month_key = '{$monthEsc}' AND {$idCol} = '{$empEsc}'";
-    if (!$db->query($sql)) {
-        jsonResponse(array('success' => false, 'message' => 'Lỗi xác nhận chi trả: ' . $db->error), 500);
+            SET status='paid', paid_by='{$paidByEsc}', paid_at=NOW(),
+                payment_note=IF('{$noteEsc}'<>'','{$noteEsc}',payment_note),
+                payment_reference='{$referenceEsc}', payment_transfer_date='{$transferDateEsc}',
+                payment_evidence_path='{$evidencePathEsc}', payment_evidence_sha256='{$evidenceHashEsc}'
+            WHERE id={$payrollId} AND month_key='{$monthEsc}' AND user_id='{$empEsc}' AND status='approved' AND net_wage>0";
+    if (!$db->query($sql) || (int)$db->affected_rows !== 1) {
+        @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
+        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương vừa thay đổi. Tải lại bảng lương trước khi xác nhận.'), 409);
     }
-    jsonResponse(array(
-        'success' => true,
-        'updated' => (int)$db->affected_rows,
-        'paidBy' => $paidBy,
-        'message' => 'Đã xác nhận chi trả lương và đồng bộ về phiếu lương EMS.',
-    ));
+    $details = "Kỳ {$monthKey}, phiếu {$payrollId}, nhân sự {$employeeId}, mã giao dịch {$paymentReference}, ngày {$transferDate}.";
+    writeTmsAuditLog($db, 'PAYROLL_PAYMENT_CONFIRMED', $details, array('module'=>'ems_payroll','entity_type'=>'monthly_payroll','entity_id'=>(string)$payrollId,'severity'=>'success','metadata'=>array('reference'=>$paymentReference,'transfer_date'=>$transferDate,'evidence_sha256'=>$evidence['sha256'])));
+    jsonResponse(array('success'=>true,'updated'=>1,'paidBy'=>$paidBy,'message'=>'Đã đối soát biên lai và ghi nhận chi trả lương về phiếu lương EMS.'));
 }
 
 if ($action === 'pos-devices') {
@@ -1683,7 +2085,7 @@ if ($action === 'audit-log-workspace') {
 if ($action === 'movies-import' && $requestMethod === 'POST') {
     $user = requireAdmin();
     $controller->requireRbacPermission('movies', 'create');
-    if (AdminController::normalizeRole($user['role']) !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Admin Tổng được nhập danh sách phim.'), 403);
+    if (AdminController::normalizeRole($user['role']) !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng được nhập danh sách phim.'), 403);
     $input = requestJson(); $rows = isset($input['movies']) && is_array($input['movies']) ? $input['movies'] : array();
     if (!$rows || count($rows) > 150) jsonResponse(array('success' => false, 'message' => 'File phải có từ 1 đến 150 dòng phim.'), 400);
     $mode = isset($input['mode']) ? $input['mode'] : 'validate'; $errors = array(); $titles = array(); $validRows = array();

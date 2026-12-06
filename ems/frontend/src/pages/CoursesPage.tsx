@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Course, CourseModule } from '../types';
-import { getCourses, saveCourse } from '../services/storage';
-import { fetchCourses, fetchLivePromotionsApi, LivePromotionItem } from '../services/apiClient';
-import { askCinemaAiAssistant } from '../services/openai';
+import { Certificate, Course, CourseModule, Quiz, QuizQuestion } from '../types';
+import { getCourses, getQuizzes, getCertificates, getCurrentUser, saveCertificate, saveCourse, saveQuiz } from '../services/storage';
+import { fetchCourses, fetchQuizzes, fetchLivePromotionsApi, LivePromotionItem, saveCertificateApi, saveCourseApi, saveQuizApi } from '../services/apiClient';
+import { askCinemaAiAssistant, generateAiQuizFromTopic } from '../services/openai';
 import { ModuleMiniQuiz } from '../components/ModuleMiniQuiz';
 import { 
   BookOpen, 
@@ -50,6 +50,86 @@ export interface ModuleProgressRecord {
   testScore?: number;
 }
 
+function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQuestions: QuizQuestion[] = [], persistedCourseId?: string): Course {
+  const courseId = persistedCourseId || `promo-${promotion.id}`;
+  const moduleId = `promo-${promotion.id}-lesson`;
+  const activeDates = [promotion.start_date, promotion.end_date].filter(Boolean).join(' đến ') || 'Theo thời hạn hiển thị trên hệ thống';
+  const discount = `${promotion.discount_type === 'percent' ? `${Number(promotion.discount_value)}%` : `${Number(promotion.discount_value).toLocaleString('vi-VN')}đ`} giảm giá`;
+  const description = [promotion.description?.trim(), `Mã: ${promotion.promotion_code}`, `Ưu đãi: ${discount}`, `Thời hạn: ${activeDates}`, promotion.category ? `Danh mục: ${promotion.category}` : '']
+    .filter(Boolean)
+    .join('. ');
+
+  const makeQuestion = (id: string, questionText: string, options: string[], explanation: string): QuizQuestion => {
+    const shift = Number(id.slice(-1)) % options.length;
+    return {
+      id,
+      questionText,
+      options: [...options.slice(shift), ...options.slice(0, shift)],
+      correctAnswerIndex: (options.length - shift) % options.length,
+      explanation,
+    };
+  };
+  const questions: QuizQuestion[] = generatedQuestions.length ? generatedQuestions : [
+    makeQuestion('promo-q1', `Mã áp dụng của chương trình “${promotion.name}” là mã nào?`, [promotion.promotion_code, 'CTKM-TEST-000', 'Không cần mã chương trình', 'Mã của chiến dịch khác'], 'Đối chiếu mã chương trình trên hệ thống trước khi tư vấn hoặc áp dụng.'),
+    makeQuestion('promo-q2', `Tên chính thức của chương trình có mã ${promotion.promotion_code} là gì?`, [promotion.name, 'Ưu đãi vé bất kỳ', 'Chương trình đã ngừng áp dụng', 'Khuyến mãi không xác định'], 'Tên chương trình giúp nhân viên chọn đúng ưu đãi.'),
+    makeQuestion('promo-q3', `Thời hạn hiển thị của chương trình “${promotion.name}” là khi nào?`, [activeDates, 'Không giới hạn thời gian', 'Chỉ áp dụng trong một ngày bất kỳ', 'Chỉ áp dụng ngoài thời hạn đã công bố'], 'Luôn kiểm tra thời hạn còn hiệu lực trước khi áp dụng.'),
+    makeQuestion('promo-q4', `Ưu đãi được đồng bộ cho chương trình này là gì?`, [discount, 'Miễn phí toàn bộ đơn hàng', 'Tặng điểm không giới hạn', 'Không có ưu đãi'], 'Dùng đúng mức ưu đãi được cấu hình trên chương trình.'),
+    makeQuestion('promo-q5', 'Trước khi xác nhận ưu đãi cho khách, nhân viên cần làm gì?', ['Kiểm tra điều kiện và kết quả áp dụng trên hệ thống bán hàng', 'Tự cộng ưu đãi theo phỏng đoán', 'Bỏ qua thời hạn chương trình', 'Cam kết mọi đơn hàng đều đủ điều kiện'], 'Chỉ xác nhận ưu đãi sau khi đã đối chiếu điều kiện thực tế trên hệ thống.'),
+  ];
+
+  const quiz: Quiz = {
+    id: `quiz-${courseId}`,
+    courseId,
+    courseTitle: promotion.name,
+    title: `Kiểm tra chương trình ${promotion.name}`,
+    passScore: 80,
+    durationMinutes: 5,
+    questions,
+    isCtkm: true,
+  };
+  try {
+    const saved: Quiz[] = JSON.parse(localStorage.getItem('aurora_ems_quizzes') || '[]');
+    localStorage.setItem('aurora_ems_quizzes', JSON.stringify([...saved.filter(item => item.id !== quiz.id), quiz]));
+  } catch {}
+
+  const module: CourseModule = {
+    id: moduleId,
+    title: `Nội dung chương trình: ${promotion.name}`,
+    contentType: 'document',
+    contentUrl: '',
+    duration: '5 phút',
+    contentSummary: description,
+    keyTakeaways: [
+      `Nhận diện đúng tên chương trình và mã ${promotion.promotion_code}.`,
+      `Ưu đãi hiển thị: ${discount}.`,
+      `Thời hạn áp dụng: ${activeDates}.`,
+      'Kiểm tra điều kiện và kết quả trên hệ thống trước khi xác nhận với khách.',
+    ],
+    steps: [
+      'Đọc tên, mã và thời hạn chương trình đang hiển thị.',
+      'Đối chiếu điều kiện áp dụng của đơn hàng trên hệ thống bán hàng.',
+      'Thông tin đúng ưu đãi cho khách và nhờ quản lý hỗ trợ nếu dữ liệu không khớp.',
+    ],
+  };
+
+  return {
+    id: courseId,
+    title: `Hướng dẫn CTKM: ${promotion.name}`,
+    description,
+    category: 'Chương Trình Khuyến Mãi (CTKM)',
+    durationMinutes: 5,
+    isCtkm: true,
+    thumbnail: 'https://images.unsplash.com/photo-1489599849927-2ee91cede3ba?w=900&auto=format&fit=crop&q=80',
+    modules: [module],
+    quizId: quiz.id,
+    enrolledCount: 0,
+    completedCount: 0,
+    instructorName: 'Aurora Academy',
+    instructorTitle: 'Hướng dẫn chương trình khuyến mãi',
+    level: 'Bắt Buộc',
+  };
+}
+
 export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) => {
   const [courses, setCourses] = useState<Course[]>(getCourses());
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
@@ -79,6 +159,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [livePromotions, setLivePromotions] = useState<LivePromotionItem[]>([]);
+  const [preparingPromotionId, setPreparingPromotionId] = useState<number | null>(null);
   const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
   const [pendingExitAction, setPendingExitAction] = useState<(() => void) | null>(null);
 
@@ -136,13 +217,94 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
   const handleOpenCourse = (c: Course) => {
     setSelectedCourse(c);
     setActiveModule(c.modules[0] || null);
-    setPlayerTab('video');
+    setPlayerTab(c.isCtkm ? 'handbook' : 'video');
     setAiChatLog([
       { 
         sender: 'ai', 
         text: `Xin chào! Tôi là Trợ lý Hỗ Trợ Đào Tạo Aurora. Tôi luôn sẵn sàng giải đáp các quy chuẩn nghiệp vụ liên quan đến khóa học "${c.title}". Bạn có câu hỏi nào cần hỗ trợ không?` 
       }
     ]);
+  };
+
+  const handleOpenLivePromotion = async (promotion: LivePromotionItem) => {
+    setPreparingPromotionId(promotion.id);
+    const courseTitle = `Hướng dẫn CTKM: ${promotion.name}`;
+    try {
+      const [serverCourses, serverQuizzes] = await Promise.all([fetchCourses(), fetchQuizzes()]);
+      const existingCourse = serverCourses.find(course => course.title === courseTitle && course.isCtkm);
+      const existingQuiz = existingCourse
+        ? serverQuizzes.find(quiz => quiz.courseId === existingCourse.id)
+        : undefined;
+      if (existingCourse && existingQuiz?.questions?.length) {
+        const course = buildPromotionTrainingCourse(promotion, existingQuiz.questions, existingCourse.id);
+        course.quizId = existingQuiz.id;
+        saveCourse(course);
+        saveQuiz(existingQuiz);
+        setCourses(prev => prev.some(item => item.id === course.id) ? prev.map(item => item.id === course.id ? course : item) : [...prev, course]);
+        handleOpenCourse(course);
+        return;
+      }
+
+      const activeDates = [promotion.start_date, promotion.end_date].filter(Boolean).join(' đến ') || 'Không có thời hạn trong dữ liệu CTKM';
+      const source = [
+        `Tên CTKM: ${promotion.name}`,
+        `Mã CTKM: ${promotion.promotion_code}`,
+        `Mức ưu đãi: ${promotion.discount_type === 'percent' ? `${promotion.discount_value}%` : `${Number(promotion.discount_value).toLocaleString('vi-VN')} đồng`}`,
+        `Thời hạn: ${activeDates}`,
+        promotion.category ? `Danh mục: ${promotion.category}` : '',
+        promotion.badge_text ? `Nhãn chương trình: ${promotion.badge_text}` : '',
+        promotion.description ? `Nội dung và điều kiện do quản lý gửi: ${promotion.description}` : '',
+      ].filter(Boolean).join('\n');
+
+      let questions: QuizQuestion[] = [];
+      try {
+        questions = await generateAiQuizFromTopic(
+          `Soạn bài kiểm tra cho nhân viên về CTKM sau. Chỉ dùng thông tin có trong nguồn; không tự thêm điều kiện, mức giảm hay quy định. Mỗi câu phải kiểm tra một chi tiết khác nhau, tránh lặp ý hoặc đổi cách diễn đạt câu cũ. Nguồn CTKM:\n${source}`,
+          10
+        );
+      } catch (error) {
+        console.warn('Không tạo được đề AI CTKM từ nội dung nguồn:', error);
+        showToast('AI chưa tạo được đề CTKM đủ câu từ nội dung nguồn. Bài học vẫn mở với câu hỏi kiểm tra các dữ kiện đã đồng bộ.');
+      }
+
+      let course = buildPromotionTrainingCourse(promotion, questions, existingCourse?.id);
+      const persistedCourse = await saveCourseApi(course, Boolean(existingCourse));
+      course = persistedCourse.course;
+      const courseQuizQuestions = questions.length
+        ? questions
+        : getQuizzes().find(item => item.courseId === `promo-${promotion.id}`)?.questions || [];
+      const quiz = {
+        id: `quiz-${course.id}`,
+        courseId: course.id,
+        courseTitle: promotion.name,
+        title: `Kiểm tra chương trình ${promotion.name}`,
+        passScore: 80,
+        durationMinutes: 5,
+        questions: courseQuizQuestions,
+        isCtkm: true,
+      } satisfies Quiz;
+      if (quiz.questions.length) {
+        const savedQuiz = await saveQuizApi(quiz);
+        course.quizId = savedQuiz.quiz.id;
+        saveQuiz(savedQuiz.quiz);
+      }
+      saveCourse(course);
+      setCourses(prev => prev.some(item => item.id === course.id) ? prev.map(item => item.id === course.id ? course : item) : [...prev, course]);
+      handleOpenCourse(course);
+    } finally {
+      setPreparingPromotionId(null);
+    }
+  };
+
+  const handleMarkPromotionLessonRead = () => {
+    if (!selectedCourse?.isCtkm || !activeModule) return;
+    const key = `${selectedCourse.id}_${activeModule.id}`;
+    const current = getModuleProgress(selectedCourse.id, activeModule.id, activeModule.isCompleted);
+    const updated = { ...current, videoPercent: 50, totalPercent: Math.min(100, 50 + current.testPercent) };
+    const next = { ...moduleProgressMap, [key]: updated };
+    setModuleProgressMap(next);
+    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(next));
+    showToast('Đã ghi nhận bạn hoàn tất nội dung CTKM. Hãy làm bài kiểm tra để hoàn thành bài học.');
   };
 
   const handleSelectModule = (m: CourseModule, idx: number) => {
@@ -194,7 +356,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     }
   };
 
-  const handlePassModule = (courseId: string, modId: string, testScore: number) => {
+  const handlePassModule = (courseId: string, modId: string, testScore: number, totalQuestions: number) => {
     const key = `${courseId}_${modId}`;
     const updatedRec: ModuleProgressRecord = {
       videoPercent: 50,
@@ -210,6 +372,29 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
 
     // Cập nhật trạng thái module trong course
     handleMarkModuleComplete(modId);
+    if (selectedCourse?.isCtkm) {
+      const user = getCurrentUser();
+      const score = Math.round((testScore / Math.max(1, totalQuestions)) * 100);
+      const alreadyCertified = user && getCertificates().some(cert => cert.userId === user.id && cert.courseId === selectedCourse.id);
+      if (user && !alreadyCertified) {
+        const certificateCode = `AURORA-CTKM-${Date.now().toString(36).toUpperCase()}`;
+        const certificate: Certificate = {
+          id: `cert-${Date.now()}`,
+          userId: user.id,
+          userName: user.name,
+          userStaffCode: user.phone?.trim() || user.staffCode,
+          courseId: selectedCourse.id,
+          courseTitle: selectedCourse.title,
+          certificateCode,
+          issuedAt: new Date().toISOString().slice(0, 10),
+          score,
+          qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${certificateCode}`,
+        };
+        saveCertificate(certificate);
+        saveCertificateApi(certificate).catch(() => {});
+        showToast('Chúc mừng! Bạn đã hoàn thành bài học CTKM và nhận chứng chỉ ghi nhận thành tích.');
+      }
+    }
   };
 
   const handleMarkModuleComplete = (modId: string) => {
@@ -411,9 +596,13 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {livePromotions.slice(0, 6).map((p) => (
-              <div
+              <button
                 key={p.id}
-                className="p-3 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col justify-between gap-1.5"
+                type="button"
+                onClick={() => handleOpenLivePromotion(p)}
+                disabled={preparingPromotionId === p.id}
+                aria-label={`Mở bài học chương trình ${p.name}`}
+                className="p-3 rounded-xl bg-amber-50/50 border border-amber-200/70 flex flex-col justify-between gap-1.5 disabled:opacity-60"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-bold text-amber-900 bg-amber-100 px-2 py-0.5 rounded">
@@ -433,7 +622,10 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
                     Hiệu lực: {p.start_date || '...'} → {p.end_date || '...'}
                   </div>
                 )}
-              </div>
+                <span className="mt-1 flex items-center gap-1 text-[11px] font-bold text-amber-800">
+                  <BookOpen className="h-3.5 w-3.5" /> {preparingPromotionId === p.id ? 'Đang chuẩn bị bài học và đề kiểm tra…' : 'Học nội dung CTKM và làm bài kiểm tra'}
+                </span>
+              </button>
             ))}
           </div>
         </div>
@@ -897,7 +1089,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
                           module={activeModule}
                           moduleIndex={activeModIdx >= 0 ? activeModIdx : 0}
                           hasNextModule={activeModIdx < selectedCourse.modules.length - 1}
-                          onPass={(score) => handlePassModule(selectedCourse.id, activeModule.id, score)}
+                          onPass={(score, total) => handlePassModule(selectedCourse.id, activeModule.id, score, total)}
                           onExit={() => setPlayerTab('video')}
                           onRequestNextModule={() => {
                             const nextIdx = activeModIdx + 1;
@@ -1004,6 +1196,16 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
                               ))}
                             </ul>
                           </div>
+                        )}
+
+                        {selectedCourse.id.startsWith('promo-') && !getModuleProgress(selectedCourse.id, activeModule.id, activeModule.isCompleted).videoPercent && (
+                          <button
+                            type="button"
+                            onClick={handleMarkPromotionLessonRead}
+                            className="w-full rounded-xl bg-amber-500 px-4 py-3 text-left text-xs font-extrabold text-slate-950 hover:bg-amber-400"
+                          >
+                            Đã đọc và nắm nội dung chương trình
+                          </button>
                         )}
 
                         {activeModule.steps && activeModule.steps.length > 0 && (

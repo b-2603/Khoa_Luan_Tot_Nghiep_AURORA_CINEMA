@@ -33,7 +33,7 @@ const translations: Record<string,string> = {
   assigned:'Đã phân công',pending:'Chờ tiếp nhận',accepted:'Đã tiếp nhận',completed:'Hoàn tất',active:'Đang áp dụng',
   paused:'Tạm dừng',expired:'Hết hạn',created:'Tạo hồ sơ',updated:'Chỉnh sửa',submitted:'Gửi duyệt',
   approved:'Phê duyệt',revision_requested:'Yêu cầu chỉnh sửa',withdrawn:'Thu hồi',published:'Phát hành',
-  super_admin:'Admin Tổng',marketing_manager:'Marketing',admin_created:'Admin Tổng lập kế hoạch',admin_updated:'Admin Tổng cập nhật',
+  super_admin:'Quản lý tổng',marketing_manager:'Marketing',admin_created:'Quản lý tổng lập kế hoạch',admin_updated:'Quản lý tổng cập nhật',
 };
 const label = (value: string) => translations[value] ?? (value || '—');
 const date = (value?: string | null) => value && !value.startsWith('0000-') ? formatVietnameseDate(value.slice(0,10),'—') : '—';
@@ -130,7 +130,7 @@ export default function PromotionReviewDialog({ detail, title, loading, error, c
           {detail.review_note && <Copy title="Ý kiến phê duyệt gần nhất" value={detail.review_note} />}
         </details>
         {reviewing && <section className="promo-review-card promo-review-decision">
-          <h3>Quyết định của Admin Tổng</h3>
+          <h3>Quyết định của Quản lý tổng</h3>
           <div className="promo-review-options" role="group" aria-label="Chọn quyết định">
             <button type="button" className="promo-review-button" disabled={saving || !!issues.length} aria-pressed={decision==='approved'} onClick={() => setDecision('approved')}><Check size={17} />Phê duyệt kế hoạch</button>
             <button type="button" className="promo-review-button" disabled={saving} aria-pressed={decision==='revision_requested'} onClick={() => setDecision('revision_requested')}><Send size={17} />Yêu cầu chỉnh sửa</button>

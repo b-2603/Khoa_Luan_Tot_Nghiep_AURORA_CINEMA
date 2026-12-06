@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, Bot, Send, Sparkles, User, RefreshCw, Key, 
   Volume2, VolumeX, Copy, Check, ArrowRight,
@@ -14,6 +15,7 @@ import {
   fetchAiRegisteredTools
 } from '../services/openai';
 import { AiMessageRenderer } from './AiMessageRenderer';
+import { emsAsset } from '../services/apiClient';
 
 interface AiAssistantModalProps {
   isOpen: boolean;
@@ -211,9 +213,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     setMessages([initialWelcomeMessage]);
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-[#0d1b2e]/85 backdrop-blur-md">
-      <div className="bg-[#0d1b2e] border border-[#f4c04a]/40 rounded-3xl w-full max-w-5xl h-[750px] flex flex-col shadow-[0_25px_80px_-15px_rgba(13,27,46,0.9),0_0_40px_rgba(244,192,74,0.18)] relative overflow-hidden text-slate-100">
+  return createPortal(
+    <div className="fixed inset-0 z-[10000] flex items-center justify-center p-2 sm:p-4 bg-[#0d1b2e]/85 backdrop-blur-md">
+      <div className="bg-[#0d1b2e] border border-[#f4c04a]/40 rounded-3xl w-full max-w-5xl max-h-full min-h-0 flex flex-col shadow-[0_25px_80px_-15px_rgba(13,27,46,0.9),0_0_40px_rgba(244,192,74,0.18)] relative overflow-hidden text-slate-100" style={{ height: 'min(750px, calc(100dvh - 2rem))' }}>
         
         {/* ========================================================================= */}
         {/* CINEMA LUXURY BRAND HEADER */}
@@ -222,7 +224,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
           <div className="flex items-center gap-3">
             <div className="relative">
               <img
-                src="/mascot/aurora_mascot_floating.png"
+                src={emsAsset('mascot/aurora_mascot_floating.png')}
                 alt="Aurora Mascot"
                 className="w-10 h-10 object-contain drop-shadow-[0_4px_12px_rgba(244,192,74,0.5)]"
               />
@@ -326,7 +328,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
                     <User className="w-4 h-4" />
                   ) : (
                     <img
-                      src="/mascot/aurora_mascot_floating.png"
+                      src={emsAsset('mascot/aurora_mascot_floating.png')}
                       alt="Aurora"
                       className="w-6 h-6 object-contain"
                     />
@@ -464,7 +466,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
             <div className="flex gap-3 items-center text-xs text-slate-400">
               <div className="w-8 h-8 rounded-xl bg-[#0d1b2e] border border-[#f4c04a]/40 flex items-center justify-center shrink-0">
                 <img
-                  src="/mascot/aurora_mascot_floating.png"
+                  src={emsAsset('mascot/aurora_mascot_floating.png')}
                   alt="Aurora"
                   className="w-5 h-5 object-contain animate-bounce"
                 />
@@ -618,6 +620,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
         )}
 
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

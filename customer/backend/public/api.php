@@ -39,6 +39,57 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
+function aurora_hosting_config() {
+    static $cfg = null;
+    if ($cfg !== null) return $cfg;
+    $cfgFile = dirname(dirname(dirname(dirname(__FILE__)))) . DIRECTORY_SEPARATOR . 'hosting-config.php';
+    $loaded = is_file($cfgFile) ? (require $cfgFile) : array();
+    $cfg = is_array($loaded) ? $loaded : array();
+    return $cfg;
+}
+
+function aurora_is_local_host() {
+    $hostOnly = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : 'localhost';
+    return $hostOnly === '' || $hostOnly === 'localhost' || $hostOnly === '127.0.0.1';
+}
+
+function aurora_site_origin() {
+    $cfg = aurora_hosting_config();
+    if (!empty($cfg['site_url'])) {
+        return rtrim((string)$cfg['site_url'], '/');
+    }
+    $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
+    $scheme = $https ? 'https' : 'http';
+    $host = isset($_SERVER['HTTP_HOST']) ? trim((string)$_SERVER['HTTP_HOST']) : 'localhost';
+    return $scheme . '://' . $host;
+}
+
+function aurora_current_api_url() {
+    $script = isset($_SERVER['SCRIPT_NAME']) ? str_replace(' ', '%20', str_replace('\\', '/', (string)$_SERVER['SCRIPT_NAME'])) : '/customer/backend/public/api.php';
+    return aurora_site_origin() . $script;
+}
+
+function aurora_frontend_url() {
+    $configured = rtrim((string)(function_exists('aurora_env') ? aurora_env('CUSTOMER_FRONTEND_URL', 'http://localhost:3000') : 'http://localhost:3000'), '/');
+    if (!aurora_is_local_host() && ($configured === '' || preg_match('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?#i', $configured))) {
+        return aurora_site_origin();
+    }
+    return $configured;
+}
+
+function aurora_rewrite_local_urls($value) {
+    if (aurora_is_local_host()) return $value;
+    if (is_string($value)) {
+        return preg_replace('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?/AURORA(?:%20| )CINEMA/#i', aurora_site_origin() . '/', $value);
+    }
+    if (is_array($value)) {
+        foreach ($value as $k => $v) {
+            $value[$k] = aurora_rewrite_local_urls($v);
+        }
+    }
+    return $value;
+}
+
 function aurora_response($payload, $status) {
     if (function_exists('http_response_code')) {
         http_response_code($status);
@@ -46,7 +97,7 @@ function aurora_response($payload, $status) {
         $messages = array(200 => 'OK', 201 => 'Created', 204 => 'No Content', 404 => 'Not Found', 409 => 'Conflict', 500 => 'Internal Server Error');
         header('HTTP/1.1 '.$status.' '.(isset($messages[$status]) ? $messages[$status] : 'Error'));
     }
-    echo json_encode($payload);
+    echo json_encode(aurora_rewrite_local_urls($payload));
     exit;
 }
 
@@ -429,7 +480,14 @@ function aurora_age_rating($value) {
 }
 
 function aurora_db() {
-    $db = new mysqli('127.0.0.1', 'root', '', 'aurora_db', 3306);
+    $cfg = aurora_hosting_config();
+    $hDb = (isset($cfg['db']) && is_array($cfg['db'])) ? $cfg['db'] : array();
+    $host = isset($hDb['host']) ? (string)$hDb['host'] : (string)aurora_env('DB_HOST', '127.0.0.1');
+    $user = isset($hDb['username']) ? (string)$hDb['username'] : (string)aurora_env('DB_USERNAME', 'root');
+    $pass = array_key_exists('password', $hDb) ? (string)$hDb['password'] : (string)aurora_env('DB_PASSWORD', '');
+    $name = isset($hDb['database']) ? (string)$hDb['database'] : (string)aurora_env('DB_DATABASE', 'aurora_db');
+    $port = isset($hDb['port']) ? (int)$hDb['port'] : (int)aurora_env('DB_PORT', 3306);
+    $db = @new mysqli($host, $user, $pass, $name, $port);
     if ($db->connect_errno) aurora_response(array('message' => 'Không thể kết nối MySQL aurora_db.'), 500);
     // The WAMP MySQL server uses the legacy utf8 database charset.
     $db->set_charset('utf8');
@@ -706,7 +764,88 @@ function aurora_concession_catalog($db) {
 }
 
 function aurora_ensure_vouchers($db) {
-    return $db->query('SELECT 1 FROM vouchers LIMIT 1') !== false;
+    if ($db->query('SELECT 1 FROM vouchers LIMIT 1') === false) return false;
+    static $synced = false;
+    if (!$synced) {
+        $synced = true;
+        if (aurora_table_exists($db, 'marketing_vouchers')) {
+            $mvRows = $db->query("SELECT mv.* FROM marketing_vouchers mv LEFT JOIN vouchers v ON v.id=mv.core_voucher_id WHERE mv.approval_status='approved' AND COALESCE(mv.status,'draft') NOT IN ('paused','expired') AND (mv.core_voucher_id IS NULL OR mv.core_voucher_id=0 OR v.id IS NULL OR v.status<>'active') LIMIT 50");
+            if ($mvRows) {
+                while ($mv = $mvRows->fetch_assoc()) {
+                    $code = $db->real_escape_string((string)$mv['voucher_code']);
+                    if ($code === '') continue;
+                    $name = $db->real_escape_string((string)$mv['name']);
+                    $desc = $db->real_escape_string(isset($mv['description']) ? (string)$mv['description'] : '');
+                    $terms = $db->real_escape_string(isset($mv['terms_text']) ? (string)$mv['terms_text'] : '');
+                    $type = $db->real_escape_string(!empty($mv['discount_type']) ? (string)$mv['discount_type'] : 'percent');
+                    $aud = $db->real_escape_string(!empty($mv['audience']) ? (string)$mv['audience'] : 'all');
+                    $starts = !empty($mv['start_date']) ? $db->real_escape_string($mv['start_date'].' 00:00:00') : date('Y-m-d 00:00:00');
+                    $ends = !empty($mv['end_date']) ? $db->real_escape_string($mv['end_date'].' 23:59:59') : date('Y-m-d 23:59:59', strtotime('+30 days'));
+                    $val = (float)$mv['discount_value'];
+                    $minOrd = isset($mv['min_order_amount']) ? (float)$mv['min_order_amount'] : 0;
+                    $maxDis = isset($mv['max_discount']) ? (float)$mv['max_discount'] : 0;
+                    $qty = isset($mv['quantity']) ? (int)$mv['quantity'] : 0;
+                    $ok = $db->query("INSERT INTO vouchers(code,name,short_description,terms_text,category,audience,discount_type,benefit_type,discount_value,min_order_amount,max_discount,starts_at,ends_at,usage_limit,used_count,status,is_featured,created_at,updated_at) VALUES('{$code}','{$name}','{$desc}','{$terms}','ticket','{$aud}','{$type}','{$type}',{$val},{$minOrd},{$maxDis},'{$starts}','{$ends}',{$qty},0,'active',0,NOW(),NOW()) ON DUPLICATE KEY UPDATE name=VALUES(name),short_description=VALUES(short_description),discount_type=VALUES(discount_type),benefit_type=VALUES(benefit_type),discount_value=VALUES(discount_value),starts_at=VALUES(starts_at),ends_at=VALUES(ends_at),usage_limit=VALUES(usage_limit),status='active',updated_at=NOW()");
+                    if ($ok) {
+                        $resId = $db->query("SELECT id FROM vouchers WHERE code='{$code}' LIMIT 1");
+                        $rId = $resId ? $resId->fetch_assoc() : null;
+                        if ($rId) {
+                            $db->query("UPDATE marketing_vouchers SET core_voucher_id=".(int)$rId['id'].",status='active',published_at=COALESCE(published_at,NOW()),updated_at=NOW() WHERE id=".(int)$mv['id']);
+                        }
+                    }
+                }
+            }
+        }
+        if (aurora_table_exists($db, 'marketing_promotions')) {
+            $mpRows = $db->query("SELECT mp.* FROM marketing_promotions mp LEFT JOIN vouchers v ON v.id=mp.voucher_id WHERE mp.approval_status='approved' AND COALESCE(mp.publication_status,'draft')<>'paused' AND COALESCE(mp.status,'inactive')<>'expired' AND (mp.voucher_id IS NULL OR mp.voucher_id=0 OR v.id IS NULL OR v.status<>'active') LIMIT 50");
+            if ($mpRows) {
+                while ($mp = $mpRows->fetch_assoc()) {
+                    $code = $db->real_escape_string((string)$mp['promotion_code']);
+                    if ($code === '') continue;
+                    $name = $db->real_escape_string((string)$mp['name']);
+                    $desc = $db->real_escape_string(isset($mp['description']) ? (string)$mp['description'] : '');
+                    $details = $db->real_escape_string(isset($mp['details']) ? (string)$mp['details'] : '');
+                    $terms = $db->real_escape_string(isset($mp['terms_text']) ? (string)$mp['terms_text'] : '');
+                    $cat = $db->real_escape_string(!empty($mp['category']) ? (string)$mp['category'] : 'ticket');
+                    $aud = $db->real_escape_string(!empty($mp['audience']) ? (string)$mp['audience'] : 'all');
+                    $badge = $db->real_escape_string(!empty($mp['badge_text']) ? (string)$mp['badge_text'] : 'ƯU ĐÃI AURORA');
+                    $theme = $db->real_escape_string(!empty($mp['theme_color']) ? (string)$mp['theme_color'] : '#D99A1B');
+                    $img = $db->real_escape_string(isset($mp['image_url']) ? (string)$mp['image_url'] : '');
+                    $dtype = $db->real_escape_string(!empty($mp['discount_type']) ? (string)$mp['discount_type'] : 'percent');
+                    $btype = $db->real_escape_string(!empty($mp['benefit_type']) ? (string)$mp['benefit_type'] : $dtype);
+                    $btitle = $db->real_escape_string(!empty($mp['benefit_title']) ? (string)$mp['benefit_title'] : $name);
+                    $bdesc = $db->real_escape_string(isset($mp['benefit_description']) ? (string)$mp['benefit_description'] : '');
+                    $giftIdSql = (!empty($mp['gift_product_id']) && (int)$mp['gift_product_id'] > 0) ? (string)(int)$mp['gift_product_id'] : 'NULL';
+                    $giftQty = isset($mp['gift_quantity']) ? (int)$mp['gift_quantity'] : 0;
+                    $buyQty = isset($mp['buy_quantity']) ? (int)$mp['buy_quantity'] : 0;
+                    $getQty = isset($mp['get_quantity']) ? (int)$mp['get_quantity'] : 0;
+                    $scope = $db->real_escape_string(!empty($mp['application_scope']) ? (string)$mp['application_scope'] : 'order');
+                    $instr = $db->real_escape_string(isset($mp['redemption_instructions']) ? (string)$mp['redemption_instructions'] : '');
+                    $val = (float)$mp['discount_value'];
+                    $minOrd = isset($mp['min_order_amount']) ? (float)$mp['min_order_amount'] : 0;
+                    $maxDis = isset($mp['max_discount']) ? (float)$mp['max_discount'] : 0;
+                    $limit = isset($mp['usage_limit']) ? (int)$mp['usage_limit'] : 0;
+                    $feat = !empty($mp['is_featured']) ? 1 : 0;
+                    $starts = !empty($mp['start_date']) ? $db->real_escape_string($mp['start_date'].' 00:00:00') : date('Y-m-d 00:00:00');
+                    $ends = !empty($mp['end_date']) ? $db->real_escape_string($mp['end_date'].' 23:59:59') : date('Y-m-d 23:59:59', strtotime('+30 days'));
+                    $mpId = (int)$mp['id'];
+                    $ok = $db->query("INSERT INTO vouchers(code,name,short_description,details,terms_text,category,audience,badge_text,theme_color,image_url,discount_type,benefit_type,benefit_title,benefit_description,gift_product_id,gift_quantity,buy_quantity,get_quantity,application_scope,redemption_instructions,discount_value,min_order_amount,max_discount,starts_at,ends_at,usage_limit,used_count,status,is_featured,source_promotion_id,created_at,updated_at) VALUES('{$code}','{$name}','{$desc}','{$details}','{$terms}','{$cat}','{$aud}','{$badge}','{$theme}','{$img}','{$dtype}','{$btype}','{$btitle}','{$bdesc}',{$giftIdSql},{$giftQty},{$buyQty},{$getQty},'{$scope}','{$instr}',{$val},{$minOrd},{$maxDis},'{$starts}','{$ends}',{$limit},0,'active',{$feat},{$mpId},NOW(),NOW()) ON DUPLICATE KEY UPDATE name=VALUES(name),short_description=VALUES(short_description),details=VALUES(details),terms_text=VALUES(terms_text),category=VALUES(category),audience=VALUES(audience),discount_type=VALUES(discount_type),benefit_type=VALUES(benefit_type),discount_value=VALUES(discount_value),starts_at=VALUES(starts_at),ends_at=VALUES(ends_at),usage_limit=VALUES(usage_limit),status='active',source_promotion_id=VALUES(source_promotion_id),updated_at=NOW()");
+                    if ($ok) {
+                        $resId = $db->query("SELECT id FROM vouchers WHERE code='{$code}' LIMIT 1");
+                        $rId = $resId ? $resId->fetch_assoc() : null;
+                        if ($rId) {
+                            $vId = (int)$rId['id'];
+                            $db->query("UPDATE marketing_promotions SET publication_status='published',status='active',voucher_id={$vId},published_at=COALESCE(published_at,NOW()),updated_at=NOW() WHERE id={$mpId}");
+                            if (aurora_table_exists($db, 'promotion_theater_deployments')) {
+                                $db->query("INSERT IGNORE INTO promotion_theater_deployments (promotion_id,voucher_id,theater_id,status,pos_button_color,created_at,updated_at) SELECT {$mpId},{$vId},t.id,'pending','{$theme}',NOW(),NOW() FROM theaters t");
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return true;
 }
 
 function aurora_ensure_online_payments($db) {
@@ -785,15 +924,21 @@ function aurora_ensure_online_payments($db) {
 function aurora_vnpay_config() {
     $mode=strtolower(trim((string)aurora_env('VNPAY_MODE','sandbox')));if($mode!=='production')$mode='sandbox';
     $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';$defaultIpn=$scheme.'://'.$host.$script.'?action=vnpay_ipn';$defaultReturn=$scheme.'://'.$host.$script.'?action=vnpay_return';
+    $envReturn=trim((string)aurora_env('VNPAY_RETURN_URL',$defaultReturn));
+    $envIpn=trim((string)aurora_env('VNPAY_IPN_URL',$defaultIpn));
+    if(!aurora_is_local_host()){
+        if(preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i',$envReturn))$envReturn=$defaultReturn;
+        if(preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i',$envIpn))$envIpn=$defaultIpn;
+    }
     return array(
         'mode'=>$mode,
         'tmn_code'=>trim((string)aurora_env('VNPAY_TMN_CODE','')),
         'hash_secret'=>trim((string)aurora_env('VNPAY_HASH_SECRET','')),
         'payment_url'=>trim((string)aurora_env('VNPAY_PAYMENT_URL',$mode==='production'?'https://pay.vnpay.vn/vpcpay.html':'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html')),
-        'return_url'=>trim((string)aurora_env('VNPAY_RETURN_URL',$defaultReturn)),
-        'ipn_url'=>trim((string)aurora_env('VNPAY_IPN_URL',$defaultIpn)),
+        'return_url'=>$envReturn,
+        'ipn_url'=>$envIpn,
         'confirm_on_return'=>strtolower(trim((string)aurora_env('VNPAY_CONFIRM_ON_RETURN',$mode==='sandbox'?'true':'false')))==='true',
-        'frontend_url'=>rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL','http://localhost:3000'),'/')
+        'frontend_url'=>aurora_frontend_url()
     );
 }
 
@@ -819,6 +964,14 @@ function aurora_momo_config() {
     $mode=strtolower(trim((string)aurora_env('MOMO_MODE','sepay_qr')));
     if(!in_array($mode,array('production','sandbox','sepay_qr'),true))$mode='sepay_qr';
     $scheme=(!empty($_SERVER['HTTPS'])&&$_SERVER['HTTPS']!=='off')?'https':'http';$host=isset($_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$script=isset($_SERVER['SCRIPT_NAME'])?$_SERVER['SCRIPT_NAME']:'/AURORA%20CINEMA/customer/backend/public/api.php';
+    $defaultMomoReturn=$scheme.'://'.$host.$script.'?action=momo_return';
+    $defaultMomoIpn=$scheme.'://'.$host.$script.'?action=momo_ipn';
+    $envMomoReturn=trim((string)aurora_env('MOMO_RETURN_URL',$defaultMomoReturn));
+    $envMomoIpn=trim((string)aurora_env('MOMO_IPN_URL',$defaultMomoIpn));
+    if(!aurora_is_local_host()){
+        if(preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i',$envMomoReturn))$envMomoReturn=$defaultMomoReturn;
+        if(preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i',$envMomoIpn))$envMomoIpn=$defaultMomoIpn;
+    }
     return array(
         'mode'=>$mode,
         'partner_code'=>trim((string)aurora_env('MOMO_PARTNER_CODE','')),
@@ -826,9 +979,9 @@ function aurora_momo_config() {
         'secret_key'=>trim((string)aurora_env('MOMO_SECRET_KEY','')),
         'request_type'=>trim((string)aurora_env('MOMO_REQUEST_TYPE',$mode==='production'?'captureWallet':'payWithATM')),
         'endpoint'=>trim((string)aurora_env('MOMO_ENDPOINT',$mode==='production'?'https://payment.momo.vn/v2/gateway/api/create':'https://test-payment.momo.vn/v2/gateway/api/create')),
-        'return_url'=>trim((string)aurora_env('MOMO_RETURN_URL',$scheme.'://'.$host.$script.'?action=momo_return')),
-        'ipn_url'=>trim((string)aurora_env('MOMO_IPN_URL',$scheme.'://'.$host.$script.'?action=momo_ipn')),
-        'frontend_url'=>rtrim((string)aurora_env('CUSTOMER_FRONTEND_URL','http://localhost:3000'),'/')
+        'return_url'=>$envMomoReturn,
+        'ipn_url'=>$envMomoIpn,
+        'frontend_url'=>aurora_frontend_url()
     );
 }
 
@@ -843,7 +996,7 @@ function aurora_vietqr_image_url($txnRef,$amount,$templateOverride=null) {
     $acc=rawurlencode($cfg['account_no']);
     $tpl=rawurlencode($templateOverride!==null&&$templateOverride!==''?$templateOverride:$cfg['template']);
     $qs=http_build_query(array('amount'=>(int)round($amount),'addInfo'=>$txnRef,'accountName'=>$cfg['account_name']));
-    return "https://img.vietqr.io/image/{$bank}-{$acc}-{$tpl}.png?{$qs}";
+    return "https://img.vietqr.io/image/{$bank}-{$acc}-{$tpl}.svg?{$qs}";
 }
 
 function aurora_momo_create_payment($txnRef,$amount,$orderInfo) {
@@ -1056,6 +1209,15 @@ function aurora_ensure_order_voucher_column($db) {
 function aurora_promotion_payload($row) {
     $limit = (int)$row['usage_limit'];
     $used = (int)$row['used_count'];
+    $discountType = isset($row['discount_type']) ? strtolower(trim((string)$row['discount_type'])) : 'percent';
+    $discountValue = (float)$row['discount_value'];
+    $benefitType = isset($row['benefit_type']) ? strtolower(trim((string)$row['benefit_type'])) : '';
+    if ($discountType === 'amount' || ($discountType === 'percent' && $discountValue > 100)) {
+        $discountType = 'amount';
+        if ($benefitType === '' || $benefitType === 'percent') $benefitType = 'amount';
+    } elseif ($benefitType === '') {
+        $benefitType = $discountType;
+    }
     return array(
         'id' => (int)$row['id'],
         'name' => $row['name'],
@@ -1068,9 +1230,9 @@ function aurora_promotion_payload($row) {
         'badge' => $row['badge_text'],
         'themeColor' => $row['theme_color'],
         'imageUrl' => $row['image_url'],
-        'discountType' => $row['discount_type'],
-        'discountValue' => (float)$row['discount_value'],
-        'benefitType' => $row['benefit_type'],
+        'discountType' => $discountType,
+        'discountValue' => $discountValue,
+        'benefitType' => $benefitType,
         'benefitTitle' => $row['benefit_title'],
         'benefitDescription' => $row['benefit_description'],
         'giftProductId' => $row['gift_product_id'] === null ? null : (int)$row['gift_product_id'],
@@ -1087,7 +1249,8 @@ function aurora_promotion_payload($row) {
         'usageLimit' => $limit,
         'usedCount' => $used,
         'remainingUses' => $limit > 0 ? max(0, $limit - $used) : null,
-        'isFeatured' => (bool)$row['is_featured']
+        'isFeatured' => (bool)$row['is_featured'],
+        'isPromotion' => (!empty($row['source_promotion_id']) && (int)$row['source_promotion_id'] > 0) || stripos((string)$row['code'], 'CTKM-') === 0
     );
 }
 
@@ -1414,12 +1577,13 @@ if ($resource === 'promotions' || $resource === 'promotion_detail') {
     $detailId = $resource === 'promotion_detail' && isset($_GET['id']) ? (int)$_GET['id'] : 0;
     if ($resource === 'promotion_detail' && $detailId < 1) aurora_response(array('message' => 'Ưu đãi không hợp lệ.'), 422);
     $detailWhere = $detailId > 0 ? ' AND id=' . $detailId : '';
+    $nowVnEsc = $db->real_escape_string(aurora_vietnam_now());
     $sql = "SELECT v.id, v.name, v.code, v.short_description, v.details, v.terms_text, v.category, v.audience,
                    v.badge_text, v.theme_color, v.image_url, v.discount_type, v.discount_value,v.benefit_type,v.benefit_title,v.benefit_description,v.gift_product_id,v.gift_quantity,v.buy_quantity,v.get_quantity,v.application_scope,v.redemption_instructions,gift.name gift_product_name,
                    min_order_amount, max_discount, starts_at, ends_at, usage_limit,
-                   used_count, is_featured
+                   used_count, is_featured, v.source_promotion_id
             FROM vouchers v LEFT JOIN products gift ON gift.id=v.gift_product_id
-            WHERE v.status='active' AND v.starts_at <= NOW() AND v.ends_at >= NOW()
+            WHERE v.status='active' AND (v.ends_at IS NULL OR v.ends_at >= '{$nowVnEsc}')
               AND (v.usage_limit=0 OR v.used_count < v.usage_limit)" . str_replace('id=','v.id=',$detailWhere) . "
             ORDER BY v.is_featured DESC, v.sort_order ASC, v.ends_at ASC, v.id DESC";
     $result = $db->query($sql);
@@ -1820,6 +1984,18 @@ function aurora_ensure_support_schema($db) {
         KEY idx_support_ticket_status (status,created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
     if (!$ok) return false;
+    $replyColCheck = $db->query("SHOW COLUMNS FROM customer_support_tickets LIKE 'reply_text'");
+    if ($replyColCheck && $replyColCheck->num_rows === 0) {
+        $db->query("ALTER TABLE customer_support_tickets ADD COLUMN reply_text TEXT NULL AFTER message_text");
+    }
+    $repliedByCheck = $db->query("SHOW COLUMNS FROM customer_support_tickets LIKE 'replied_by'");
+    if ($repliedByCheck && $repliedByCheck->num_rows === 0) {
+        $db->query("ALTER TABLE customer_support_tickets ADD COLUMN replied_by VARCHAR(120) NULL AFTER reply_text");
+    }
+    $repliedAtCheck = $db->query("SHOW COLUMNS FROM customer_support_tickets LIKE 'replied_at'");
+    if ($repliedAtCheck && $repliedAtCheck->num_rows === 0) {
+        $db->query("ALTER TABLE customer_support_tickets ADD COLUMN replied_at DATETIME NULL AFTER replied_by");
+    }
     $db->query("INSERT IGNORE INTO customer_support_categories (category_code,category_name,description,icon_name,sort_order,is_active) VALUES
         ('BOOKING','Đặt vé & ghế ngồi','Hỗ trợ chọn suất, ghế và mã đặt vé.','ticket',1,1),
         ('PAYMENT','Thanh toán & hoàn tiền','Kiểm tra giao dịch, thanh toán và hoàn tiền.','credit-card',2,1),
@@ -2111,76 +2287,38 @@ function aurora_ensure_profile_schema($db) {
     static $ready = null;
     if ($ready !== null) return $ready;
 
-    $schemaResult = $db->query("SELECT DEFAULT_CHARACTER_SET_NAME AS charset_name FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='aurora_db' LIMIT 1");
-    $schemaRow = $schemaResult ? $schemaResult->fetch_assoc() : false;
-    if (!$schemaRow || strtolower((string)$schemaRow['charset_name']) !== 'utf8') {
-        if (!$db->query('ALTER DATABASE aurora_db CHARACTER SET utf8 COLLATE utf8_general_ci')) { $ready = false; return false; }
-    }
-    $tableStatus = $db->query("SHOW TABLE STATUS LIKE 'users'");
-    $tableRow = $tableStatus ? $tableStatus->fetch_assoc() : false;
-    $collation = $tableRow && isset($tableRow['Collation']) ? strtolower((string)$tableRow['Collation']) : '';
-    if (strpos($collation, 'utf8') !== 0 && !$db->query('ALTER TABLE users CONVERT TO CHARACTER SET utf8 COLLATE utf8_general_ci')) {
-        $ready = false; return false;
-    }
-
     $definitions = array(
         'phone' => 'VARCHAR(20) NULL',
         'id_number' => 'VARCHAR(30) NULL',
         'birthday' => 'DATE NULL',
         'gender' => "ENUM('male','female','other') NULL",
-        'city' => 'VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL',
-        'district' => 'VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL',
-        'address' => 'VARCHAR(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL',
-        'avatar_url' => 'VARCHAR(500) CHARACTER SET utf8 COLLATE utf8_general_ci NULL'
+        'city' => 'VARCHAR(100) NULL',
+        'district' => 'VARCHAR(100) NULL',
+        'address' => 'VARCHAR(255) NULL',
+        'avatar_url' => 'VARCHAR(500) NULL'
     );
     foreach ($definitions as $columnName => $definition) {
         $column = $db->query("SHOW COLUMNS FROM users LIKE '".$db->real_escape_string($columnName)."'");
-        if ((!$column || !$column->num_rows) && !$db->query("ALTER TABLE users ADD COLUMN {$columnName} {$definition}")) {
-            $ready = false; return false;
+        if (!$column || !$column->num_rows) {
+            if (!$db->query("ALTER TABLE users ADD COLUMN {$columnName} {$definition}")) {
+                $ready = false; return false;
+            }
         }
     }
 
-    $cityColumn = $db->query("SHOW FULL COLUMNS FROM users LIKE 'city'");
-    $cityRow = $cityColumn ? $cityColumn->fetch_assoc() : false;
-    $birthdayColumn = $db->query("SHOW COLUMNS FROM users LIKE 'birthday'");
-    $birthdayRow = $birthdayColumn ? $birthdayColumn->fetch_assoc() : false;
-    if (!$cityRow || strpos(strtolower((string)$cityRow['Collation']), 'utf8') !== 0 || strtoupper((string)$cityRow['Null']) !== 'YES' || !$birthdayRow || strtoupper((string)$birthdayRow['Null']) !== 'YES') {
-        $normalized = $db->query("ALTER TABLE users
-            MODIFY full_name VARCHAR(120) CHARACTER SET utf8 COLLATE utf8_general_ci NOT NULL,
-            MODIFY phone VARCHAR(20) NULL,
-            MODIFY id_number VARCHAR(30) NULL,
-            MODIFY birthday DATE NULL,
-            MODIFY gender ENUM('male','female','other') NULL,
-            MODIFY city VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL,
-            MODIFY district VARCHAR(100) CHARACTER SET utf8 COLLATE utf8_general_ci NULL,
-            MODIFY address VARCHAR(255) CHARACTER SET utf8 COLLATE utf8_general_ci NULL,
-            MODIFY avatar_url VARCHAR(500) CHARACTER SET utf8 COLLATE utf8_general_ci NULL,
-            MODIFY updated_at DATETIME NULL");
-        if (!$normalized) { $ready = false; return false; }
-    }
-
-    // Recover values damaged by the legacy latin1 columns from aurora_db's
-    // authoritative administrative catalogue. These statements are safe to
-    // run repeatedly and do not invent location names.
-    if (aurora_ensure_administrative_catalog($db)) {
-        $db->query("UPDATE users u INNER JOIN administrative_provinces p ON p.code='79' SET u.city=p.name WHERE u.city LIKE 'TP. H? Ch%'");
-        $db->query("UPDATE users u INNER JOIN administrative_provinces p ON p.code='82' SET u.city=p.name WHERE u.city='Ti?n Giang'");
-        $db->query("UPDATE users u INNER JOIN administrative_districts d ON d.code='760' SET u.district=d.full_name WHERE u.district='Qu?n 1'");
-        $db->query("UPDATE users u INNER JOIN administrative_districts d ON d.code_name='cho_gao' SET u.district=d.full_name WHERE u.district='Huy?n Ch? G?o'");
-    }
     $ready = true;
     return true;
 }
 
 function aurora_public_asset_url($value) {
     $url = trim((string)$value);
-    if ($url === '' || preg_match('#^(https?:)?//#i', $url) || preg_match('#^(data|blob):#i', $url)) return $url;
+    if ($url === '') return $url;
+    if (!aurora_is_local_host() && preg_match('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?/AURORA(?:%20| )CINEMA/(.+)$#i', $url, $m)) {
+        return aurora_site_origin() . '/' . ltrim($m[1], '/');
+    }
+    if (preg_match('#^(https?:)?//#i', $url) || preg_match('#^(data|blob):#i', $url)) return $url;
 
-    $https = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== '' && strtolower((string)$_SERVER['HTTPS']) !== 'off';
-    $scheme = $https ? 'https' : 'http';
-    $host = isset($_SERVER['HTTP_HOST']) ? trim((string)$_SERVER['HTTP_HOST']) : 'localhost';
-    if ($host === '' || !preg_match('/^[A-Za-z0-9.\-:\[\]]+$/', $host)) $host = 'localhost';
-    return $scheme.'://'.$host.'/'.ltrim($url, '/');
+    return aurora_site_origin() . '/' . ltrim($url, '/');
 }
 
 function aurora_profile_for_user($db, $id) {
@@ -2335,8 +2473,8 @@ function aurora_oauth_config($provider, $db = null) {
         $clientId = trim((string) ($db ? aurora_get_system_config($db, 'oauth_google_client_id', '') : aurora_env('GOOGLE_CLIENT_ID', '')));
         $clientSecret = trim((string) ($db ? aurora_get_system_config($db, 'oauth_google_client_secret', '') : aurora_env('GOOGLE_CLIENT_SECRET', '')));
         $redirectUri = trim((string) ($db ? aurora_get_system_config($db, 'oauth_google_redirect_uri', '') : aurora_env('GOOGLE_REDIRECT_URI', '')));
-        if ($redirectUri === '') {
-            $redirectUri = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php?action=oauth_callback&provider=google';
+        if ($redirectUri === '' || (!aurora_is_local_host() && preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i', $redirectUri))) {
+            $redirectUri = aurora_current_api_url() . '?action=oauth_callback&provider=google';
         }
         $isLive = ($clientId !== '' && $clientSecret !== '');
 
@@ -2356,8 +2494,8 @@ function aurora_oauth_config($provider, $db = null) {
         $clientId = trim((string) ($db ? aurora_get_system_config($db, 'oauth_facebook_client_id', '') : aurora_env('FACEBOOK_CLIENT_ID', '')));
         $clientSecret = trim((string) ($db ? aurora_get_system_config($db, 'oauth_facebook_client_secret', '') : aurora_env('FACEBOOK_CLIENT_SECRET', '')));
         $redirectUri = trim((string) ($db ? aurora_get_system_config($db, 'oauth_facebook_redirect_uri', '') : aurora_env('FACEBOOK_REDIRECT_URI', '')));
-        if ($redirectUri === '') {
-            $redirectUri = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php?action=oauth_callback&provider=facebook';
+        if ($redirectUri === '' || (!aurora_is_local_host() && preg_match('#^https?://(?:localhost|127\.0\.0\.1)#i', $redirectUri))) {
+            $redirectUri = aurora_current_api_url() . '?action=oauth_callback&provider=facebook';
         }
         $configuredVersion = $db
             ? aurora_get_system_config($db, 'oauth_facebook_graph_version', aurora_env('FACEBOOK_GRAPH_VERSION', 'v25.0'))
@@ -2613,7 +2751,7 @@ function aurora_oauth_attempt_finish($db, $attemptId, $status, $userId, $provide
 }
 
 function aurora_oauth_finish_url($status, $provider, $message) {
-    $frontend = rtrim(aurora_env('CUSTOMER_FRONTEND_URL', 'http://localhost:3000'), '/');
+    $frontend = aurora_frontend_url();
     $query = array('oauth' => $status, 'provider' => $provider);
     if ($message !== '') $query['message'] = $message;
     return $frontend . '/?' . http_build_query($query, '', '&');
@@ -2817,8 +2955,8 @@ if ($resource === 'support_center') {
     while ($faqResult && ($row=$faqResult->fetch_assoc())) $faqs[]=array('id'=>(int)$row['id'],'categoryCode'=>$row['category_code'],'question'=>$row['question'],'answer'=>$row['answer_text']);
     $userId=aurora_user_id();
     if ($userId>0) {
-        $ticketResult=$db->query("SELECT ticket_code,category_code,subject,status,priority,created_at,updated_at FROM customer_support_tickets WHERE user_id=".(int)$userId." ORDER BY id DESC LIMIT 20");
-        while ($ticketResult && ($row=$ticketResult->fetch_assoc())) $tickets[]=array('code'=>$row['ticket_code'],'categoryCode'=>$row['category_code'],'subject'=>$row['subject'],'status'=>$row['status'],'priority'=>$row['priority'],'createdAt'=>$row['created_at'],'updatedAt'=>$row['updated_at']);
+        $ticketResult=$db->query("SELECT ticket_code,category_code,subject,message_text,reply_text,replied_by,replied_at,status,priority,created_at,updated_at FROM customer_support_tickets WHERE user_id=".(int)$userId." ORDER BY id DESC LIMIT 20");
+        while ($ticketResult && ($row=$ticketResult->fetch_assoc())) $tickets[]=array('code'=>$row['ticket_code'],'categoryCode'=>$row['category_code'],'subject'=>$row['subject'],'message'=>$row['message_text'],'replyText'=>$row['reply_text'],'repliedBy'=>$row['replied_by'],'repliedAt'=>$row['replied_at'],'status'=>$row['status'],'priority'=>$row['priority'],'createdAt'=>$row['created_at'],'updatedAt'=>$row['updated_at']);
     }
     aurora_response(array('categories'=>$categories,'faqs'=>$faqs,'tickets'=>$tickets,'contact'=>array('hotline'=>'1900 1234','email'=>'support@auroracinema.vn','hours'=>'08:00 – 23:00 mỗi ngày')),200);
 }
@@ -2843,7 +2981,15 @@ if ($resource === 'support_ticket') {
     $codeEsc=$db->real_escape_string($code);$nameEsc=$db->real_escape_string($fullName);$emailEsc=$db->real_escape_string($email);$phoneEsc=$db->real_escape_string($phone);$categoryEsc=$db->real_escape_string($category);$subjectEsc=$db->real_escape_string($subject);$messageEsc=$db->real_escape_string($message);
     $inserted=$db->query("INSERT INTO customer_support_tickets (ticket_code,user_id,session_key,full_name,email,phone,category_code,subject,message_text,status,priority,created_at,updated_at) VALUES ('{$codeEsc}',{$userSql},'{$sessionEsc}','{$nameEsc}','{$emailEsc}','{$phoneEsc}','{$categoryEsc}','{$subjectEsc}','{$messageEsc}','NEW','NORMAL',NOW(),NOW())");
     if (!$inserted) aurora_response(array('message'=>'Không thể ghi yêu cầu hỗ trợ vào aurora_db.'),500);
-    aurora_response(array('message'=>'Yêu cầu đã được tiếp nhận. Aurora sẽ phản hồi sớm nhất có thể.','ticket'=>array('code'=>$code,'status'=>'NEW','createdAt'=>aurora_vietnam_now())),201);
+    $ticketId = (int)$db->insert_id;
+    $notifTableCheck = $db->query("SHOW TABLES LIKE 'tms_notifications'");
+    if ($notifTableCheck && $notifTableCheck->num_rows > 0) {
+        $nKey = $db->real_escape_string('customer-support-ticket:' . $ticketId);
+        $nTitle = $db->real_escape_string('Yêu cầu hỗ trợ khách hàng mới · ' . $code);
+        $nMsg = $db->real_escape_string($fullName . ' (' . $email . '): ' . $subject);
+        $db->query("INSERT IGNORE INTO tms_notifications (notification_key,category,severity,title,message,target_roles,action_view,action_label,entity_type,entity_id,created_by,created_at) VALUES ('{$nKey}','customer_support','info','{$nTitle}','{$nMsg}','marketing_manager,super_admin','mkt-support','Xem & phản hồi','customer_support_ticket',{$ticketId},'{$nameEsc}',NOW())");
+    }
+    aurora_response(array('message'=>'Yêu cầu đã được chuyển đến bộ phận Marketing Aurora. Chúng tôi sẽ phản hồi sớm nhất có thể.','ticket'=>array('code'=>$code,'status'=>'NEW','createdAt'=>aurora_vietnam_now())),201);
 }
 
 // ── /logout ───────────────────────────────────────────────────────────────────
@@ -2969,6 +3115,10 @@ if ($resource === 'oauth_consent') {
     $sessionKey = 'aurora_oauth_' . $provider;
     $pending = isset($_SESSION[$sessionKey]) && is_array($_SESSION[$sessionKey]) ? $_SESSION[$sessionKey] : null;
     if (!$pending || !aurora_oauth_safe_equals($pending['state'], $state) || time() - (int)$pending['created_at'] > 600) {
+        if (!empty($_SESSION['aurora_user_id'])) {
+            header('Location: ' . aurora_oauth_finish_url('success', $provider, ''), true, 302);
+            exit;
+        }
         aurora_oauth_redirect_error($provider, 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.');
     }
 
@@ -3324,6 +3474,10 @@ if ($resource === 'oauth_consent_confirm') {
     $sessionKey = 'aurora_oauth_' . $provider;
     $pending = isset($_SESSION[$sessionKey]) && is_array($_SESSION[$sessionKey]) ? $_SESSION[$sessionKey] : null;
     if (!$pending || !aurora_oauth_safe_equals($pending['state'], $state) || time() - (int)$pending['created_at'] > 600) {
+        if (!empty($_SESSION['aurora_user_id'])) {
+            header('Location: ' . aurora_oauth_finish_url('success', $provider, ''), true, 302);
+            exit;
+        }
         aurora_oauth_redirect_error($provider, 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ.');
     }
 
@@ -3344,7 +3498,7 @@ if ($resource === 'oauth_consent_confirm') {
     );
 
     // Redirect to oauth_callback
-    $callbackUrl = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php?' . http_build_query(array(
+    $callbackUrl = aurora_current_api_url() . '?' . http_build_query(array(
         'action' => 'oauth_callback',
         'provider' => $provider,
         'code' => $code,
@@ -3385,6 +3539,10 @@ if ($resource === 'oauth_callback') {
     $state = isset($_GET['state']) ? (string) $_GET['state'] : '';
     $code = isset($_GET['code']) ? (string) $_GET['code'] : '';
     if (!$pending || $state === '' || !aurora_oauth_safe_equals($pending['state'], $state) || time() - (int) $pending['created_at'] > 600) {
+        if (!empty($_SESSION['aurora_user_id'])) {
+            header('Location: ' . aurora_oauth_finish_url('success', $provider, ''), true, 302);
+            exit;
+        }
         aurora_oauth_attempt_finish($db, $attemptId, 'failed', 0, '', 'invalid_state', 'Phiên OAuth không hợp lệ hoặc đã hết hạn.');
         aurora_oauth_redirect_error($provider, 'Phiên đăng nhập đã hết hạn hoặc không hợp lệ. Vui lòng thử lại.');
     }
@@ -3687,6 +3845,7 @@ if ($resource === 'register') {
     $body     = json_decode(file_get_contents('php://input'), true);
     $fullName = isset($body['fullName']) ? trim((string) $body['fullName']) : '';
     $email    = isset($body['email'])    ? strtolower(trim((string) $body['email'])) : '';
+    $phone    = isset($body['phone'])    ? trim((string) $body['phone']) : '';
     $password = isset($body['password']) ? (string) $body['password'] : '';
 
     if ($fullName === '' || $email === '' || $password === '') {
@@ -3711,15 +3870,40 @@ if ($resource === 'register') {
         aurora_response(array('message' => 'Email đã được sử dụng.'), 422);
     }
 
+    // Generate guaranteed unique username (users.username has UNIQUE KEY uq_users_username)
+    $emailParts = explode('@', $email);
+    $baseUser = preg_replace('/[^a-z0-9._-]/', '', strtolower(isset($emailParts[0]) ? $emailParts[0] : 'user'));
+    if ($baseUser === '') $baseUser = 'aurora';
+    $baseUser = substr($baseUser, 0, 44);
+    $username = $baseUser;
+    for ($uTry = 0; $uTry < 20; $uTry++) {
+        $uStmt = $db->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+        if ($uStmt) {
+            $uStmt->bind_param('s', $username);
+            $uStmt->execute();
+            $uExist = null;
+            $uStmt->bind_result($uExist);
+            $uFound = $uStmt->fetch();
+            $uStmt->close();
+            if (!$uFound) break;
+        }
+        $username = $baseUser . '_' . substr(sha1($email . '|' . $uTry . '|' . mt_rand()), 0, 6);
+    }
+
     $hash = aurora_password_hash($password);
     $now  = date('Y-m-d H:i:s');
     $role = 'customer';
     $status = 'active';
-    $stmt = $db->prepare('INSERT INTO users (full_name, email, password_hash, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)');
-    $stmt->bind_param('sssssss', $fullName, $email, $hash, $role, $status, $now, $now);
+    $membershipLevel = 'STANDARD';
+    $stmt = $db->prepare('INSERT INTO users (username, full_name, email, phone, password_hash, role, status, last_login, membership_level, points, theater_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 1, ?, ?)');
+    if (!$stmt) {
+        aurora_response(array('message' => 'Không thể chuẩn bị tạo tài khoản: ' . $db->error), 500);
+    }
+    $stmt->bind_param('sssssssssss', $username, $fullName, $email, $phone, $hash, $role, $status, $now, $membershipLevel, $now, $now);
     if (!$stmt->execute()) {
+        $errMsg = $stmt->error ? $stmt->error : $db->error;
         $stmt->close();
-        aurora_response(array('message' => 'Không thể tạo tài khoản: ' . $db->error), 500);
+        aurora_response(array('message' => 'Không thể tạo tài khoản: ' . $errMsg), 500);
     }
     $newId = (int) $stmt->insert_id;
     $stmt->close();
@@ -4124,13 +4308,17 @@ if ($resource === 'bookings') {
         $subtotal = $total;
         $discount = 0;
         if ($voucherCode !== '') {
-            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
+            $nowChk = $db->real_escape_string(aurora_vietnam_now());
+            $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount, source_promotion_id FROM vouchers WHERE code=? AND status='active' AND (starts_at IS NULL OR starts_at <= '{$nowChk}') AND (ends_at IS NULL OR ends_at >= '{$nowChk}') AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1 FOR UPDATE");
             if (!$stmt) throw new Exception('Không thể kiểm tra mã ưu đãi.');
             $stmt->bind_param('s', $voucherCode); $stmt->execute();
-            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = null;
-            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount);
+            $voucherName = $voucherType = $voucherValue = $minimumOrder = $maximumDiscount = $sourcePromoId = null;
+            $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount, $sourcePromoId);
             $foundVoucher = $stmt->fetch(); $stmt->close();
             if (!$foundVoucher) throw new Exception('Mã ưu đãi không hợp lệ, đã hết hạn hoặc hết lượt sử dụng.');
+            if ((!empty($sourcePromoId) && (int)$sourcePromoId > 0) || stripos($voucherCode, 'CTKM-') === 0) {
+                throw new Exception('Chương trình khuyến mãi này chỉ áp dụng khi mua vé trực tiếp tại quầy rạp (POS).');
+            }
             if ($subtotal < (float)$minimumOrder) throw new Exception('Đơn hàng chưa đạt giá trị tối thiểu của mã ưu đãi.');
             $discount = $voucherType === 'percent' ? $subtotal * (float)$voucherValue / 100 : ($voucherType==='amount'?min((float)$voucherValue,$subtotal):0);
             if ((float)$maximumDiscount > 0) $discount = min($discount, (float)$maximumDiscount);
@@ -4765,12 +4953,17 @@ if ($resource === 'apply_voucher') {
     if ($code === '') aurora_response(array('message' => 'Vui lòng nhập mã voucher.'), 422);
 
     if (!aurora_ensure_vouchers($db)) aurora_response(array('message' => 'Không thể đọc danh mục voucher.'), 500);
-    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions,audience FROM vouchers WHERE code=? AND status='active' AND starts_at <= NOW() AND ends_at >= NOW() AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1");
+    $nowChk = $db->real_escape_string(aurora_vietnam_now());
+    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions,audience,source_promotion_id FROM vouchers WHERE code=? AND status='active' AND (starts_at IS NULL OR starts_at <= '{$nowChk}') AND (ends_at IS NULL OR ends_at >= '{$nowChk}') AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1");
     if (!$stmt) aurora_response(array('message'=>'Không thể kiểm tra mã voucher.'),500);
-    $stmt->bind_param('s', $code); $stmt->execute(); $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount,$benefitTitle,$benefitDescription,$redemptionInstructions,$voucherAudience);
+    $sourcePromoId = null;
+    $stmt->bind_param('s', $code); $stmt->execute(); $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount,$benefitTitle,$benefitDescription,$redemptionInstructions,$voucherAudience,$sourcePromoId);
     $foundVoucher = $stmt->fetch(); $stmt->close();
     if (!$foundVoucher) {
         aurora_response(array('message' => 'Mã voucher không hợp lệ hoặc đã hết hạn.'), 404);
+    }
+    if ((!empty($sourcePromoId) && (int)$sourcePromoId > 0) || stripos($code, 'CTKM-') === 0) {
+        aurora_response(array('message' => 'Chương trình khuyến mãi này chỉ áp dụng khi mua vé trực tiếp tại quầy rạp (POS).'), 422);
     }
     if (!aurora_voucher_audience_allowed($db,$userId,$voucherAudience)) {
         aurora_response(array('message'=>'Tài khoản không thuộc đối tượng áp dụng mã ưu đãi.'),422);

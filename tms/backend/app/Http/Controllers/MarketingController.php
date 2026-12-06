@@ -72,10 +72,10 @@ class MarketingController
         $user = requireAdmin();
         $role = AdminController::normalizeRole($user['role']);
         if (!in_array($role, array('super_admin', 'marketing_manager'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chức năng này chỉ dành cho Quản lý Marketing hoặc Admin Tổng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chức năng này chỉ dành cho Quản lý Marketing hoặc Quản lý tổng.'), 403);
         }
         if ($write && $role === 'super_admin' && isset($_GET['read_only'])) {
-            jsonResponse(array('success' => false, 'message' => 'Phiên xem của Admin Tổng không cho phép thay đổi dữ liệu.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Phiên xem của Quản lý tổng không cho phép thay đổi dữ liệu.'), 403);
         }
         return $user;
     }
@@ -455,7 +455,7 @@ class MarketingController
         foreach($notificationColumns as $column=>$definition){
             if(!$this->columnExists('marketing_notifications',$column)&&!$this->db->query("ALTER TABLE marketing_notifications ADD COLUMN `{$column}` {$definition}"))jsonResponse(array('success'=>false,'message'=>'Không thể nâng cấp Thông báo Marketing trong aurora_db: '.$this->db->error),500);
         }
-        // Kế hoạch cũ của Admin Tổng được xem là đã duyệt; kế hoạch Marketing
+        // Kế hoạch cũ của Quản lý tổng được xem là đã duyệt; kế hoạch Marketing
         // luôn có marketing_owner_id và đi qua quy trình mới bên dưới.
         $this->db->query("UPDATE movie_plans SET approval_status=CASE WHEN status='draft' THEN 'draft' ELSE 'approved' END WHERE marketing_owner_id IS NULL");
         $this->seedStarterData();
@@ -554,6 +554,7 @@ class MarketingController
         if ($resource === 'notifications') return $this->notifications();
         if ($resource === 'contents') return $this->websiteContents();
         if ($resource === 'content-media') return $this->contentMedia();
+        if ($resource === 'support-tickets') return $this->supportTickets();
 
         $definitions = $this->resourceDefinitions();
         if (!isset($definitions[$resource])) jsonResponse(array('success' => false, 'message' => 'Phân hệ Marketing không tồn tại.'), 404);
@@ -576,7 +577,7 @@ class MarketingController
     {
         global $requestMethod;
         $user=requireAdmin();$role=AdminController::normalizeRole($user['role']);$actorId=(int)$user['id'];$actor=$this->db->real_escape_string(isset($user['full_name'])?$user['full_name']:$user['username']);
-        if(!in_array($role,array('marketing_manager','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Chức năng kế hoạch voucher chỉ dành cho Marketing và Admin Tổng.'),403);
+        if(!in_array($role,array('marketing_manager','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Chức năng kế hoạch voucher chỉ dành cho Marketing và Quản lý tổng.'),403);
         if($requestMethod==='GET'){
             $where=array('1=1');
             if($role==='marketing_manager')$where[]='v.created_by='.$actorId;
@@ -624,11 +625,11 @@ class MarketingController
                 if($role!=='marketing_manager'||(int)$row['created_by']!==$actorId||!in_array($row['approval_status'],array('draft','revision_requested'),true))jsonResponse(array('success'=>false,'message'=>'Kế hoạch không ở trạng thái có thể gửi duyệt.'),422);
                 $this->validateVoucherPlan($row);
                 if(!$this->db->query("UPDATE marketing_vouchers SET approval_status='pending_approval',submitted_by='{$actor}',submitted_at=NOW(),reviewed_by=NULL,reviewed_at=NULL,approval_note=NULL,updated_at=NOW() WHERE id={$id} AND approval_status IN ('draft','revision_requested')")||$this->db->affected_rows!==1)jsonResponse(array('success'=>false,'message'=>'Kế hoạch đã thay đổi hoặc không thể gửi duyệt.'),409);
-                $this->logVoucherHistory($id,'submitted',$row['approval_status'],'pending_approval',$user,'Gửi Admin Tổng phê duyệt.');
+                $this->logVoucherHistory($id,'submitted',$row['approval_status'],'pending_approval',$user,'Gửi Quản lý tổng phê duyệt.');
                 $key=$this->db->real_escape_string('voucher-plan-approval:'.$id.':'.date('YmdHis'));$title=$this->db->real_escape_string('Kế hoạch voucher chờ phê duyệt');$message=$this->db->real_escape_string($row['voucher_code'].' · '.$row['name'].' · '.number_format((int)$row['quantity']).' mã');
                 $this->db->query("INSERT INTO tms_notifications(notification_key,category,severity,title,message,target_roles,action_view,action_label,entity_type,entity_id,created_by,created_at) VALUES('{$key}','voucher_plan','warning','{$title}','{$message}','super_admin','voucher_plan_approvals','Xem hồ sơ voucher','marketing_voucher_plan',{$id},'{$actor}',NOW()) ON DUPLICATE KEY UPDATE message=VALUES(message),action_view=VALUES(action_view),expires_at=NULL");
-                writeTmsAuditLog($this->db,'MARKETING_VOUCHER_PLAN_SUBMITTED','Gửi kế hoạch voucher '.$row['voucher_code'].' đến Admin Tổng.',array('user_id'=>$actorId,'username'=>$user['username'],'role'=>$user['role'],'module'=>'marketing','entity_type'=>'marketing_voucher_plan','entity_id'=>$id,'severity'=>'info','status_code'=>200));
-                jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch voucher đến Admin Tổng phê duyệt.'));
+                writeTmsAuditLog($this->db,'MARKETING_VOUCHER_PLAN_SUBMITTED','Gửi kế hoạch voucher '.$row['voucher_code'].' đến Quản lý tổng.',array('user_id'=>$actorId,'username'=>$user['username'],'role'=>$user['role'],'module'=>'marketing','entity_type'=>'marketing_voucher_plan','entity_id'=>$id,'severity'=>'info','status_code'=>200));
+                jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch voucher đến Quản lý tổng phê duyệt.'));
             }
             if($operation==='withdraw'){
                 if($role!=='marketing_manager'||(int)$row['created_by']!==$actorId||$row['approval_status']!=='pending_approval')jsonResponse(array('success'=>false,'message'=>'Không thể thu hồi kế hoạch này.'),422);
@@ -640,7 +641,7 @@ class MarketingController
                 jsonResponse(array('success'=>true,'message'=>'Đã thu hồi kế hoạch về bản nháp.'));
             }
             if($operation==='review'){
-                if($role!=='super_admin'||$row['approval_status']!=='pending_approval')jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xử lý kế hoạch đang chờ duyệt.'),403);
+                if($role!=='super_admin'||$row['approval_status']!=='pending_approval')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xử lý kế hoạch đang chờ duyệt.'),403);
                 $decision=isset($input['decision'])?trim((string)$input['decision']):'';$note=isset($input['note'])?trim((string)$input['note']):'';
                 if(!in_array($decision,array('approved','revision_requested'),true))jsonResponse(array('success'=>false,'message'=>'Quyết định phê duyệt không hợp lệ.'),422);
                 if(!preg_match('/^[\x{0001}-\x{FFFF}]{0,500}$/uD',$note)||($decision==='revision_requested'&&$note===''))jsonResponse(array('success'=>false,'message'=>'Ghi chú tối đa 500 ký tự và bắt buộc khi yêu cầu chỉnh sửa.'),422);
@@ -666,19 +667,30 @@ class MarketingController
                             target_user_id,action_view,action_label,entity_type,entity_id,created_by,created_at)
                             VALUES('{$key}','voucher_plan','{$severity}','{$resultTitle}','{$resultMessage}','marketing_manager',
                             {$owner},'mkt-vouchers','Xem kết quả','marketing_voucher_plan',{$id},'{$actor}',NOW())
-                            ON DUPLICATE KEY UPDATE severity=VALUES(severity),title=VALUES(title),message=VALUES(message),expires_at=NULL") ||
-                        !$this->db->query('COMMIT')) throw new Exception($this->db->error);
+                            ON DUPLICATE KEY UPDATE severity=VALUES(severity),title=VALUES(title),message=VALUES(message),expires_at=NULL")) throw new Exception($this->db->error);
+                    if ($decision === 'approved') {
+                        $code=$this->db->real_escape_string($row['voucher_code']);$name=$this->db->real_escape_string($row['name']);$description=$this->db->real_escape_string((string)$row['description']);$terms=$this->db->real_escape_string((string)$row['terms_text']);$type=$this->db->real_escape_string($row['discount_type']);$audience=$this->db->real_escape_string($row['audience']?:'all');$starts=$this->db->real_escape_string($row['start_date'].' 00:00:00');$ends=$this->db->real_escape_string($row['end_date'].' 23:59:59');
+                        $coreId=(int)$row['core_voucher_id'];
+                        if($coreId>0) $pubOk=$this->db->query("UPDATE vouchers SET name='{$name}',short_description='{$description}',terms_text='{$terms}',audience='{$audience}',discount_type='{$type}',benefit_type='{$type}',discount_value=".(float)$row['discount_value'].",min_order_amount=".(float)$row['min_order_amount'].",max_discount=".(float)$row['max_discount'].",starts_at='{$starts}',ends_at='{$ends}',usage_limit=".(int)$row['quantity'].",status='active',updated_at=NOW() WHERE id={$coreId}");
+                        else {
+                            $pubOk=$this->db->query("INSERT INTO vouchers(code,name,short_description,terms_text,category,audience,discount_type,benefit_type,discount_value,min_order_amount,max_discount,starts_at,ends_at,usage_limit,used_count,status,is_featured,created_at,updated_at) VALUES('{$code}','{$name}','{$description}','{$terms}','ticket','{$audience}','{$type}','{$type}',".(float)$row['discount_value'].",".(float)$row['min_order_amount'].",".(float)$row['max_discount'].",'{$starts}','{$ends}',".(int)$row['quantity'].",0,'active',0,NOW(),NOW()) ON DUPLICATE KEY UPDATE name=VALUES(name),short_description=VALUES(short_description),terms_text=VALUES(terms_text),audience=VALUES(audience),discount_type=VALUES(discount_type),benefit_type=VALUES(benefit_type),discount_value=VALUES(discount_value),min_order_amount=VALUES(min_order_amount),max_discount=VALUES(max_discount),starts_at=VALUES(starts_at),ends_at=VALUES(ends_at),usage_limit=VALUES(usage_limit),status='active',updated_at=NOW()");
+                            $coreId=(int)$this->scalar("SELECT id FROM vouchers WHERE code='{$code}' LIMIT 1");
+                        }
+                        if(!$pubOk || !$this->db->query("UPDATE marketing_vouchers SET core_voucher_id={$coreId},status='active',published_by='{$actor}',published_at=NOW(),updated_at=NOW() WHERE id={$id}")) throw new Exception($this->db->error);
+                        $this->logVoucherHistory($id,'published','approved','active',$user,'Tự động phát hành voucher lên Customer Website sau khi Quản lý tổng duyệt.');
+                    }
+                    if (!$this->db->query('COMMIT')) throw new Exception($this->db->error);
                 } catch (Exception $error) {
                     $this->db->query('ROLLBACK');
                     if ((int)$error->getCode() === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),409);
                     error_log($error->getMessage());
                     jsonResponse(array('success'=>false,'message'=>'Không thể lưu quyết định phê duyệt voucher.'),500);
                 }
-                writeTmsAuditLog($this->db,$decision==='approved'?'MARKETING_VOUCHER_PLAN_APPROVED':'MARKETING_VOUCHER_PLAN_REVISION_REQUESTED','Admin Tổng xử lý kế hoạch voucher '.$row['voucher_code'].'.',array('user_id'=>$actorId,'username'=>$user['username'],'role'=>$user['role'],'module'=>'marketing','entity_type'=>'marketing_voucher_plan','entity_id'=>$id,'severity'=>$decision==='approved'?'success':'warning','status_code'=>200,'metadata'=>array('decision'=>$decision,'note'=>$note)));
-                jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã duyệt kế hoạch. Marketing có thể phát hành voucher.':'Đã gửi yêu cầu chỉnh sửa đến Marketing.'));
+                writeTmsAuditLog($this->db,$decision==='approved'?'MARKETING_VOUCHER_PLAN_APPROVED':'MARKETING_VOUCHER_PLAN_REVISION_REQUESTED','Quản lý tổng xử lý kế hoạch voucher '.$row['voucher_code'].'.',array('user_id'=>$actorId,'username'=>$user['username'],'role'=>$user['role'],'module'=>'marketing','entity_type'=>'marketing_voucher_plan','entity_id'=>$id,'severity'=>$decision==='approved'?'success':'warning','status_code'=>200,'metadata'=>array('decision'=>$decision,'note'=>$note)));
+                jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã duyệt và phát hành voucher lên trang Customer Website.':'Đã gửi yêu cầu chỉnh sửa đến Marketing.'));
             }
             if($operation==='publish'){
-                if($role!=='marketing_manager'||(int)$row['created_by']!==$actorId||$row['approval_status']!=='approved'||$row['status']==='active')jsonResponse(array('success'=>false,'message'=>'Chỉ kế hoạch đã được Admin Tổng duyệt mới được phát hành.'),422);
+                if($role!=='marketing_manager'||(int)$row['created_by']!==$actorId||$row['approval_status']!=='approved'||$row['status']==='active')jsonResponse(array('success'=>false,'message'=>'Chỉ kế hoạch đã được Quản lý tổng duyệt mới được phát hành.'),422);
                 if ($row['end_date'] < date('Y-m-d')) jsonResponse(array('success'=>false,'message'=>'Kế hoạch đã hết thời gian hiệu lực.'),422);
                 $code=$this->db->real_escape_string($row['voucher_code']);$name=$this->db->real_escape_string($row['name']);$description=$this->db->real_escape_string($row['description']);$terms=$this->db->real_escape_string($row['terms_text']);$type=$this->db->real_escape_string($row['discount_type']);$audience=$this->db->real_escape_string($row['audience']);$starts=$this->db->real_escape_string($row['start_date'].' 00:00:00');$ends=$this->db->real_escape_string($row['end_date'].' 23:59:59');
                 if(!$this->db->query('START TRANSACTION'))jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu phát hành voucher.'),500);
@@ -1124,13 +1136,13 @@ class MarketingController
         $actorId=(int)$user['id'];
         $isAdmin=$role==='super_admin';
         $scope=$isAdmin?'1=1':"(p.created_by={$actorId} OR EXISTS(SELECT 1 FROM promotion_department_assignments pa_scope WHERE pa_scope.promotion_id=p.id AND pa_scope.recipient_role='marketing_manager'))";
-        if ($reviewOnly && !$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem hồ sơ duyệt.'),403);
+        if ($reviewOnly && !$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem hồ sơ duyệt.'),403);
 
         if($requestMethod==='GET') {
             $where=array($scope);
             $detailId = isset($_GET['view']) && $_GET['view'] === 'approval_detail' && isset($_GET['id']) ? (int)$_GET['id'] : 0;
             if (isset($_GET['view']) && $_GET['view'] === 'approval_detail') {
-                if (!$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được mở hồ sơ duyệt.'),403);
+                if (!$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được mở hồ sơ duyệt.'),403);
                 if ($detailId <= 0) jsonResponse(array('success'=>false,'message'=>'Mã hồ sơ không hợp lệ.'),422);
                 $where[] = 'p.id='.$detailId;
             }
@@ -1213,7 +1225,7 @@ class MarketingController
 
         if ($reviewOnly && $operation !== 'review') jsonResponse(array('success'=>false,'message'=>'Chỉ hỗ trợ quyết định phê duyệt hồ sơ.'),422);
         if($operation==='admin_save') {
-            if(!$isAdmin)jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được lập và điều phối chương trình.'),403);
+            if(!$isAdmin)jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được lập và điều phối chương trình.'),403);
             $name=isset($input['name'])?trim((string)$input['name']):'';$code=isset($input['promotion_code'])?strtoupper(trim((string)$input['promotion_code'])):'';
             $description=isset($input['description'])?trim((string)$input['description']):'';$terms=isset($input['terms_text'])?trim((string)$input['terms_text']):'';$objective=isset($input['admin_objective'])?trim((string)$input['admin_objective']):'';$coordination=isset($input['coordination_note'])?trim((string)$input['coordination_note']):'';
             $start=isset($input['start_date'])?trim((string)$input['start_date']):'';$end=isset($input['end_date'])?trim((string)$input['end_date']):'';$benefit=isset($input['benefit_type'])?trim((string)$input['benefit_type']):'percent';$discount=isset($input['discount_value'])?max(0,(float)$input['discount_value']):0;
@@ -1222,23 +1234,23 @@ class MarketingController
             if(!in_array($benefit,array('percent','amount','other'),true)||($benefit!=='other'&&$discount<=0))jsonResponse(array('success'=>false,'message'=>'Quyền lợi chương trình không hợp lệ.'),422);
             if(!preg_match('/^\d{4}-\d{2}-\d{2}$/',$start)||!preg_match('/^\d{4}-\d{2}-\d{2}$/',$end)||$end<$start)jsonResponse(array('success'=>false,'message'=>'Thời gian triển khai không hợp lệ.'),422);
             $assignments=isset($input['assignments'])&&is_array($input['assignments'])?$input['assignments']:array();if(!$assignments)jsonResponse(array('success'=>false,'message'=>'Hãy chọn ít nhất một bộ phận thực hiện.'),422);
-            $allowedRoles=array('marketing_manager'=>'Bộ phận Marketing','cinema_admin'=>'Admin Rạp','supervisor'=>'Giám sát vận hành','accounting'=>'Kế toán','hr_manager'=>'Quản lý nhân sự');
+            $allowedRoles=array('marketing_manager'=>'Bộ phận Marketing','cinema_admin'=>'Quản lý rạp','supervisor'=>'Giám sát vận hành','accounting'=>'Kế toán','hr_manager'=>'Quản lý nhân sự');
             $actorName=$this->db->real_escape_string($user['full_name']);$fields=array('promotion_code'=>$code,'name'=>$name,'description'=>$description,'details'=>isset($input['details'])?trim((string)$input['details']):'','terms_text'=>$terms,'category'=>isset($input['category'])?(string)$input['category']:'ticket','audience'=>isset($input['audience'])?(string)$input['audience']:'all','badge_text'=>isset($input['badge_text'])?(string)$input['badge_text']:'ƯU ĐÃI AURORA','theme_color'=>isset($input['theme_color'])?(string)$input['theme_color']:'#D99A1B','benefit_type'=>$benefit,'discount_type'=>$benefit,'benefit_title'=>isset($input['benefit_title'])?(string)$input['benefit_title']:$name,'discount_value'=>$discount,'min_order_amount'=>isset($input['min_order_amount'])?max(0,(float)$input['min_order_amount']):0,'max_discount'=>isset($input['max_discount'])?max(0,(float)$input['max_discount']):0,'start_date'=>$start,'end_date'=>$end,'usage_limit'=>isset($input['usage_limit'])?max(0,(int)$input['usage_limit']):0,'source_type'=>'admin_plan','admin_objective'=>$objective,'coordination_note'=>$coordination);
             $sets=array();foreach($fields as $key=>$value)$sets[]="`{$key}`='".$this->db->real_escape_string((string)$value)."'";
             $this->db->query('START TRANSACTION');try{
                 if($id>0){if(!(int)$this->scalar("SELECT COUNT(*) FROM marketing_promotions WHERE id={$id}"))throw new Exception('Chương trình không tồn tại.');if(!$this->db->query("UPDATE marketing_promotions SET ".implode(',',$sets).",approval_status='approved',reviewed_by='{$actorName}',reviewed_at=NOW(),updated_at=NOW() WHERE id={$id}"))throw new Exception($this->db->error);$savedId=$id;}else{if(!$this->db->query("INSERT INTO marketing_promotions SET ".implode(',',$sets).",approval_status='approved',publication_status='draft',status='inactive',created_by={$actorId},reviewed_by='{$actorName}',reviewed_at=NOW(),created_at=NOW(),updated_at=NOW()"))throw new Exception($this->db->error);$savedId=(int)$this->db->insert_id;}
                 if(!$this->db->query("DELETE FROM promotion_department_assignments WHERE promotion_id={$savedId}"))throw new Exception($this->db->error);
                 foreach($assignments as $assignment){$recipient=isset($assignment['recipient_role'])?(string)$assignment['recipient_role']:'';if(!isset($allowedRoles[$recipient]))throw new Exception('Bộ phận nhận việc không hợp lệ.');$theater=isset($assignment['theater_id'])?(int)$assignment['theater_id']:0;$responsibility=isset($assignment['responsibility'])?trim((string)$assignment['responsibility']):'';$due=isset($assignment['due_date'])&&preg_match('/^\d{4}-\d{2}-\d{2}$/',(string)$assignment['due_date'])?(string)$assignment['due_date']:$start;if($responsibility==='')throw new Exception('Nội dung phân công không được để trống.');$label=$allowedRoles[$recipient];if($recipient==='cinema_admin'&&$theater>0){$theaterName=(string)$this->scalar("SELECT name FROM theaters WHERE id={$theater} LIMIT 1");if($theaterName==='')throw new Exception('Rạp nhận việc không tồn tại.');$label.=' · '.$theaterName;}$r=$this->db->real_escape_string($recipient);$le=$this->db->real_escape_string($label);$re=$this->db->real_escape_string($responsibility);$theaterSql=$theater>0?(string)$theater:'NULL';if(!$this->db->query("INSERT INTO promotion_department_assignments(promotion_id,recipient_role,recipient_label,theater_id,responsibility,due_date,status,assigned_by,assigned_by_name,assigned_at) VALUES({$savedId},'{$r}','{$le}',{$theaterSql},'{$re}','{$due}','assigned',{$actorId},'{$actorName}',NOW())"))throw new Exception($this->db->error);}
-                $this->logPromotionHistory($savedId,$id>0?'admin_updated':'admin_created',null,'approved',$user,'Admin Tổng lập kế hoạch và phân công thực hiện.');$this->db->commit();
+                $this->logPromotionHistory($savedId,$id>0?'admin_updated':'admin_created',null,'approved',$user,'Quản lý tổng lập kế hoạch và phân công thực hiện.');$this->db->commit();
             }catch(Exception $error){$this->db->rollback();$message=(int)$this->db->errno===1062?'Mã chương trình đã tồn tại.':$error->getMessage();jsonResponse(array('success'=>false,'message'=>'Không thể lưu kế hoạch: '.$message),422);}jsonResponse(array('success'=>true,'message'=>$id>0?'Đã cập nhật kế hoạch và phân công.':'Đã tạo kế hoạch CTKM và gửi đến các bộ phận.','data'=>array('id'=>$savedId)),201);
         }
 
         if($operation==='admin_delete') {
-            if(!$isAdmin)jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xóa chương trình.'),403);$found=$this->rows("SELECT p.id,p.name,p.voucher_id,COALESCE(v.used_count,0) used_count FROM marketing_promotions p LEFT JOIN vouchers v ON v.id=p.voucher_id WHERE p.id={$id} LIMIT 1");if(!$found)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chương trình.'),404);if((int)$found[0]['used_count']>0)jsonResponse(array('success'=>false,'message'=>'Chương trình đã phát sinh lượt sử dụng nên không thể xóa; hãy tạm dừng để bảo toàn lịch sử.'),409);$voucherId=(int)$found[0]['voucher_id'];$this->db->query('START TRANSACTION');try{if(!$this->db->query("DELETE FROM promotion_department_assignments WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM promotion_theater_deployments WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM marketing_promotion_history WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM marketing_promotions WHERE id={$id}"))throw new Exception($this->db->error);if($voucherId>0&&!$this->db->query("DELETE FROM vouchers WHERE id={$voucherId}"))throw new Exception($this->db->error);$this->db->commit();}catch(Exception $error){$this->db->rollback();jsonResponse(array('success'=>false,'message'=>'Không thể xóa chương trình: '.$error->getMessage()),500);}jsonResponse(array('success'=>true,'message'=>'Đã xóa chương trình và dữ liệu phân công liên quan khỏi aurora_db.'));
+            if(!$isAdmin)jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xóa chương trình.'),403);$found=$this->rows("SELECT p.id,p.name,p.voucher_id,COALESCE(v.used_count,0) used_count FROM marketing_promotions p LEFT JOIN vouchers v ON v.id=p.voucher_id WHERE p.id={$id} LIMIT 1");if(!$found)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chương trình.'),404);if((int)$found[0]['used_count']>0)jsonResponse(array('success'=>false,'message'=>'Chương trình đã phát sinh lượt sử dụng nên không thể xóa; hãy tạm dừng để bảo toàn lịch sử.'),409);$voucherId=(int)$found[0]['voucher_id'];$this->db->query('START TRANSACTION');try{if(!$this->db->query("DELETE FROM promotion_department_assignments WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM promotion_theater_deployments WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM marketing_promotion_history WHERE promotion_id={$id}"))throw new Exception($this->db->error);if(!$this->db->query("DELETE FROM marketing_promotions WHERE id={$id}"))throw new Exception($this->db->error);if($voucherId>0&&!$this->db->query("DELETE FROM vouchers WHERE id={$voucherId}"))throw new Exception($this->db->error);$this->db->commit();}catch(Exception $error){$this->db->rollback();jsonResponse(array('success'=>false,'message'=>'Không thể xóa chương trình: '.$error->getMessage()),500);}jsonResponse(array('success'=>true,'message'=>'Đã xóa chương trình và dữ liệu phân công liên quan khỏi aurora_db.'));
         }
 
         if($requestMethod==='DELETE') {
-            if($isAdmin) jsonResponse(array('success'=>false,'message'=>'Admin Tổng không xóa hồ sơ Marketing trong quy trình phê duyệt.'),403);
+            if($isAdmin) jsonResponse(array('success'=>false,'message'=>'Quản lý tổng không xóa hồ sơ Marketing trong quy trình phê duyệt.'),403);
             $row=$this->rows("SELECT id,name,approval_status,created_by FROM marketing_promotions WHERE id={$id} LIMIT 1");
             if(!$row||(int)$row[0]['created_by']!==$actorId) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy kế hoạch của bạn.'),404);
             if(!in_array($row[0]['approval_status'],array('draft','revision_requested'),true)) jsonResponse(array('success'=>false,'message'=>'Chỉ được xóa hồ sơ nháp hoặc đang yêu cầu chỉnh sửa.'),409);
@@ -1258,10 +1270,10 @@ class MarketingController
                 $this->db->query('START TRANSACTION');
                 try {
                     if(!$this->db->query("UPDATE marketing_promotions SET approval_status='pending_approval',submitted_by='{$actor}',submitted_at=NOW(),review_note=NULL,updated_at=NOW() WHERE id={$id}")) throw new Exception($this->db->error);
-                    $this->logPromotionHistory($id,'submitted',$from,'pending_approval',$user,'Gửi kế hoạch đến Admin Tổng phê duyệt.');
+                    $this->logPromotionHistory($id,'submitted',$from,'pending_approval',$user,'Gửi kế hoạch đến Quản lý tổng phê duyệt.');
                     $this->db->commit();
                 } catch(Exception $e) {$this->db->rollback();jsonResponse(array('success'=>false,'message'=>'Không thể gửi duyệt: '.$e->getMessage()),500);}
-                jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch khuyến mãi đến Admin Tổng.'));
+                jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch khuyến mãi đến Quản lý tổng.'));
             }
             if($from!=='pending_approval') jsonResponse(array('success'=>false,'message'=>'Chỉ thu hồi được hồ sơ đang chờ duyệt.'),409);
             $this->db->query('START TRANSACTION');
@@ -1274,7 +1286,7 @@ class MarketingController
         }
 
         if($operation==='review') {
-            if(!$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được phê duyệt kế hoạch khuyến mãi.'),403);
+            if(!$isAdmin) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được phê duyệt kế hoạch khuyến mãi.'),403);
             if (!$reviewOnly) {
                 $permissions = new AdminController($this->db);
                 $permissions->requireRbacPermission('vouchers','approve');
@@ -1309,6 +1321,32 @@ class MarketingController
                     jsonResponse(array('success'=>false,'message'=>'Hồ sơ vừa được xử lý ở một phiên khác. Vui lòng tải lại hàng đợi.'),409);
                 }
                 $this->logPromotionHistory($id,$decision==='approved'?'approved':'revision_requested','pending_approval',$decision,$user,$note);
+                if ($decision === 'approved') {
+                    $map=array('promotion_code'=>'code','name'=>'name','description'=>'short_description','details'=>'details','terms_text'=>'terms_text','category'=>'category','audience'=>'audience','badge_text'=>'badge_text','theme_color'=>'theme_color','image_url'=>'image_url','discount_type'=>'discount_type','benefit_type'=>'benefit_type','benefit_title'=>'benefit_title','benefit_description'=>'benefit_description','gift_product_id'=>'gift_product_id','gift_quantity'=>'gift_quantity','buy_quantity'=>'buy_quantity','get_quantity'=>'get_quantity','application_scope'=>'application_scope','redemption_instructions'=>'redemption_instructions','discount_value'=>'discount_value','min_order_amount'=>'min_order_amount','max_discount'=>'max_discount','usage_limit'=>'usage_limit','is_featured'=>'is_featured');
+                    $intNullableCols=array('gift_product_id');
+                    $voucher=array();foreach($map as $source=>$target)$voucher[$target]=isset($current[$source])?$current[$source]:null;
+                    $voucher['starts_at']=$current['start_date'].' 00:00:00';$voucher['ends_at']=$current['end_date'].' 23:59:59';
+                    $columns=array();$values=array();$updates=array();
+                    foreach($voucher as $column=>$value){
+                        $columns[]="`{$column}`";
+                        if(in_array($column,$intNullableCols,true)&&($value===null||$value===''||(int)$value<=0)){
+                            $values[]='NULL';
+                        } else {
+                            $values[]="'".$this->db->real_escape_string((string)$value)."'";
+                        }
+                        $updates[]="`{$column}`=VALUES(`{$column}`)";
+                    }
+                    $columns[]='status';$values[]="'active'";$updates[]="status='active'";
+                    $columns[]='source_promotion_id';$values[]=(string)$id;$updates[]='source_promotion_id=VALUES(source_promotion_id)';
+                    $pubSql="INSERT INTO vouchers (".implode(',',$columns).",created_at,updated_at) VALUES (".implode(',',$values).",NOW(),NOW()) ON DUPLICATE KEY UPDATE ".implode(',',$updates).",updated_at=NOW()";
+                    if(!$this->db->query($pubSql)) throw new Exception('database:'.$this->db->error);
+                    $voucherId=(int)$this->scalar("SELECT id FROM vouchers WHERE code='".$this->db->real_escape_string($current['promotion_code'])."' LIMIT 1");
+                    if(!$this->db->query("UPDATE marketing_promotions SET publication_status='published',status='active',voucher_id={$voucherId},published_by='{$actor}',published_at=NOW(),updated_at=NOW() WHERE id={$id}")) throw new Exception('database:'.$this->db->error);
+                    if(!$this->db->query("INSERT INTO promotion_theater_deployments (promotion_id,voucher_id,theater_id,status,pos_button_color,created_at,updated_at)
+                        SELECT {$id},{$voucherId},t.id,'pending','".$this->db->real_escape_string((string)$current['theme_color'])."',NOW(),NOW() FROM theaters t
+                        ON DUPLICATE KEY UPDATE voucher_id=VALUES(voucher_id),updated_at=NOW()")) throw new Exception('database:'.$this->db->error);
+                    $this->logPromotionHistory($id,'published','approved','published',$user,'Tự động phát hành chương trình lên Customer Website sau khi Quản lý tổng duyệt.');
+                }
                 if(!$this->db->commit()) throw new Exception('commit:'.$this->db->error);
             } catch(Exception $e) {
                 $this->db->rollback();
@@ -1317,7 +1355,7 @@ class MarketingController
                 else if(strpos($detail,'commit:')===0) $detail=substr($detail,7);
                 jsonResponse(array('success'=>false,'message'=>'Không thể lưu quyết định và lịch sử trong aurora_db: '.$detail),500);
             }
-            jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt. Marketing có thể phát hành chương trình.':'Đã gửi yêu cầu chỉnh sửa cho Marketing.'));
+            jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt và tự động phát hành chương trình lên trang Customer Website.':'Đã gửi yêu cầu chỉnh sửa cho Marketing.'));
         }
 
         if(in_array($operation,array('publish','pause'),true)) {
@@ -1325,7 +1363,7 @@ class MarketingController
             $rows=$this->rows("SELECT * FROM marketing_promotions p WHERE p.id={$id} AND (p.created_by={$actorId} OR EXISTS(SELECT 1 FROM promotion_department_assignments pa WHERE pa.promotion_id=p.id AND pa.recipient_role='marketing_manager')) LIMIT 1");
             if(!$rows) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chương trình của bạn.'),404);
             $p=$rows[0];
-            if($p['approval_status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Chỉ được tạo chương trình sau khi Admin Tổng phê duyệt kế hoạch.'),403);
+            if($p['approval_status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Chỉ được tạo chương trình sau khi Quản lý tổng phê duyệt kế hoạch.'),403);
             if($operation==='pause') {
                 $this->db->query('START TRANSACTION');
                 try {
@@ -1338,9 +1376,19 @@ class MarketingController
                 jsonResponse(array('success'=>true,'message'=>'Đã tạm dừng chương trình trên trang Customer.'));
             }
             $map=array('promotion_code'=>'code','name'=>'name','description'=>'short_description','details'=>'details','terms_text'=>'terms_text','category'=>'category','audience'=>'audience','badge_text'=>'badge_text','theme_color'=>'theme_color','image_url'=>'image_url','discount_type'=>'discount_type','benefit_type'=>'benefit_type','benefit_title'=>'benefit_title','benefit_description'=>'benefit_description','gift_product_id'=>'gift_product_id','gift_quantity'=>'gift_quantity','buy_quantity'=>'buy_quantity','get_quantity'=>'get_quantity','application_scope'=>'application_scope','redemption_instructions'=>'redemption_instructions','discount_value'=>'discount_value','min_order_amount'=>'min_order_amount','max_discount'=>'max_discount','usage_limit'=>'usage_limit','is_featured'=>'is_featured');
-            $voucher=array();foreach($map as $source=>$target)$voucher[$target]=$p[$source];
+            $intNullableCols=array('gift_product_id');
+            $voucher=array();foreach($map as $source=>$target)$voucher[$target]=isset($p[$source])?$p[$source]:null;
             $voucher['starts_at']=$p['start_date'].' 00:00:00';$voucher['ends_at']=$p['end_date'].' 23:59:59';
-            $columns=array();$values=array();$updates=array();foreach($voucher as $column=>$value){$columns[]="`{$column}`";$values[]="'".$this->db->real_escape_string((string)$value)."'";$updates[]="`{$column}`=VALUES(`{$column}`)";}
+            $columns=array();$values=array();$updates=array();
+            foreach($voucher as $column=>$value){
+                $columns[]="`{$column}`";
+                if(in_array($column,$intNullableCols,true)&&($value===null||$value===''||(int)$value<=0)){
+                    $values[]='NULL';
+                } else {
+                    $values[]="'".$this->db->real_escape_string((string)$value)."'";
+                }
+                $updates[]="`{$column}`=VALUES(`{$column}`)";
+            }
             $columns[]='status';$values[]="'active'";$updates[]="status='active'";$columns[]='source_promotion_id';$values[]=(string)$id;$updates[]='source_promotion_id=VALUES(source_promotion_id)';
             $this->db->query('START TRANSACTION');
             try {
@@ -1359,7 +1407,7 @@ class MarketingController
         }
 
         if($operation!=='save') jsonResponse(array('success'=>false,'message'=>'Thao tác khuyến mãi không hợp lệ.'),422);
-        if($isAdmin) jsonResponse(array('success'=>false,'message'=>'Admin Tổng chỉ xem và phê duyệt; Marketing là đơn vị lập kế hoạch.'),403);
+        if($isAdmin) jsonResponse(array('success'=>false,'message'=>'Quản lý tổng chỉ xem và phê duyệt; Marketing là đơn vị lập kế hoạch.'),403);
         $existing=null;
         if($id>0){$found=$this->rows("SELECT * FROM marketing_promotions WHERE id={$id} AND created_by={$actorId} LIMIT 1");if(!$found)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ của bạn.'),404);$existing=$found[0];if(!in_array($existing['approval_status'],array('draft','revision_requested'),true))jsonResponse(array('success'=>false,'message'=>'Chỉ hồ sơ nháp hoặc bị yêu cầu sửa mới được cập nhật.'),409);}
         $name=isset($input['name'])?trim((string)$input['name']):'';$code=isset($input['promotion_code'])?strtoupper(trim((string)$input['promotion_code'])):'';
@@ -1576,7 +1624,7 @@ class MarketingController
         $input = requestJson();
         $role = !empty($_SESSION['tms_user']['role']) ? AdminController::normalizeRole($_SESSION['tms_user']['role']) : '';
         if ($role === 'marketing_manager' && isset($input['approval_status']) && !in_array($input['approval_status'], array('draft','pending'), true)) {
-            jsonResponse(array('success'=>false,'message'=>'Marketing chỉ được lưu nháp hoặc gửi chờ duyệt; quyết định phê duyệt thuộc Admin Tổng.'), 403);
+            jsonResponse(array('success'=>false,'message'=>'Marketing chỉ được lưu nháp hoặc gửi chờ duyệt; quyết định phê duyệt thuộc Quản lý tổng.'), 403);
         }
         $id = isset($input['id']) ? (int)$input['id'] : (isset($_GET['id']) ? (int)$_GET['id'] : 0);
         $required = isset($input[$definition['required']]) ? trim((string)$input[$definition['required']]) : '';
@@ -1621,7 +1669,7 @@ class MarketingController
             $operation=isset($_GET['operation'])?trim((string)$_GET['operation']):'';
             if(($requestMethod==='POST'||$requestMethod==='PUT')&&$operation==='publish-approved')return $this->publishApprovedMovie();
             if($requestMethod==='PUT'&&$operation==='update')return $this->updateCatalogMovie();
-            jsonResponse(array('success'=>false,'message'=>'Marketing được chỉnh sửa phim đã có; phim mới chỉ được thêm thông qua kế hoạch đã được Admin Tổng duyệt.'),405);
+            jsonResponse(array('success'=>false,'message'=>'Marketing được chỉnh sửa phim đã có; phim mới chỉ được thêm thông qua kế hoạch đã được Quản lý tổng duyệt.'),405);
         }
         if(!$this->db->query("UPDATE movies SET status=CASE WHEN release_date>CURDATE() THEN 'coming_soon' ELSE 'now_showing' END WHERE UPPER(status) IN ('COMING_SOON','NOW_SHOWING') AND release_date IS NOT NULL AND status<>CASE WHEN release_date>CURDATE() THEN 'coming_soon' ELSE 'now_showing' END"))jsonResponse(array('success'=>false,'message'=>'Không thể tự đồng bộ trạng thái phim theo ngày khởi chiếu trong aurora_db: '.$this->db->error),500);
         $where = "m.status<>'draft'";
@@ -1631,7 +1679,7 @@ class MarketingController
         }
         if(!empty($_GET['status'])&&in_array($_GET['status'],array('coming_soon','now_showing','special_showing','ended','archived'),true))$where.=" AND m.status='".$this->db->real_escape_string($_GET['status'])."'";
         $ownerId=(int)$user['id'];
-        // Marketing sees the same shared catalog as Admin Tổng, but an edit
+        // Marketing sees the same shared catalog as Quản lý tổng, but an edit
         // grant is scoped to movies that originated from this account's own
         // approved planning workflow.  The flag is calculated by the API so
         // hiding a button in the browser is never the security boundary.
@@ -1667,7 +1715,7 @@ class MarketingController
         if(!$existing)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy phim trong aurora_db.'),404);
         if($existing[0]['status']==='draft')jsonResponse(array('success'=>false,'message'=>'Phim bản nháp phải hoàn tất quy trình phê duyệt trước khi được chỉnh sửa tại Danh sách phim.'),409);
         $owned=(int)$existing[0]['marketing_owner_id']===(int)$user['id']||(int)$this->scalar("SELECT COUNT(*) FROM movie_plans WHERE movie_id={$id} AND marketing_owner_id=".(int)$user['id']." AND approval_status='approved'")>0;
-        if(!$owned)jsonResponse(array('success'=>false,'message'=>'Bạn chỉ được chỉnh sửa phim do tài khoản Marketing này lập kế hoạch và đã được Admin Tổng phê duyệt.'),403);
+        if(!$owned)jsonResponse(array('success'=>false,'message'=>'Bạn chỉ được chỉnh sửa phim do tài khoản Marketing này lập kế hoạch và đã được Quản lý tổng phê duyệt.'),403);
 
         $stringFields=array('title','original_title','genre','age_rating','director','cast','writer','producer','production_country','description','plot_details','original_language','localization_versions','format','release_date','expected_end_date','distributor','poster_url','banner_url','trailer_url','status');
         $movie=array();
@@ -1734,7 +1782,7 @@ class MarketingController
         global $requestMethod;
         $user = requireAdmin();
         if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được xem và quyết định phê duyệt kế hoạch Marketing.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem và quyết định phê duyệt kế hoạch Marketing.'),403);
         }
         if ($requestMethod === 'GET') return $this->listMoviePlans(true);
         if ($requestMethod === 'PUT') return $this->reviewMoviePlan();
@@ -1917,8 +1965,8 @@ class MarketingController
         $actor=$this->db->real_escape_string($user['full_name']);
         if(!$this->db->query("UPDATE movie_plans SET approval_status='pending_approval',submitted_by='{$actor}',submitted_at=NOW(),approval_note=NULL,updated_by='{$actor}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể gửi kế hoạch: '.$this->db->error),500);
         $this->db->query("UPDATE marketing_movie_plan_review_items SET status='resolved',resolved_at=NOW() WHERE plan_id={$id} AND status='open'");
-        $this->logPlanHistory($id,'submitted',$rows[0]['approval_status'],'pending_approval',$user,'Gửi kế hoạch đến Admin Tổng phê duyệt.');
-        jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch đến Admin Tổng. Bạn có thể theo dõi kết quả tại đây.'));
+        $this->logPlanHistory($id,'submitted',$rows[0]['approval_status'],'pending_approval',$user,'Gửi kế hoạch đến Quản lý tổng phê duyệt.');
+        jsonResponse(array('success'=>true,'message'=>'Đã gửi kế hoạch đến Quản lý tổng. Bạn có thể theo dõi kết quả tại đây.'));
     }
 
     private function withdrawMoviePlan()
@@ -1947,7 +1995,7 @@ class MarketingController
 
     private function reviewMoviePlan()
     {
-        $user=requireAdmin();if(AdminController::normalizeRole($user['role'])!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Admin Tổng được phê duyệt.'),403);
+        $user=requireAdmin();if(AdminController::normalizeRole($user['role'])!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được phê duyệt.'),403);
         $input=requestJson();$id=isset($input['id'])?(int)$input['id']:0;$decision=isset($input['decision'])?trim($input['decision']):'';$note=isset($input['note'])?trim($input['note']):'';$rawReviewItems=isset($input['review_items'])&&is_array($input['review_items'])?$input['review_items']:array();$requestedTheaterIds=isset($input['theater_ids'])&&is_array($input['theater_ids'])?array_values(array_unique(array_filter(array_map('intval',$input['theater_ids'])))):array();$reviewItems=array();
         $reviewTaxonomy=array(
             'movie'=>array('label'=>'Thông tin phim','fields'=>array('title'=>'Tên phim','original_title'=>'Tên phim gốc','genre'=>'Thể loại','age_rating'=>'Phân loại độ tuổi','duration'=>'Thời lượng','director'=>'Đạo diễn','cast'=>'Diễn viên','production_country'=>'Quốc gia sản xuất','description'=>'Tóm tắt nội dung')),
@@ -1998,12 +2046,12 @@ class MarketingController
         $distributedCount=0;
         if($decision==='approved'){
             $distributedCount=$this->distributeApprovedPlan($plan);
-            if($distributedCount===false){$error=$this->db->error;$this->db->query('ROLLBACK');jsonResponse(array('success'=>false,'message'=>'Không thể phân bổ kế hoạch đến Admin Rạp: '.$error),500);}
+            if($distributedCount===false){$error=$this->db->error;$this->db->query('ROLLBACK');jsonResponse(array('success'=>false,'message'=>'Không thể phân bổ kế hoạch đến Quản lý rạp: '.$error),500);}
             if($distributedCount!==count($plannedTheaterIds)){$this->db->query('ROLLBACK');jsonResponse(array('success'=>false,'message'=>'Phê duyệt đã được hoàn tác vì chưa phân bổ đủ đến tất cả rạp đề xuất.'),409);}
         }
         if(!$this->logPlanHistory($id,$decision==='approved'?'approved':'revision_requested','pending_approval',$decision,$user,$note)){$error=$this->db->error;$this->db->query('ROLLBACK');jsonResponse(array('success'=>false,'message'=>'Không thể ghi lịch sử phê duyệt: '.$error),500);}
         if(!$this->db->query('COMMIT')){$error=$this->db->error;$this->db->query('ROLLBACK');jsonResponse(array('success'=>false,'message'=>'Không thể hoàn tất phê duyệt trong aurora_db: '.$error),500);}
-        jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã duyệt và tạo '.$distributedCount.' phân bổ chờ Admin Rạp xác nhận.':'Đã gửi yêu cầu chỉnh sửa đến Marketing.','data'=>$decision==='approved'?array('plan_id'=>$id,'allocation_count'=>$distributedCount):array()));
+        jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã duyệt và tạo '.$distributedCount.' phân bổ chờ Quản lý rạp xác nhận.':'Đã gửi yêu cầu chỉnh sửa đến Marketing.','data'=>$decision==='approved'?array('plan_id'=>$id,'allocation_count'=>$distributedCount):array()));
     }
 
     private function publishApprovedMovie()
@@ -2012,7 +2060,7 @@ class MarketingController
         $input=requestJson();$id=isset($input['id'])?(int)$input['id']:(isset($_GET['id'])?(int)$_GET['id']:0);
         $rows=$this->rows("SELECT mp.id,mp.movie_id,mp.movie_title,mp.approval_status,mp.marketing_owner_id,m.status AS movie_status FROM movie_plans mp INNER JOIN movies m ON m.id=mp.movie_id WHERE mp.id={$id} LIMIT 1");
         if(!$rows||(int)$rows[0]['marketing_owner_id']!==(int)$user['id'])jsonResponse(array('success'=>false,'message'=>'Kế hoạch không tồn tại hoặc không thuộc tài khoản này.'),404);
-        if($rows[0]['approval_status']!=='approved')jsonResponse(array('success'=>false,'message'=>'Chỉ được thêm phim vào danh sách sau khi Admin Tổng phê duyệt kế hoạch.'),403);
+        if($rows[0]['approval_status']!=='approved')jsonResponse(array('success'=>false,'message'=>'Chỉ được thêm phim vào danh sách sau khi Quản lý tổng phê duyệt kế hoạch.'),403);
         if($rows[0]['movie_status']!=='draft')jsonResponse(array('success'=>false,'message'=>'Phim này đã có trong Danh sách phim hoặc không còn ở trạng thái chờ công bố.'),409);
         $movieId=(int)$rows[0]['movie_id'];
         if(!$this->db->query("UPDATE movies SET status='coming_soon',updated_at=NOW() WHERE id={$movieId} AND status='draft' LIMIT 1"))jsonResponse(array('success'=>false,'message'=>'Không thể công bố phim trong aurora_db: '.$this->db->error),500);
@@ -2177,6 +2225,134 @@ class MarketingController
             'channel_options'=>$channelOptions,
             'export_meta'=>array('report_code'=>'MKT-'.strtoupper($report).'-'.date('Ymd-His'),'report_title'=>$reportTitle,'generated_by'=>$user['full_name'],'data_source'=>'aurora_db','timezone'=>'Asia/Ho_Chi_Minh','currency'=>'VND')
         )));
+    }
+
+    private function supportTickets()
+    {
+        global $requestMethod;
+        $user = requireAdmin();
+        $role = AdminController::normalizeRole($user['role']);
+        if (!in_array($role, array('marketing_manager', 'super_admin'), true)) {
+            jsonResponse(array('success' => false, 'message' => 'Chức năng phản hồi hỗ trợ khách hàng chỉ dành cho Bộ phận Marketing hoặc Quản lý tổng.'), 403);
+        }
+
+        // Ensure customer support tables and reply columns exist
+        $this->db->query("CREATE TABLE IF NOT EXISTS customer_support_categories (
+            id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            category_code VARCHAR(30) NOT NULL UNIQUE,
+            category_name VARCHAR(100) NOT NULL,
+            description VARCHAR(255) NOT NULL DEFAULT '',
+            icon_name VARCHAR(40) NOT NULL DEFAULT 'help',
+            sort_order SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+            is_active TINYINT(1) NOT NULL DEFAULT 1
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        $this->db->query("CREATE TABLE IF NOT EXISTS customer_support_tickets (
+            id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+            ticket_code VARCHAR(24) NOT NULL UNIQUE,
+            user_id BIGINT UNSIGNED NULL,
+            session_key VARCHAR(128) NOT NULL DEFAULT '',
+            full_name VARCHAR(120) NOT NULL,
+            email VARCHAR(150) NOT NULL,
+            phone VARCHAR(30) NOT NULL DEFAULT '',
+            category_code VARCHAR(30) NOT NULL,
+            subject VARCHAR(180) NOT NULL,
+            message_text TEXT NOT NULL,
+            reply_text TEXT NULL,
+            replied_by VARCHAR(120) NULL,
+            replied_at DATETIME NULL,
+            status VARCHAR(20) NOT NULL DEFAULT 'NEW',
+            priority VARCHAR(20) NOT NULL DEFAULT 'NORMAL',
+            created_at DATETIME NOT NULL,
+            updated_at DATETIME NOT NULL,
+            KEY idx_support_ticket_user (user_id,created_at),
+            KEY idx_support_ticket_status (status,created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+        if (!$this->columnExists('customer_support_tickets', 'reply_text')) {
+            $this->db->query("ALTER TABLE customer_support_tickets ADD COLUMN reply_text TEXT NULL AFTER message_text");
+        }
+        if (!$this->columnExists('customer_support_tickets', 'replied_by')) {
+            $this->db->query("ALTER TABLE customer_support_tickets ADD COLUMN replied_by VARCHAR(120) NULL AFTER reply_text");
+        }
+        if (!$this->columnExists('customer_support_tickets', 'replied_at')) {
+            $this->db->query("ALTER TABLE customer_support_tickets ADD COLUMN replied_at DATETIME NULL AFTER replied_by");
+        }
+
+        if ($requestMethod === 'GET') {
+            $statusFilter = isset($_GET['status']) ? strtoupper(trim((string) $_GET['status'])) : '';
+            $q = isset($_GET['q']) ? trim((string) $_GET['q']) : '';
+            $where = array('1=1');
+            if ($statusFilter !== '' && $statusFilter !== 'ALL' && in_array($statusFilter, array('NEW', 'IN_PROGRESS', 'REPLIED', 'RESOLVED', 'CLOSED'), true)) {
+                $where[] = "t.status='" . $this->db->real_escape_string($statusFilter) . "'";
+            }
+            if ($q !== '') {
+                $qEsc = $this->db->real_escape_string($q);
+                $where[] = "(t.ticket_code LIKE '%{$qEsc}%' OR t.full_name LIKE '%{$qEsc}%' OR t.email LIKE '%{$qEsc}%' OR t.phone LIKE '%{$qEsc}%' OR t.subject LIKE '%{$qEsc}%' OR t.message_text LIKE '%{$qEsc}%')";
+            }
+            $whereSql = implode(' AND ', $where);
+            $tickets = $this->rows("SELECT t.id, t.ticket_code, t.user_id, t.full_name, t.email, t.phone, t.category_code,
+                    COALESCE(c.category_name, t.category_code) AS category_name,
+                    t.subject, t.message_text, t.reply_text, t.replied_by, t.replied_at,
+                    t.status, t.priority, t.created_at, t.updated_at
+                FROM customer_support_tickets t
+                LEFT JOIN customer_support_categories c ON c.category_code = t.category_code
+                WHERE {$whereSql}
+                ORDER BY FIELD(t.status,'NEW','IN_PROGRESS','REPLIED','RESOLVED','CLOSED'), t.created_at DESC, t.id DESC
+                LIMIT 200");
+            foreach ($tickets as $idx => $row) {
+                $tickets[$idx]['id'] = (int) $row['id'];
+                $tickets[$idx]['user_id'] = $row['user_id'] !== null ? (int) $row['user_id'] : null;
+            }
+            $summaryRows = $this->rows("SELECT status, COUNT(*) total FROM customer_support_tickets GROUP BY status");
+            $summary = array('total' => 0, 'new' => 0, 'in_progress' => 0, 'replied' => 0, 'resolved' => 0);
+            foreach ($summaryRows as $sr) {
+                $cnt = (int) $sr['total'];
+                $summary['total'] += $cnt;
+                $st = strtoupper((string) $sr['status']);
+                if ($st === 'NEW') $summary['new'] += $cnt;
+                elseif ($st === 'IN_PROGRESS') $summary['in_progress'] += $cnt;
+                elseif ($st === 'REPLIED') $summary['replied'] += $cnt;
+                elseif ($st === 'RESOLVED' || $st === 'CLOSED') $summary['resolved'] += $cnt;
+            }
+            jsonResponse(array('success' => true, 'data' => $tickets, 'summary' => $summary));
+        }
+
+        if ($requestMethod === 'POST' || $requestMethod === 'PUT') {
+            $body = json_decode(file_get_contents('php://input'), true);
+            if (!is_array($body)) $body = array();
+            $id = isset($body['id']) ? (int) $body['id'] : (isset($_GET['id']) ? (int) $_GET['id'] : 0);
+            $replyText = isset($body['reply_text']) ? trim((string) $body['reply_text']) : '';
+            $nextStatus = isset($body['status']) ? strtoupper(trim((string) $body['status'])) : 'REPLIED';
+            if ($id <= 0) {
+                jsonResponse(array('success' => false, 'message' => 'Thiếu mã yêu cầu hỗ trợ cần phản hồi.'), 422);
+            }
+            if (!in_array($nextStatus, array('NEW', 'IN_PROGRESS', 'REPLIED', 'RESOLVED', 'CLOSED'), true)) {
+                $nextStatus = 'REPLIED';
+            }
+            if ($replyText === '' && in_array($nextStatus, array('REPLIED', 'RESOLVED'), true)) {
+                jsonResponse(array('success' => false, 'message' => 'Vui lòng nhập nội dung phản hồi gửi đến khách hàng.'), 422);
+            }
+            $actorName = trim(isset($user['full_name']) && $user['full_name'] !== '' ? (string) $user['full_name'] : (isset($user['username']) ? (string) $user['username'] : 'Bộ phận Marketing'));
+            $replyEsc = $this->db->real_escape_string($replyText);
+            $actorEsc = $this->db->real_escape_string($actorName);
+            $statusEsc = $this->db->real_escape_string($nextStatus);
+
+            if ($replyText !== '') {
+                $ok = $this->db->query("UPDATE customer_support_tickets SET reply_text='{$replyEsc}', replied_by='{$actorEsc}', replied_at=NOW(), status='{$statusEsc}', updated_at=NOW() WHERE id={$id} LIMIT 1");
+            } else {
+                $ok = $this->db->query("UPDATE customer_support_tickets SET status='{$statusEsc}', updated_at=NOW() WHERE id={$id} LIMIT 1");
+            }
+            if (!$ok) {
+                jsonResponse(array('success' => false, 'message' => 'Không thể lưu phản hồi hỗ trợ: ' . $this->db->error), 500);
+            }
+            // Mark related TMS notification as expired so Marketing bell count updates cleanly
+            $notifCheck = $this->db->query("SHOW TABLES LIKE 'tms_notifications'");
+            if ($notifCheck && $notifCheck->num_rows > 0 && in_array($nextStatus, array('REPLIED', 'RESOLVED', 'CLOSED'), true)) {
+                $this->db->query("UPDATE tms_notifications SET expires_at=NOW() WHERE entity_type='customer_support_ticket' AND entity_id={$id} AND expires_at IS NULL");
+            }
+            jsonResponse(array('success' => true, 'message' => 'Đã gửi phản hồi hỗ trợ đến khách hàng thành công.'));
+        }
+
+        jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
     }
 
     private function reportDate($value,$fallback)

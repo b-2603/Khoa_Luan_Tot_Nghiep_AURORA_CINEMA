@@ -525,7 +525,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
                     </div>
                   </button>
 
-                  <div className="grid grid-cols-3 gap-2 flex-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 flex-1">
                     {SHIFT_DEFS.map(s => {
                       const on = dayShifts.includes(s.id);
                       const meta = SHIFT_META[s.id];

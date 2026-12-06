@@ -1,4 +1,5 @@
 import { FormEvent, useState, useEffect } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 import {
   Ticket, Percent, Crown, ShieldCheck,
   User, Mail, Phone, Lock, Eye, EyeOff, RotateCw, Facebook, X,
@@ -27,7 +28,7 @@ type AuthModalProps = {
   notice?: string;
 };
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 
 export default function AuthModal({
   mode: initialMode,
@@ -284,6 +285,7 @@ export default function AuthModal({
         body: JSON.stringify({
           fullName: fullName.trim(),
           email: normalizedEmail,
+          phone: phone.trim(),
           password,
         }),
       });
@@ -294,7 +296,7 @@ export default function AuthModal({
       }
       onAuthenticated(result.user);
     } catch {
-      setError('Không thể kết nối máy chủ. Hãy kiểm tra Apache và MySQL trong WAMP.');
+      setError('Không thể kết nối máy chủ. Vui lòng thử lại sau.');
     } finally {
       setIsSubmitting(false);
     }
@@ -362,6 +364,7 @@ export default function AuthModal({
       />
 
       <div
+        className="aurora-auth-layout"
         style={{
           maxWidth: 1320,
           margin: '0 auto',
@@ -375,7 +378,7 @@ export default function AuthModal({
         }}
       >
         {/* LEFT COLUMN: HERO INFORMATION & PERKS */}
-        <div style={{ color: '#ffffff', paddingRight: 20 }}>
+        <div className="aurora-auth-hero" style={{ color: '#ffffff', paddingRight: 20 }}>
           <h1
             style={{
               fontSize: 32,
@@ -571,6 +574,7 @@ export default function AuthModal({
 
         {/* RIGHT COLUMN: THE AUTH CARD (FIXED DIMENSIONS & STABLE POSITION) */}
         <div
+          className="aurora-auth-card"
           style={{
             position: 'relative',
             background: '#ffffff',

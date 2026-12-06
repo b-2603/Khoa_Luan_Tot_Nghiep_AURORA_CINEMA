@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CalendarDays, CheckCircle2, Clock3, Info, Loader2, ShieldCheck, Sparkles, Ticket, Users } from 'lucide-react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const API = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API = CUSTOMER_API_URL;
 type Lang = 'vi' | 'en';
 type PriceDate = { date: string; dayType: string; isHoliday: boolean; holidayName: string };
 type TicketType = { id: number; name: string; code: string; description: string; basePrice: number; prices: Record<string, number> };

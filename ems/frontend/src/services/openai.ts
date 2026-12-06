@@ -1,4 +1,6 @@
 import { QuizQuestion } from '../types';
+import { API_BASE_URL, EMS_ORIGIN, fetchWorkSchedules } from './apiClient';
+import type { WorkSchedule } from '../types';
 
 export interface AiShiftScheduleResult {
   userId: string;
@@ -23,125 +25,40 @@ export const setStoredApiKey = (key: string): void => {
  * Smart AI Quiz Generator (UC08 - Tạo bài kiểm tra / khóa học CTKM bằng AI)
  */
 export async function generateAiQuizFromTopic(topic: string, questionCount: number = 3): Promise<QuizQuestion[]> {
-  const apiKey = getStoredApiKey();
-
-  if (apiKey) {
-    try {
-      const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: 'gpt-4o-mini',
-          messages: [
-            {
-              role: 'system',
-              content: `Bạn là Trợ lý AI Quản lý Đào tạo Nhân sự cho Rạp chiếu phim AURORA CINEMAS. 
-Nhiệm vụ của bạn là tạo bài kiểm tra trắc nghiệm nghiệp vụ rạp phim cho nhân viên dựa trên chủ đề hoặc nội dung tài liệu do Quản lý cung cấp.
-Hãy trả về JSON duy nhất là một mảng (Array) các object dạng:
-[
-  {
-    "questionText": "Câu hỏi trắc nghiệm?",
-    "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],
-    "correctAnswerIndex": 0,
-    "explanation": "Giải thích chi tiết lý do đáp án đúng."
+  const requestedCount = Math.max(1, Math.min(100, Math.trunc(questionCount) || 3));
+  const response = await fetch(`${API_BASE_URL}/quizzes/generate-ai`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(600000),
+    body: JSON.stringify({
+      topic_prompt: topic.trim(),
+      course_id: 1,
+      question_count: requestedCount,
+      provider: 'gemini',
+    }),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || result?.status !== 'success') {
+    throw new Error(result?.message || `Gemini không tạo được đề (HTTP ${response.status}).`);
   }
-]`
-            },
-            {
-              role: 'user',
-              content: `Tạo ${questionCount} câu hỏi trắc nghiệm nghiệm vụ cho chủ đề/tài liệu sau: "${topic}"`
-            }
-          ],
-          response_format: { type: 'json_object' }
-        })
-      });
-
-      const data = await response.json();
-      const contentStr = data.choices?.[0]?.message?.content;
-      if (contentStr) {
-        const parsed = JSON.parse(contentStr);
-        const questionsArr = parsed.questions || parsed.data || parsed;
-        if (Array.isArray(questionsArr)) {
-          return questionsArr.map((q: any, idx: number) => ({
-            id: `ai-q-${Date.now()}-${idx}`,
-            questionText: q.questionText || q.question || 'Câu hỏi nghiệp vụ rạp',
-            options: q.options || ['Lựa chọn 1', 'Lựa chọn 2', 'Lựa chọn 3', 'Lựa chọn 4'],
-            correctAnswerIndex: typeof q.correctAnswerIndex === 'number' ? q.correctAnswerIndex : 0,
-            explanation: q.explanation || 'Giải thích chuẩn theo tiêu chuẩn Aurora Cinema.'
-          }));
-        }
-      }
-    } catch (err) {
-      console.warn('OpenAI API Error, falling back to built-in AI Generator:', err);
-    }
+  if (!Array.isArray(result.data) || result.data.length !== requestedCount) {
+    throw new Error(`Gemini trả về ${Array.isArray(result.data) ? result.data.length : 0}/${requestedCount} câu. Chưa thêm câu nào; hãy thử lại.`);
   }
 
-  // TỰ ĐỘNG GỌI MÔ HÌNH OPENAI TÍCH HỢP SẴN (KHÔNG CẦN NGƯỜI DÙNG PHẢI NHẬP API KEY)
-  try {
-    const res = await fetch('http://localhost:8000/api/v1/quizzes/generate-ai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ topic_prompt: topic, course_id: 1, question_count: questionCount })
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data && Array.isArray(json.data) && json.data.length > 0) {
-        return json.data.map((q: any, idx: number) => ({
-          id: `ai-q-${Date.now()}-${idx}`,
-          questionText: q.question_text || q.questionText,
-          options: q.options,
-          correctAnswerIndex: typeof q.correct_answer_index === 'number' ? q.correct_answer_index : 0,
-          explanation: q.explanation
-        }));
-      }
+  return result.data.map((question: any, index: number) => {
+    const options = Array.isArray(question.options) ? question.options.map((option: unknown) => String(option || '').trim()) : [];
+    const answerIndex = Number(question.correct_answer_index);
+    if (!question.question_text?.trim() || options.length !== 4 || options.some((option: string) => !option) || !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) {
+      throw new Error(`Câu ${index + 1} Gemini trả về chưa đủ câu hỏi hoặc 4 đáp án hợp lệ. Vui lòng tạo lại.`);
     }
-  } catch (e) {
-    console.warn('Integrated AI Quiz generator fallback:', e);
-  }
-
-  // Smart Fallback Generator when offline
-  await new Promise(r => setTimeout(r, 600)); // simulate AI generation latency
-  return [
-    {
-      id: `ai-q-${Date.now()}-1`,
-      questionText: `Theo quy trình chuẩn về [${topic}], quy định đối với nhân viên phục vụ khi tiếp đón khách hàng là gì?`,
-      options: [
-        'Chào bằng câu chuẩn "Aurora Cinema xin chào" kèm nụ cười 3 giây và hơi cúi đầu nhẹ',
-        'Nói ngắn gọn số ghế và phòng chiếu cho khách',
-        'Yêu cầu khách tự quét mã QR tại máy tự phục vụ',
-        'Chỉ chào hỏi đối với khách VIP có thẻ Member Platinum'
-      ],
-      correctAnswerIndex: 0,
-      explanation: 'Quy trình Aurora Welcome bắt buộc chào 100% khách hàng bằng câu chuẩn thương hiệu và tác phong lịch sự.'
-    },
-    {
-      id: `ai-q-${Date.now()}-2`,
-      questionText: `Xử lý tình huống liên quan đến nội dung [${topic}]: Nếu xảy ra sự cố phát sinh tại quầy, nhân viên xử lý bước 1 là gì?`,
-      options: [
-        'Báo quản lý ca trực giải quyết thay',
-        'Lắng nghe cẩn thận, xoa dịu khách hàng và đưa ra giải pháp khắc phục nhanh nhất trong thẩm quyền',
-        'Tranh luận với khách hàng để làm rõ đúng sai',
-        'Từ chối phục vụ và đề nghị khách rời khỏi quầy'
-      ],
-      correctAnswerIndex: 1,
-      explanation: 'Nguyên tắc xử lý khiếu nại tại Aurora: Lắng nghe - Đồng cảm - Đề xuất giải pháp tức thì.'
-    },
-    {
-      id: `ai-q-${Date.now()}-3`,
-      questionText: `Liên quan đến quy định về [${topic}], trường hợp nào sau đây là vi phạm quy trình an toàn & vận hành rạp?`,
-      options: [
-        'Kiểm tra định kỳ bình chữa cháy và đèn thoát hiểm trước suất chiếu đầu tiên',
-        'Cho phép khách hàng mang thức ăn bên ngoài vào phòng chiếu không qua niêm phong',
-        'Nhắc nhở nhẹ nhàng khách hàng không quay phim chụp ảnh trong rạp',
-        'Vệ sinh sàn phòng chiếu trong vòng 10 phút giữa 2 suất chiếu'
-      ],
-      correctAnswerIndex: 1,
-      explanation: 'Nhân viên cần tuân thủ nghiêm ngặt quy định về bắp nước & vệ sinh an toàn thực phẩm rạp chiếu.'
-    }
-  ];
+    return {
+      id: `ai-q-${Date.now()}-${index}`,
+      questionText: String(question.question_text).trim(),
+      options,
+      correctAnswerIndex: answerIndex,
+      explanation: String(question.explanation || '').trim(),
+    };
+  });
 }
 
 /**
@@ -292,7 +209,7 @@ export interface AiAssistantResponse {
  */
 export async function fetchAiToolLogs(limit: number = 30): Promise<any[]> {
   try {
-    const res = await fetch(`http://127.0.0.1:8000/api/ai/tool-logs?limit=${limit}`);
+    const res = await fetch(`${EMS_ORIGIN}/api/ai/tool-logs?limit=${limit}`);
     if (res.ok) {
       const json = await res.json();
       return json.data || [];
@@ -308,7 +225,7 @@ export async function fetchAiToolLogs(limit: number = 30): Promise<any[]> {
  */
 export async function fetchAiRegisteredTools(): Promise<any[]> {
   try {
-    const res = await fetch('http://127.0.0.1:8000/api/ai/tools');
+    const res = await fetch(`${EMS_ORIGIN}/api/ai/tools`);
     if (res.ok) {
       const json = await res.json();
       return json.data || [];
@@ -331,6 +248,74 @@ export async function askCinemaAiAssistant(
 ): Promise<AiAssistantResponse> {
       const apiKey = getStoredApiKey();
 
+      // Personal work schedules are operational facts: answer from the same merged schedule
+      // source shown in EMS, instead of asking a language model to infer them from chat context.
+      const lowerQuery = query.toLocaleLowerCase('vi-VN');
+      const asksOwnSchedule = /(lịch làm việc|lịch làm|ca làm|ca trực|tôi trực|tôi làm ca)/u.test(lowerQuery)
+        && /(tuần|hôm nay|ngày mai|ngày kia|sắp tới|của tôi|của mình|của em|của anh|của chị)/u.test(lowerQuery);
+      if (asksOwnSchedule && userId !== undefined && userId !== null) {
+        const schedules = await fetchWorkSchedules();
+        const cleanId = (value: string | number) => String(value).replace(/^usr-/, '').trim();
+        const ownSchedules = schedules.filter(schedule => cleanId(schedule.userId) === cleanId(userId));
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const monday = new Date(today);
+        const weekday = (today.getDay() + 6) % 7;
+        monday.setDate(today.getDate() - weekday);
+        let start = new Date(today);
+        let end = new Date(today);
+        let period = 'hôm nay';
+
+        if (lowerQuery.includes('tuần tới') || lowerQuery.includes('tuần sau')) {
+          start = new Date(monday);
+          start.setDate(start.getDate() + 7);
+          end = new Date(start);
+          end.setDate(end.getDate() + 6);
+          period = 'tuần tới';
+        } else if (lowerQuery.includes('tuần')) {
+          start = monday;
+          end = new Date(monday);
+          end.setDate(end.getDate() + 6);
+          period = 'tuần này';
+        } else if (lowerQuery.includes('ngày mai') || lowerQuery.includes('sắp tới')) {
+          start.setDate(start.getDate() + 1);
+          end = new Date(start);
+          period = 'ngày mai';
+        } else if (lowerQuery.includes('ngày kia')) {
+          start.setDate(start.getDate() + 2);
+          end = new Date(start);
+          period = 'ngày kia';
+        }
+
+        const toIsoDate = (date: Date) => {
+          const year = date.getFullYear();
+          const month = String(date.getMonth() + 1).padStart(2, '0');
+          const day = String(date.getDate()).padStart(2, '0');
+          return `${year}-${month}-${day}`;
+        };
+        const startDate = toIsoDate(start);
+        const endDate = toIsoDate(end);
+        const inRange = ownSchedules
+          .filter(schedule => schedule.date >= startDate && schedule.date <= endDate)
+          .sort((a, b) => a.date.localeCompare(b.date) || a.shiftName.localeCompare(b.shiftName));
+        const dateLabel = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString('vi-VN', {
+          weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric',
+        });
+        const statusLabel: Record<WorkSchedule['status'], string> = {
+          assigned: 'đã phân công', completed: 'đã hoàn thành', swapped: 'đã đổi ca',
+        };
+        const text = inRange.length
+          ? `Lịch làm việc ${period} của bạn (${dateLabel(startDate)} – ${dateLabel(endDate)}):\n\n${inRange.map(schedule => `• ${dateLabel(schedule.date)}: ${schedule.shiftName} tại ${schedule.location} (${statusLabel[schedule.status] || schedule.status}).`).join('\n')}`
+          : `Theo lịch EMS hiện có, bạn chưa được phân công ca nào ${period} (${dateLabel(startDate)} – ${dateLabel(endDate)}). Nếu bạn thấy lịch trên trang phân ca, hãy tải lại trang; trợ lý đang đối chiếu đúng tài khoản nhân viên hiện đăng nhập.`;
+
+        return {
+          text,
+          category: 'hr',
+          followUps: ['Lịch ngày mai của tôi', 'Tôi đăng ký nguyện vọng ca ở đâu?', 'Tôi muốn đổi ca'],
+          actions: [{ label: '🗓️ Xem Lịch Phân Ca', tab: 'schedule' }],
+        };
+      }
+
       const personaInstruction = {
         general: 'Bạn là Siêu Trợ Lý AI Điều Hành Toàn Năng của Cụm Rạp Chiếu Phim AURORA CINEMAS.',
         ops: 'Bạn là Trưởng Ca Vận Hành Cụm Rạp Chuyên Nghiệp (Master Operations Co-Pilot). Bạn chuyên giải quyết sự cố thực tế, điều phối nhân sự và xử lý khiếu nại khách hàng theo tiêu chuẩn 5 sao.',
@@ -342,7 +327,7 @@ export async function askCinemaAiAssistant(
 
       // 1. GỌI BACKEND CINEMA AI ORCHESTRATOR (KẾT NỐI TRỰC TIẾP MYSQL + 4 BỘ NÃO)
       try {
-        const backendRes = await fetch('http://127.0.0.1:8000/api/ai/chat', {
+        const backendRes = await fetch(`${EMS_ORIGIN}/api/ai/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -455,7 +440,7 @@ Quy tắc trả lời:
 
       // TỰ ĐỘNG GỌI MÔ HÌNH OPENAI TÍCH HỢP SẴN TRÊN SERVER (HỎI GÌ CŨNG BIẾT 100%, KHÔNG CẦN KEY)
       try {
-        const res = await fetch('http://localhost:8000/api/v1/ai/chat', {
+        const res = await fetch(`${API_BASE_URL}/ai/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query, persona, role: userRole }),

@@ -4,6 +4,7 @@
  * chạy hoàn toàn trên trình duyệt, kèm kiểm tra mạng Wi-Fi nội bộ qua IP rạp.
  */
 import * as faceapi from '@vladmandic/face-api';
+import { EMS_ORIGIN, emsAsset } from './apiClient';
 
 export interface FaceFeatures {
   /** Vector đặc trưng khuôn mặt 128 chiều (face descriptor) */
@@ -40,10 +41,10 @@ const MATCH_DISTANCE_THRESHOLD = 0.42;
 
 export function isIpInSameWifi(clientIp: string, authorizedIp: string): boolean {
   if (!clientIp || !authorizedIp) return false;
-  const c = clientIp.trim();
-  const a = authorizedIp.trim();
+  const c = clientIp.trim().toLowerCase();
   if (c === 'Đang dò mạng...' || c === 'Chưa xác định') return false;
-  return c === a;
+  const allowedIps = authorizedIp.split(/[;,\n]+/).map(ip => ip.trim().toLowerCase()).filter(Boolean);
+  return allowedIps.includes(c);
 }
 
 async function getLocalIpViaWebRTC(): Promise<string | null> {
@@ -77,21 +78,24 @@ async function getLocalIpViaWebRTC(): Promise<string | null> {
 export async function detectCurrentNetwork(): Promise<{ ip: string; isOnline: boolean; localIp?: string }> {
   const [rtcRes, localApiRes, publicIpRes] = await Promise.allSettled([
     getLocalIpViaWebRTC(),
-    fetch('http://localhost:8000/network-info', { signal: AbortSignal.timeout(1200) }).then(r => (r.ok ? r.json() : null)),
+    fetch(`${EMS_ORIGIN}/network-info`, { signal: AbortSignal.timeout(1200) }).then(r => (r.ok ? r.json() : null)),
     fetch('https://api.ipify.org?format=json', { signal: AbortSignal.timeout(1500) }).then(r => (r.ok ? r.json() : null)),
   ]);
 
   const localIp = rtcRes.status === 'fulfilled' && rtcRes.value && rtcRes.value !== '127.0.0.1' ? rtcRes.value : null;
-  const serverIp =
+  const serverIpRaw =
     localApiRes.status === 'fulfilled' &&
       localApiRes.value?.ip &&
       localApiRes.value.ip !== '127.0.0.1' &&
       localApiRes.value.ip !== '::1'
       ? localApiRes.value.ip
       : null;
+  const serverIp = serverIpRaw?.split(',')[0].trim() || null;
   const publicIp = publicIpRes.status === 'fulfilled' && publicIpRes.value?.ip ? publicIpRes.value.ip : null;
 
-  const resolvedIp = localIp || serverIp || publicIp || 'Chưa xác định';
+  // Wi-Fi authorization must compare the public address seen by the server;
+  // private WebRTC LAN addresses vary between devices on the same network.
+  const resolvedIp = serverIp || publicIp || localIp || 'Chưa xác định';
   return {
     ip: resolvedIp,
     isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -111,7 +115,7 @@ export function getAuthorizedWifiConfig(): NetworkConfig {
   } catch (e) { }
 
   return {
-    authorizedIp: '192.168.1.5',
+    authorizedIp: '',
     updatedAt: new Date().toISOString(),
     wifiSsidName: 'AURORA-CINEMA-STAFF-5G',
   };
@@ -257,7 +261,7 @@ let modelsPromise: Promise<void> | null = null;
 export function loadFaceModels(): Promise<void> {
   if (!modelsPromise) {
     modelsPromise = (async () => {
-      const base = '/models';
+      const base = emsAsset('models').replace(/\/+$/, '');
       await Promise.all([
         faceapi.nets.tinyFaceDetector.loadFromUri(base),
         faceapi.nets.faceLandmark68TinyNet.loadFromUri(base),

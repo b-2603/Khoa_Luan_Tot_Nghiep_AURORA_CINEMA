@@ -288,7 +288,10 @@ class CommunicationController
         $mime=isset($file['type'])?$file['type']:'application/octet-stream';
         if(function_exists('finfo_open')){$f=finfo_open(FILEINFO_MIME_TYPE);if($f){$detected=finfo_file($f,$file['tmp_name']);finfo_close($f);if($detected)$mime=$detected;}}
         if(in_array(strtolower($mime),array('text/html','image/svg+xml','application/x-php','application/x-httpd-php','application/x-msdownload'),true))jsonResponse(array('success'=>false,'message'=>'Định dạng tệp này không được phép.'),422);
-        return array('original'=>substr(basename(str_replace('\\','/',$file['name'])),0,255),'path'=>$file['tmp_name'],'mime'=>$mime,'size'=>(int)$file['size'],'checksum'=>hash_file('sha256',$file['tmp_name']),'type'=>strpos($mime,'image/')===0?'image':(strpos($mime,'audio/')===0?'audio':'file'));
+        $origName=substr(basename(str_replace('\\','/',$file['name'])),0,255);
+        $isAudioFile=strpos($mime,'audio/')===0||(in_array(strtolower($mime),array('video/webm','video/ogg','application/octet-stream'),true)&&preg_match('/\.(webm|mp3|wav|ogg|m4a|aac)$/i',$origName));
+        if($isAudioFile&&stripos($origName,'.webm')!==false)$mime='audio/webm';
+        return array('original'=>$origName,'path'=>$file['tmp_name'],'mime'=>$mime,'size'=>(int)$file['size'],'checksum'=>hash_file('sha256',$file['tmp_name']),'type'=>strpos($mime,'image/')===0?'image':($isAudioFile?'audio':'file'));
     }
 
     private function storeAttachmentChunks($attachmentId,$path)
@@ -426,15 +429,25 @@ class CommunicationController
     {
         $user=requireAdmin();if(!self::ensureSchema($this->db))$this->failDatabase('Không thể chuẩn bị dữ liệu tệp.');$id=(int)(isset($_GET['id'])?$_GET['id']:0);$me=(int)$user['id'];
         $result=$this->db->query("SELECT a.* FROM aurora_message_attachments a JOIN aurora_internal_messages m ON m.id=a.message_id WHERE a.id={$id} AND m.deleted_at IS NULL AND (((m.sender_system='tms' AND m.sender_user_id={$me}) OR (m.recipient_system='tms' AND m.recipient_user_id={$me})) OR (m.group_id IS NOT NULL AND EXISTS(SELECT 1 FROM aurora_chat_group_members gm WHERE gm.group_id=m.group_id AND gm.member_system='tms' AND gm.member_user_id={$me} AND gm.left_at IS NULL))) LIMIT 1");$row=$result?$result->fetch_assoc():null;if(!$row)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tệp hoặc bạn không có quyền truy cập.'),404);
-        $chunks=$this->db->query("SELECT chunk_data FROM aurora_message_attachment_chunks WHERE attachment_id=".(int)$row['id']." ORDER BY chunk_index");if(!$chunks||!$chunks->num_rows)jsonResponse(array('success'=>false,'message'=>'Dữ liệu tệp không tồn tại trong aurora_db.'),404);$name=str_replace(array("\r","\n",'"'),'',basename($row['original_name']));$preview=in_array(strtolower($row['mime_type']),array('image/jpeg','image/png','image/gif','image/webp','audio/mpeg','audio/wav','audio/ogg','audio/webm'),true)&&!empty($_GET['preview']);
-        header('X-Content-Type-Options: nosniff');header('Cache-Control: private, max-age=300');header('Content-Security-Policy: default-src \'none\'; sandbox');header('Content-Type: '.$row['mime_type']);header('Content-Length: '.(int)$row['size_bytes']);header('Content-Disposition: '.($preview?'inline':'attachment')."; filename*=UTF-8''".rawurlencode($name));while($chunk=$chunks->fetch_assoc())echo $chunk['chunk_data'];exit;
+        $chunks=$this->db->query("SELECT chunk_data FROM aurora_message_attachment_chunks WHERE attachment_id=".(int)$row['id']." ORDER BY chunk_index");if(!$chunks||!$chunks->num_rows)jsonResponse(array('success'=>false,'message'=>'Dữ liệu tệp không tồn tại trong aurora_db.'),404);$name=str_replace(array("\r","\n",'"'),'',basename($row['original_name']));$lowerMime=strtolower($row['mime_type']);$isAudioExt=preg_match('/\.(webm|mp3|wav|ogg|m4a|aac)$/i',$name)===1;$preview=(in_array($lowerMime,array('image/jpeg','image/png','image/gif','image/webp','audio/mpeg','audio/wav','audio/ogg','audio/webm','audio/mp4','audio/x-m4a','audio/aac','video/webm','video/ogg'),true)||$isAudioExt)&&!empty($_GET['preview']);$outMime=($preview&&$isAudioExt&&in_array($lowerMime,array('video/webm','application/octet-stream'),true))?'audio/webm':$row['mime_type'];
+        header('X-Content-Type-Options: nosniff');header('Cache-Control: private, max-age=300');header('Accept-Ranges: bytes');header('Content-Security-Policy: default-src \'none\'; sandbox');header('Content-Type: '.$outMime);header('Content-Length: '.(int)$row['size_bytes']);header('Content-Disposition: '.($preview?'inline':'attachment')."; filename*=UTF-8''".rawurlencode($name));while($chunk=$chunks->fetch_assoc())echo $chunk['chunk_data'];exit;
     }
 
     public function handle($method)
     {
         $user=requireAdmin();$me=(int)$user['id'];if(!self::ensureSchema($this->db))$this->failDatabase('Không thể khởi tạo kênh trao đổi trong aurora_db.');
+        $adminController=new AdminController($this->db);
+        if($method==='GET')$adminController->requireRbacPermission('communications','view');
         if($method==='GET'&&empty($_GET['partner']))jsonResponse(array('success'=>true,'data'=>array('contacts'=>$this->contacts($me),'conversations'=>$this->summaries($me),'recent_emojis'=>$this->recentEmojis($me))));
-        $input=$method==='GET'?$_GET:requestJson();if($method==='POST'&&isset($input['operation'])&&$input['operation']==='create_group')$this->createGroup($me,$input);$partner=$this->partner(isset($input['partner'])?$input['partner']:'');$this->requireContact($me,$partner);$system=$this->db->real_escape_string($partner['system']);$id=(int)$partner['id'];
+        $input=$method==='GET'?$_GET:requestJson();
+        if($method==='POST'){
+            $operation=isset($input['operation'])?(string)$input['operation']:'';
+            $permissionAction='create';
+            if(in_array($operation,array('react','pin','add_members','conversation_pin','conversation_mute','conversation_unread'),true))$permissionAction='update';
+            if(in_array($operation,array('delete','conversation_delete'),true))$permissionAction='delete';
+            $adminController->requireRbacPermission('communications',$permissionAction);
+        }else if($method==='PUT')$adminController->requireRbacPermission('communications','view');
+        if($method==='POST'&&isset($input['operation'])&&$input['operation']==='create_group')$this->createGroup($me,$input);$partner=$this->partner(isset($input['partner'])?$input['partner']:'');$this->requireContact($me,$partner);$system=$this->db->real_escape_string($partner['system']);$id=(int)$partner['id'];
         if($method==='POST'&&isset($input['operation'])&&$input['operation']==='add_members'&&$system==='group')$this->addGroupMembers($me,$id,$input);
         if($method==='GET')jsonResponse(array('success'=>true,'data'=>array('items'=>$this->messages($me,$system,$id),'members'=>$system==='group'?$this->groupMembers($id):array())));
         if($method==='PUT'){if($system==='group'){$last=$this->db->query("SELECT COALESCE(MAX(id),0) id FROM aurora_internal_messages WHERE group_id={$id} AND deleted_at IS NULL")->fetch_assoc();$lastId=(int)$last['id'];if(!$this->db->query("INSERT INTO aurora_chat_group_reads(group_id,member_system,member_user_id,last_read_message_id,read_at) VALUES({$id},'tms',{$me},{$lastId},NOW()) ON DUPLICATE KEY UPDATE last_read_message_id=VALUES(last_read_message_id),read_at=NOW()"))$this->failDatabase('Không thể cập nhật trạng thái đã đọc.');}else if(!$this->db->query("UPDATE aurora_internal_messages SET read_at=COALESCE(read_at,NOW()),updated_at=NOW() WHERE deleted_at IS NULL AND sender_system='{$system}' AND sender_user_id={$id} AND recipient_system='tms' AND recipient_user_id={$me} AND read_at IS NULL"))$this->failDatabase('Không thể cập nhật trạng thái đã đọc.');jsonResponse(array('success'=>true));}

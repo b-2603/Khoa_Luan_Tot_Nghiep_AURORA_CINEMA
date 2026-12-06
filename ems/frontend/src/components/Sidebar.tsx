@@ -15,7 +15,8 @@ import {
   Sparkles, 
   Home,
   GraduationCap,
-  MessageSquare
+  MessageSquare,
+  X
 } from 'lucide-react';
 
 import { getAttendanceExceptions, getCurrentUser, getShiftReminders } from '../services/storage';
@@ -41,6 +42,8 @@ interface SidebarProps {
   userRole: Role;
   activeTab: NavTab;
   onTabChange: (tab: NavTab) => void;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 interface MenuItem {
@@ -51,7 +54,13 @@ interface MenuItem {
   isAi?: boolean;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ userRole, activeTab, onTabChange }) => {
+export const Sidebar: React.FC<SidebarProps> = ({
+  userRole,
+  activeTab,
+  onTabChange,
+  isOpen = false,
+  onClose,
+}) => {
   const pendingCount = getAttendanceExceptions().filter(
     e => e.status === 'pending' && !(e.reason?.includes('[LỆNH OT') || e.typeTitle?.includes('Lệnh Tăng Ca'))
   ).length;
@@ -129,16 +138,40 @@ export const Sidebar: React.FC<SidebarProps> = ({ userRole, activeTab, onTabChan
   const menu = userRole === 'manager' ? managerMenuItems : staffMenuItems;
 
   return (
-    <aside 
-      className="w-64 shrink-0 h-full flex flex-col justify-between p-4 overflow-y-auto sidebar-custom-scroll select-none border-r border-white/10 shadow-[6px_0_24px_rgba(13,27,46,0.18)] z-30"
-      style={{ background: 'linear-gradient(180deg, #0d1b2e 0%, #112847 56%, #0a1626 100%)' }}
-    >
-      <div className="space-y-6">
-        <div>
-          <div className="text-[11px] font-bold uppercase tracking-wider text-[#8ea1c1] px-3 mb-3 flex items-center justify-between">
-            <span>{userRole === 'manager' ? 'QUẢN LÝ CỤM RẠP' : 'NHÂN VIÊN CỤM RẠP'}</span>
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f4c04a]/70"></span>
-          </div>
+    <>
+      {/* Backdrop overlay on mobile/tablet when drawer is open */}
+      {isOpen && (
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-slate-950/55 backdrop-blur-[2px] z-40 lg:hidden transition-opacity"
+          aria-hidden="true"
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 lg:static lg:z-30 w-64 max-w-[82vw] shrink-0 h-full flex flex-col justify-between p-4 overflow-y-auto sidebar-custom-scroll select-none border-r border-white/10 shadow-[6px_0_24px_rgba(13,27,46,0.22)] transform transition-transform duration-200 ease-out ${
+          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+        style={{ background: 'linear-gradient(180deg, #0d1b2e 0%, #112847 56%, #0a1626 100%)' }}
+      >
+        <div className="space-y-6">
+          <div>
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#8ea1c1] px-3 mb-3 flex items-center justify-between">
+              <span>{userRole === 'manager' ? 'QUẢN LÝ CỤM RẠP' : 'NHÂN VIÊN CỤM RẠP'}</span>
+              <div className="flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#f4c04a]/70"></span>
+                {onClose && (
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="lg:hidden p-1 rounded-lg text-[#8ea1c1] hover:text-white hover:bg-white/10 transition cursor-pointer"
+                    aria-label="Đóng menu"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+            </div>
           <nav className="space-y-1">
             {menu.map((item) => {
               const Icon = item.icon;
@@ -201,5 +234,6 @@ export const Sidebar: React.FC<SidebarProps> = ({ userRole, activeTab, onTabChan
         </div>
       </div>
     </aside>
+    </>
   );
 };

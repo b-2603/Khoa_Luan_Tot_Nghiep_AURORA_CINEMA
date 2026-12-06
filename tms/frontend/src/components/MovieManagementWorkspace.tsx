@@ -18,7 +18,7 @@ const STATUS_META:Record<MovieStatus,{label:string;className:string}>={
   draft:{label:'Bản nháp',className:'draft'},coming_soon:{label:'Sắp chiếu',className:'coming'},now_showing:{label:'Đang chiếu',className:'showing'},special_showing:{label:'Chiếu đặc biệt',className:'special'},ended:{label:'Đã kết thúc',className:'ended'}
 };
 const PRIORITY_META:Record<Priority,{label:string;description:string}>={
-  normal:{label:'Theo dõi thông thường',description:'Không yêu cầu xử lý ưu tiên.'},high:{label:'Ưu tiên cao',description:'Cần theo dõi sát kế hoạch phát hành.'},critical:{label:'Khẩn cấp',description:'Cần Admin Tổng xử lý ngay.'}
+  normal:{label:'Theo dõi thông thường',description:'Không yêu cầu xử lý ưu tiên.'},high:{label:'Ưu tiên cao',description:'Cần theo dõi sát kế hoạch phát hành.'},critical:{label:'Khẩn cấp',description:'Cần Quản lý tổng xử lý ngay.'}
 };
 const emptySummary:Summary={total:0,now_showing:0,coming_soon:0,special_showing:0,hot:0,attention:0,active_showtimes:0,active_theaters:0};
 const displayDate=(value?:string)=>{if(!value)return '—';const part=String(value).slice(0,10).split('-');return part.length===3?`${part[2]}/${part[1]}/${part[0]}`:value};

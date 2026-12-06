@@ -36,6 +36,32 @@ button {
   background-color: #f8fafc;
 }
 
+.tms-session-restore {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: #475569;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.tms-session-restore-spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #dbe3ee;
+  border-top-color: #d99a1b;
+  border-radius: 50%;
+  animation: tms-session-restore-spin 0.8s linear infinite;
+}
+
+@keyframes tms-session-restore-spin {
+  to { transform: rotate(360deg); }
+}
+
 /* Nút chọn ngôn ngữ góc trên phải */
 .tms-language-picker {
   position: absolute;
@@ -105,7 +131,7 @@ button {
   min-width: 440px;
   position: relative;
   background-color: #0d1b2e;
-  background-image: url('/cinema-bg.jpg');
+  background-image: var(--tms-cinema-bg, url('/cinema-bg.jpg'));
   background-size: cover;
   background-position: center bottom;
   display: flex;
@@ -446,7 +472,7 @@ button {
 .app-shell { display: flex; min-height: 100vh; }
 .sidebar { width: 248px; position: fixed; inset: 0 auto 0 0; z-index: 30; display: flex; flex-direction: column; overflow: hidden; padding: 16px 16px 22px; color: #dce6f7; background: linear-gradient(180deg, #0d1b2e 0%, #0d1b2e 56%, #0d1b2e 100%); border-right: 1px solid rgba(255,255,255,.08); box-shadow: 10px 0 28px rgba(13,27,46,.08); transition: transform .24s ease, box-shadow .24s ease; }
 .sidebar-brand { display: flex; align-items: center; gap: 10px; height: 58px; padding: 4px 8px; border: 1px solid rgba(255,255,255,.7); border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 8px 24px rgba(13,27,46,.16); }
-.logo-image { width: 196px; height: 48px; background: url('/aurora-logo.svg') center / contain no-repeat; }
+.logo-image { width: 196px; height: 48px; background: var(--tms-aurora-logo, url('/aurora-logo.svg')) center / contain no-repeat; }
 .close-sidebar { display: none; }
 .system-title { margin: 22px 4px 17px; }
 .system-title b { display: block; font: 700 21px 'Inter', 'Segoe UI', Arial, sans-serif; color: #f8fbff; }
@@ -2511,3 +2537,63 @@ footer { display: flex; justify-content: space-between; padding: 25px 17px 0; co
 .app-shell.pref-table-striped table tbody tr:nth-child(even){background:color-mix(in srgb,var(--tms-accent) 5%,#f7f9fc)}.app-shell.pref-table-grid table :is(th,td){border-right:1px solid #e4eaf1;border-bottom:1px solid #e4eaf1}.app-shell.pref-table-grid table :is(th,td):last-child{border-right:0}
 .app-shell.pref-scrollbar-slim *{scrollbar-width:thin;scrollbar-color:#b9c5d4 transparent}.app-shell.pref-scrollbar-slim *::-webkit-scrollbar{width:7px;height:7px}.app-shell.pref-scrollbar-slim *::-webkit-scrollbar-thumb{border-radius:8px;background:#b9c5d4}.app-shell.pref-scrollbar-standard *{scrollbar-width:auto}
 .app-shell.pref-focus-visible :focus-visible{outline:3px solid color-mix(in srgb,var(--tms-accent) 70%,#285f9f);outline-offset:2px}
+
+/* TMS Mobile App Bottom Bar (Hidden on PC >= 768px) */
+.tms-mobile-bottom-nav{display:none}
+
+/* Global responsive enhancements for Mobile, iPad & Tablet */
+html,body,#root{max-width:100vw;overflow-x:clip}
+@media (max-width: 1024px) {
+  .tms-split-layout{flex-direction:column!important;min-height:100vh}
+  .tms-hero-panel{width:100%!important;min-width:0!important;padding:24px 20px!important;flex:0 0 auto!important}
+  .tms-hero-content{gap:14px}
+  .tms-feature-list{padding-top:14px;gap:10px}
+  .tms-form-panel{width:100%!important;flex:1 0 auto!important;padding:22px 16px 32px!important;box-sizing:border-box}
+  .tms-form-container{width:100%!important;max-width:450px!important;box-sizing:border-box}
+  .tms-card-table,.table-wrap,.customer-table-wrap,.pos-management-table-wrap{overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+  .content{padding:16px 14px!important}
+  .cinema-dashboard-hero{flex-direction:column;align-items:flex-start;gap:14px;padding:18px}
+  .cinema-hero-summary{justify-items:start}
+}
+@media (max-width: 768px) {
+  .tms-hero-panel{padding:18px 16px!important}
+  .tms-brand-name{font-size:1.5rem!important}
+  .tms-brand-sub{font-size:.7rem!important;margin-bottom:8px!important;letter-spacing:.28em!important}
+  .tms-system-divider,.tms-system-fullname,.tms-feature-list{display:none!important}
+  .tms-form-panel{padding:16px 12px 26px!important}
+  .tms-form-container{padding:24px 18px 20px!important;border-radius:16px!important}
+  .tms-login-title{font-size:1.22rem!important}
+  /* Fix TMS topbar clipping on phones */
+  .topbar{height:58px!important;padding:0 10px!important;gap:8px!important;max-width:100vw!important;box-sizing:border-box!important}
+  .topbar-spacer{flex:1 1 0%!important;min-width:4px!important}
+  .topbar-actions{flex:0 1 auto!important;min-width:0!important;max-width:calc(100vw - 56px)!important;gap:6px!important}
+  .topbar-user-wrap{min-width:0!important;max-width:calc(100vw - 112px)!important}
+  .topbar-user-btn{width:auto!important;min-width:0!important;max-width:100%!important;padding:4px 8px 4px 10px!important;gap:6px!important;overflow:hidden!important}
+  .hello{min-width:0!important;flex:1 1 auto!important;overflow:hidden!important;font-size:0!important;line-height:1!important}
+  .hello strong{font-size:12px!important;line-height:1.3!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;max-width:130px!important}
+  .topbar-user-btn>.role-badge-pill{display:none!important}
+  .user-icon{width:30px!important;height:30px!important}
+  .notification-center .notification-trigger{width:36px!important;height:36px!important;border-radius:10px!important}
+  .content{padding:12px 10px 78px!important}
+  .heading{flex-direction:column;align-items:flex-start!important;gap:8px;margin:0 0 12px!important}
+  .heading h1{font-size:1.22rem!important}
+  .tms-modal-box{width:calc(100vw - 16px)!important;max-width:calc(100vw - 16px)!important;max-height:92vh!important}
+  .pos-management-kpis,.cinema-board-kpis,.customer-kpis,.dashboard-kpis,.cinema-dashboard-insights,.dashboard-grid,.dashboard-row{grid-template-columns:1fr!important;gap:10px!important}
+  .pos-session-actions,.toolbar,.filter-bar{flex-wrap:wrap!important;gap:8px!important}
+  .cinema-board-header{flex-direction:column;align-items:flex-start}
+  .cinema-board-actions{flex-wrap:wrap;width:100%}
+  .cinema-board-legend{flex-wrap:wrap;gap:8px}
+  .cinema-board-legend b{margin-left:0;width:100%}
+  .tms-card-table,.pos-table-scroll,.cinema-board-scroll,.pricing-table-scroll{max-width:100%;overflow-x:auto!important;-webkit-overflow-scrolling:touch}
+
+  /* Native Mobile App feel & Bottom Tab Bar */
+  html,body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:contain}
+  .tms-mobile-bottom-nav{display:grid!important;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:100;height:58px;background:rgba(255,255,255,.96);backdrop-filter:blur(14px);border-top:1px solid #e2e8f0;box-shadow:0 -4px 20px rgba(13,27,46,.08);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .tms-mobile-bottom-nav button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:0;background:transparent;color:#64748b;font-size:10px;font-weight:700;cursor:pointer;transition:transform .12s ease,color .15s}
+  .tms-mobile-bottom-nav button:active{transform:scale(.94)}
+  .tms-mobile-bottom-nav button.active{color:#0d1b2e}
+  .tms-mobile-bottom-nav button.active::before{content:'';position:absolute;top:0;left:22%;right:22%;height:2.5px;border-radius:0 0 4px 4px;background:#f4c04a}
+  .tms-mobile-bottom-nav button.active svg{color:#d99a1b;stroke-width:2.4}
+}
+
+.screen-readiness-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.screen-readiness-panel>header .screen-select-all{min-height:32px;padding:0 11px;border:1px solid #c6d7ed;border-radius:8px;color:#20589a;background:#fff;font-size:.64rem;font-weight:800;cursor:pointer}.screen-readiness-panel>header .screen-select-all:hover{background:#eef6ff}.screen-readiness-panel>header .screen-select-all:disabled{cursor:not-allowed;opacity:.55}@media(max-width:760px){.screen-readiness-header-actions{width:100%;justify-content:flex-start}.screen-readiness-header-actions>em{margin-left:auto}}

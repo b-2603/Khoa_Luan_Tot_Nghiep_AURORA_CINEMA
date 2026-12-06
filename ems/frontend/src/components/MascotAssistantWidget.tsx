@@ -7,6 +7,7 @@ import { useCinemaAiChat } from '../hooks/useCinemaAiChat';
 import { AiMessageRenderer } from './AiMessageRenderer';
 import { AiAssistantModal } from './AiAssistantModal';
 import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D';
+import { emsAsset } from '../services/apiClient';
 
 interface MascotAssistantWidgetProps {
   userRole: string;
@@ -25,46 +26,46 @@ const REAL_3D_POSES: Record<
   { src: string; anim: string; label: string; badge?: string }
 > = {
   idle: {
-    src: '/assets/aurora-assistant/rig/aurora-master-v3.png',
+    src: emsAsset('assets/aurora-assistant/rig/aurora-master-v3.png'),
     anim: 'animate-mascot-float',
     label: 'Aurora AI',
   },
   walk: {
-    src: '/assets/aurora-assistant/aurora-intro.png',
+    src: emsAsset('assets/aurora-assistant/aurora-intro.png'),
     anim: 'animate-mascot-dance',
     label: 'Đang đi dạo',
   },
   wave: {
-    src: '/assets/aurora-assistant/aurora-wave.png',
+    src: emsAsset('assets/aurora-assistant/aurora-wave.png'),
     anim: 'animate-mascot-float',
     label: 'Chào bạn 👋',
   },
   heart: {
-    src: '/assets/aurora-assistant/aurora-thanks.png',
+    src: emsAsset('assets/aurora-assistant/aurora-thanks.png'),
     anim: 'animate-mascot-dance',
     label: 'Bắn tim 💖',
     badge: '💖',
   },
   cute: {
-    src: '/assets/aurora-assistant/aurora-notify.png',
+    src: emsAsset('assets/aurora-assistant/aurora-notify.png'),
     anim: 'animate-mascot-think',
     label: 'Làm duyên ✨',
     badge: '💋',
   },
   dance: {
-    src: '/assets/aurora-assistant/aurora-intro.png',
+    src: emsAsset('assets/aurora-assistant/aurora-intro.png'),
     anim: 'animate-mascot-dance',
     label: 'Nhảy múa 🎵',
     badge: '🎵',
   },
   think: {
-    src: '/assets/aurora-assistant/aurora-thinking.png',
+    src: emsAsset('assets/aurora-assistant/aurora-thinking.png'),
     anim: 'animate-mascot-think',
     label: 'Đang suy nghĩ...',
     badge: '💭',
   },
   celebrate: {
-    src: '/assets/aurora-assistant/aurora-advisor.png',
+    src: emsAsset('assets/aurora-assistant/aurora-advisor.png'),
     anim: 'animate-mascot-celebrate',
     label: 'Xong rồi 🥳',
     badge: '🎉',
@@ -118,19 +119,31 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     });
   }, []);
 
+  const [isMobile, setIsMobile] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 640 : false
+  );
+  const mascotSize = isMobile ? 60 : 86;
+
   const [position, setPosition] = useState<{ x: number; y: number }>(() => {
-    try {
-      const saved = localStorage.getItem('aurora_mascot_pos');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          return parsed;
+    const mobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const size = mobile ? 60 : 86;
+    if (!mobile) {
+      try {
+        const saved = localStorage.getItem('aurora_mascot_pos');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
+            return {
+              x: Math.max(12, Math.min(window.innerWidth - size - 16, parsed.x)),
+              y: Math.max(12, Math.min(window.innerHeight - size - 24, parsed.y)),
+            };
+          }
         }
-      }
-    } catch {}
+      } catch {}
+    }
     return {
-      x: typeof window !== 'undefined' ? window.innerWidth - 128 : 800,
-      y: typeof window !== 'undefined' ? window.innerHeight - 148 : 600,
+      x: typeof window !== 'undefined' ? window.innerWidth - size - (mobile ? 14 : 16) : 800,
+      y: typeof window !== 'undefined' ? window.innerHeight - size - (mobile ? 74 : 30) : 600,
     };
   });
 
@@ -157,55 +170,11 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
   const hasDraggedRef = useRef(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Tự động đi qua đi lại mượt mà ở cạnh dưới màn hình
+  // Cố định linh vật đứng yên tại góc dưới phải (không tự đi lung tung gây rối trên mobile/PC)
   useEffect(() => {
-    if (isDragging || isHovered || isMiniChatOpen || isFullModalOpen || loading) {
-      setIsWalking(false);
-      return;
-    }
-
-    let rafId = 0;
-    let pauseTimer = 0;
-    let cancelled = false;
-
-    const startNextWalk = () => {
-      if (cancelled) return;
-      const winW = window.innerWidth;
-      const minX = Math.max(24, winW * 0.48);
-      const maxX = Math.max(minX + 40, winW - 128);
-      const currentX = posRef.current.x;
-      let targetX = minX + Math.random() * (maxX - minX);
-      if (Math.abs(targetX - currentX) < 70) {
-        targetX = currentX > (minX + maxX) / 2 ? minX + 20 : maxX - 20;
-      }
-      setFacingLeft(targetX < currentX);
-      setIsWalking(true);
-
-      const step = () => {
-        if (cancelled) return;
-        const cur = posRef.current;
-        const dx = targetX - cur.x;
-        if (Math.abs(dx) <= 1.5) {
-          setIsWalking(false);
-          setFacingLeft(false);
-          pauseTimer = window.setTimeout(startNextWalk, 5500 + Math.random() * 4000);
-          return;
-        }
-        const nextX = cur.x + Math.sign(dx) * Math.min(1.1, Math.abs(dx));
-        setPosition(prev => ({ ...prev, x: nextX }));
-        rafId = requestAnimationFrame(step);
-      };
-      rafId = requestAnimationFrame(step);
-    };
-
-    pauseTimer = window.setTimeout(startNextWalk, 5000);
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(rafId);
-      window.clearTimeout(pauseTimer);
-      setIsWalking(false);
-    };
-  }, [isDragging, isHovered, isMiniChatOpen, isFullModalOpen, loading]);
+    setIsWalking(false);
+    setFacingLeft(false);
+  }, []);
 
   // Luân phiên dáng 3D thật (vẫy tay -> bắn tim -> làm duyên -> nhảy múa -> chính diện)
   useEffect(() => {
@@ -248,10 +217,17 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
 
   useEffect(() => {
     const handleResize = () => {
-      setPosition((prev) => ({
-        x: Math.max(12, Math.min(window.innerWidth - 120, prev.x)),
-        y: Math.max(12, Math.min(window.innerHeight - 140, prev.y)),
-      }));
+      const mobile = window.innerWidth < 640;
+      const size = mobile ? 60 : 86;
+      setIsMobile(mobile);
+      setPosition((prev) =>
+        mobile
+          ? { x: window.innerWidth - size - 14, y: window.innerHeight - size - 74 }
+          : {
+              x: Math.max(12, Math.min(window.innerWidth - size - 16, prev.x)),
+              y: Math.max(12, Math.min(window.innerHeight - size - 24, prev.y)),
+            }
+      );
     };
     window.addEventListener('resize', handleResize);
     return () => window.removeEventListener('resize', handleResize);
@@ -280,13 +256,13 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
       if (!isDragging) return;
       const dx = clientX - dragStartClient.current.x;
       const dy = clientY - dragStartClient.current.y;
-      if (Math.hypot(dx, dy) > 6) hasDraggedRef.current = true;
+      if (Math.hypot(dx, dy) > 10) hasDraggedRef.current = true;
 
-      const clampedX = Math.max(12, Math.min(window.innerWidth - 120, clientX - dragStartOffset.current.x));
-      const clampedY = Math.max(12, Math.min(window.innerHeight - 140, clientY - dragStartOffset.current.y));
+      const clampedX = Math.max(10, Math.min(window.innerWidth - mascotSize - 10, clientX - dragStartOffset.current.x));
+      const clampedY = Math.max(10, Math.min(window.innerHeight - mascotSize - 16, clientY - dragStartOffset.current.y));
       setPosition({ x: clampedX, y: clampedY });
     },
-    [isDragging]
+    [isDragging, mascotSize]
   );
 
   const handlePointerUp = useCallback(() => {
@@ -297,31 +273,25 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
       setIsMiniChatOpen((prev) => !prev);
       setShowGreeting(false);
     } else {
-      localStorage.setItem('aurora_mascot_pos', JSON.stringify(position));
+      localStorage.setItem('aurora_mascot_pos', JSON.stringify(posRef.current));
     }
-  }, [isDragging, position]);
+  }, [isDragging]);
 
   useEffect(() => {
     if (!isDragging) return;
-    const onMouseMove = (e: MouseEvent) => {
+    const onPointerMove = (e: PointerEvent) => {
       e.preventDefault();
       handlePointerMove(e.clientX, e.clientY);
     };
-    const onMouseUp = () => handlePointerUp();
-    const onTouchMove = (e: TouchEvent) => {
-      if (e.touches.length > 0) handlePointerMove(e.touches[0].clientX, e.touches[0].clientY);
-    };
-    const onTouchEnd = () => handlePointerUp();
+    const onPointerUp = () => handlePointerUp();
 
-    window.addEventListener('mousemove', onMouseMove);
-    window.addEventListener('mouseup', onMouseUp);
-    window.addEventListener('touchmove', onTouchMove, { passive: false });
-    window.addEventListener('touchend', onTouchEnd);
+    window.addEventListener('pointermove', onPointerMove, { passive: false });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
     return () => {
-      window.removeEventListener('mousemove', onMouseMove);
-      window.removeEventListener('mouseup', onMouseUp);
-      window.removeEventListener('touchmove', onTouchMove);
-      window.removeEventListener('touchend', onTouchEnd);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
     };
   }, [isDragging, handlePointerMove, handlePointerUp]);
 
@@ -332,44 +302,40 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     }
   };
 
-  const computeMiniChatPosition = () => {
-    const bubbleW = 400;
-    const bubbleH = 560;
-    const isRightHalf = position.x > window.innerWidth / 2;
-    const isBottomHalf = position.y > window.innerHeight / 2;
-
-    let left = isRightHalf ? position.x - bubbleW - 14 : position.x + 110;
-    let top = isBottomHalf ? position.y - bubbleH + 110 : position.y;
-
-    left = Math.max(12, Math.min(window.innerWidth - bubbleW - 12, left));
-    top = Math.max(12, Math.min(window.innerHeight - bubbleH - 12, top));
-    return { left: `${left}px`, top: `${top}px` };
+  const computeMiniChatPosition = (): React.CSSProperties => {
+    if (isMobile) {
+      return {
+        right: '10px',
+        bottom: '134px',
+        width: 'min(355px, calc(100vw - 20px))',
+        height: 'min(420px, 58vh)',
+      };
+    }
+    return {
+      right: '20px',
+      bottom: '116px',
+      width: '376px',
+      height: `${Math.min(510, Math.max(380, window.innerHeight - 140))}px`,
+    };
   };
 
   return (
     <>
-      {/* 1. LINH VẬT 3D CHÍNH CHỦ AURORA (7 DÁNG 3D + ĐI LẠI + BẮN TIM + NHẢY MÚA) */}
+      {/* 1. LINH VẬT 3D CHÍNH CHỦ AURORA — CỐ ĐỊNH GỌN TẠI GÓC DƯỚI PHẢI */}
       <div
-        style={{
-          left: `${position.x}px`,
-          top: `${position.y}px`,
-          position: 'fixed',
-          zIndex: 45,
-          touchAction: 'none',
-        }}
-        className="select-none group"
+        className="fixed right-3 bottom-[68px] sm:right-5 sm:bottom-5 z-[60] select-none group"
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
       >
-        <div
-          onMouseDown={(e) => handlePointerDown(e.clientX, e.clientY)}
-          onTouchStart={(e) => {
-            if (e.touches.length > 0) handlePointerDown(e.touches[0].clientX, e.touches[0].clientY);
+        <button
+          type="button"
+          aria-label="Mở trợ lý Aurora AI"
+          onClick={() => {
+            setIsMiniChatOpen((prev) => !prev);
+            setShowGreeting(false);
           }}
-          className={`relative cursor-grab active:cursor-grabbing transition-transform duration-200 ${
-            isDragging ? 'scale-110 cursor-grabbing' : 'hover:scale-105'
-          }`}
-          title="Nhấp để trò chuyện với Aurora AI • Giữ chuột để kéo di chuyển"
+          className="relative cursor-pointer transition-transform duration-200 hover:scale-105 active:scale-95 bg-transparent border-0 p-0"
+          title="Nhấp để trò chuyện với Aurora AI"
         >
           {/* Hào quang vàng Aurora */}
           <div className="absolute -inset-2 bg-amber-400/30 rounded-full blur-lg -z-10 animate-pulse pointer-events-none" />
@@ -386,13 +352,17 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
             </>
           )}
 
-          {/* Linh vật 3D chính chủ AuroraMascot3D giống hệt bên Customer + đi lại + đổi dáng mượt */}
+          {/* Linh vật 3D chính chủ AuroraMascot3D gọn đẹp trên mọi thiết bị */}
           <div
-            className="w-[140px] h-[140px] flex items-center justify-center transition-transform duration-300"
-            style={{ transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)' }}
+            className="flex items-center justify-center transition-transform duration-300"
+            style={{
+              width: `${mascotSize}px`,
+              height: `${mascotSize}px`,
+              transform: facingLeft ? 'scaleX(-1)' : 'scaleX(1)',
+            }}
           >
             <AuroraMascot3D
-              size={140}
+              size={mascotSize}
               pose={
                 (activePoseKey === 'think'
                   ? 'think'
@@ -427,18 +397,18 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
           </div>
 
           {/* Bóng chân */}
-          <div className="w-14 h-2 bg-slate-950/25 rounded-full blur-xs mx-auto -mt-1.5 pointer-events-none" />
+          <div className="w-10 sm:w-12 h-1.5 bg-slate-950/20 rounded-full blur-xs mx-auto -mt-1 pointer-events-none" />
 
-          {/* Nhãn trạng thái sáng đẹp như bên Customer */}
-          <div className="absolute -bottom-1 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full flex items-center gap-1.5 shadow-[0_6px_20px_rgba(15,23,42,0.12)] pointer-events-none">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-[10.5px] font-bold text-slate-800 tracking-tight">
+          {/* Nhãn trạng thái: chỉ hiện trên tablet/desktop để mobile gọn thoáng */}
+          <div className="hidden sm:flex absolute -bottom-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-full items-center gap-1 shadow-[0_4px_14px_rgba(15,23,42,0.12)] pointer-events-none">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[10px] font-bold text-slate-800 tracking-tight">
               {isDragging ? 'Bay nào! 🚀' : pose.label}
             </span>
           </div>
 
-          {/* Bong bóng lời chào sáng sạch */}
-          {showGreeting && !isMiniChatOpen && !isFullModalOpen && (
+          {/* Bong bóng lời chào sáng sạch (ẩn trên mobile để không che nội dung) */}
+          {!isMobile && showGreeting && !isMiniChatOpen && !isFullModalOpen && (
             <div
               onMouseDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
@@ -446,11 +416,13 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
               style={{
                 position: 'absolute',
                 bottom: '100%',
-                right: position.x > window.innerWidth / 2 ? '0' : 'auto',
-                left: position.x > window.innerWidth / 2 ? 'auto' : '0',
-                marginBottom: '10px',
+                right: '0',
+                left: 'auto',
+                width: '264px',
+                maxWidth: 'calc(100vw - 32px)',
+                marginBottom: '12px',
               }}
-              className="w-68 bg-white/98 backdrop-blur-xl text-slate-700 text-xs p-4 rounded-3xl shadow-[0_18px_45px_rgba(15,23,42,0.16)] border border-slate-200/90 pointer-events-auto cursor-default"
+              className="bg-white/98 backdrop-blur-xl text-slate-700 text-xs p-4 rounded-3xl shadow-[0_18px_45px_rgba(15,23,42,0.16)] border border-slate-200/90 pointer-events-auto cursor-default text-left"
             >
               <div className="flex items-start justify-between gap-1.5">
                 <div className="flex items-center gap-1.5">
@@ -475,12 +447,17 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
               </div>
 
               <p className="mt-1.5 leading-relaxed text-slate-600">
-                Chào <strong className="text-slate-900">{userName || 'bạn'}</strong>! Hỏi mình chấm công, số công tháng, lịch trực hay bài test nhé ✨
+                Chào{' '}
+                <strong className="text-slate-900">
+                  {userName && !/^nhân\s*viên\s*\(/i.test(userName.trim()) ? userName.trim() : 'bạn'}
+                </strong>
+                ! Hỏi mình chấm công, số công tháng, lịch trực hay bài test nhé ✨
               </p>
 
               <div className="mt-3 flex items-center justify-end">
-                <button
-                  type="button"
+                <span
+                  role="button"
+                  tabIndex={0}
                   onClick={(e) => {
                     e.stopPropagation();
                     setIsMiniChatOpen(true);
@@ -490,46 +467,46 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
                 >
                   <span>Trò chuyện ngay</span>
                   <ChevronRight className="w-3 h-3" />
-                </button>
+                </span>
               </div>
             </div>
           )}
-        </div>
+        </button>
       </div>
 
       {/* 2. Ô CHAT MINI SÁNG SẠCH HIỆN ĐẠI ĐỒNG BỘ EMS */}
       {isMiniChatOpen && !isFullModalOpen && (
         <div
           style={computeMiniChatPosition()}
-          className="fixed z-46 w-[94vw] max-w-[400px] h-[565px] bg-white border border-slate-200/90 rounded-[26px] shadow-[0_24px_65px_-12px_rgba(15,23,42,0.22),0_0_0_1px_rgba(245,158,11,0.12)] flex flex-col overflow-hidden text-slate-800"
+          className="fixed z-[70] bg-white border border-slate-200/90 rounded-2xl sm:rounded-[24px] shadow-[0_20px_55px_-12px_rgba(15,23,42,0.24),0_0_0_1px_rgba(245,158,11,0.12)] flex flex-col overflow-hidden text-slate-800"
         >
           {/* Header trắng kem - vàng gold thanh lịch */}
-          <div className="px-4 py-3.5 bg-gradient-to-r from-amber-50/90 via-white to-amber-50/60 border-b border-slate-200/80 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="relative w-12 h-12 rounded-2xl bg-white border border-amber-200/90 flex items-center justify-center shadow-xs overflow-hidden">
+          <div className="px-3 sm:px-4 py-2.5 sm:py-3 bg-gradient-to-r from-amber-50/90 via-white to-amber-50/60 border-b border-slate-200/80 flex items-center justify-between gap-2 shrink-0">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="relative w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white border border-amber-200/90 flex items-center justify-center shadow-xs overflow-hidden shrink-0">
                 <AuroraMascot3D
-                  size={48}
+                  size={38}
                   pose={(loading ? 'think' : justReplied ? 'clap' : 'wave') as Mascot3DPose}
                   expression={(loading ? 'thinking' : justReplied ? 'excited' : 'happy') as Mascot3DExpression}
                   talking={loading || justReplied}
                   interactive={false}
                 />
-                <span className="absolute bottom-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white" />
+                <span className="absolute bottom-0.5 right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <h4 className="font-extrabold text-sm text-slate-900 tracking-tight">Aurora AI</h4>
-                  <span className="text-[9px] font-extrabold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                  <h4 className="font-extrabold text-xs sm:text-sm text-slate-900 tracking-tight whitespace-nowrap">Aurora AI</h4>
+                  <span className="text-[9px] font-extrabold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 shrink-0">
                     Gemini
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
+                <p className="text-[10.5px] text-slate-500 truncate">
                   {loading ? 'Đang tra cứu dữ liệu...' : 'Trợ lý nghiệp vụ Aurora Cinema'}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5 shrink-0">
               <button
                 type="button"
                 onClick={handleResetChat}
@@ -561,7 +538,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
           </div>
 
           {/* Khu vực tin nhắn nền xám sáng tinh tế */}
-          <div className="flex-1 px-4 py-4 overflow-y-auto space-y-3.5 bg-slate-50/80 text-xs">
+          <div className="flex-1 px-3 sm:px-4 py-3 overflow-y-auto space-y-3 bg-slate-50/80 text-xs">
             {messages.map((m) => {
               const isUser = m.sender === 'user';
               return (
@@ -579,7 +556,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
                     {isUser ? (
                       <User className="w-3.5 h-3.5" />
                     ) : (
-                      <img src="/assets/aurora-assistant/rig/aurora-master-v3.png" alt="Aurora" className="w-6 h-6 object-contain" />
+                      <img src={emsAsset('assets/aurora-assistant/rig/aurora-master-v3.png')} alt="Aurora" className="w-6 h-6 object-contain" />
                     )}
                   </div>
 
@@ -638,7 +615,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
             {loading && (
               <div className="flex gap-2.5 items-center">
                 <div className="w-7 h-7 rounded-full bg-white border border-amber-200 flex items-center justify-center shrink-0 overflow-hidden shadow-2xs">
-                  <img src="/assets/aurora-assistant/aurora-thinking.png" alt="Thinking" className="w-6 h-6 object-contain animate-mascot-think" />
+                  <img src={emsAsset('assets/aurora-assistant/aurora-thinking.png')} alt="Thinking" className="w-6 h-6 object-contain animate-mascot-think" />
                 </div>
                 <div className="bg-white border border-slate-200 rounded-2xl rounded-tl-sm px-3.5 py-2.5 flex items-center gap-2 text-xs text-slate-600 shadow-2xs">
                   <span>Aurora đang trả lời</span>
@@ -653,15 +630,15 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Gợi ý hỏi nhanh gọn gàng (không thanh cuộn xấu) */}
-          <div className="px-3.5 py-2 bg-white border-t border-slate-100 flex flex-wrap gap-1.5 shrink-0">
+          {/* Gợi ý hỏi nhanh 1 hàng gọn gàng cuộn ngang trên mobile */}
+          <div className="px-3 py-1.5 bg-white border-t border-slate-100 flex flex-nowrap sm:flex-wrap gap-1.5 overflow-x-auto shrink-0">
             {quickPrompts.slice(0, 3).map((p, i) => (
               <button
                 key={i}
                 type="button"
                 disabled={loading}
                 onClick={() => sendMessage(p)}
-                className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-[10.5px] font-semibold text-slate-700 hover:text-amber-800 transition cursor-pointer disabled:opacity-40"
+                className="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-full bg-slate-100 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 text-[10.5px] font-semibold text-slate-700 hover:text-amber-800 transition cursor-pointer disabled:opacity-40"
               >
                 {p}
               </button>
@@ -669,18 +646,18 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
           </div>
 
           {/* Thanh nhập tin nhắn sáng sạch hiện đại */}
-          <form onSubmit={handleMiniSubmit} className="p-3 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
+          <form onSubmit={handleMiniSubmit} className="p-2.5 sm:p-3 bg-white border-t border-slate-100 flex items-center gap-2 shrink-0">
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Hỏi Aurora bất cứ điều gì..."
-              className="flex-1 bg-slate-100/90 border border-slate-200 focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 rounded-full px-4 py-2.5 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition"
+              className="flex-1 min-w-0 bg-slate-100/90 border border-slate-200 focus:bg-white focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 rounded-full px-3.5 py-2 text-xs text-slate-900 placeholder-slate-400 focus:outline-none transition"
             />
             <button
               type="submit"
               disabled={!query.trim() || loading}
-              className="w-9.5 h-9.5 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold rounded-full transition cursor-pointer flex items-center justify-center shadow-sm shrink-0"
+              className="w-9 h-9 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold rounded-full transition cursor-pointer flex items-center justify-center shadow-sm shrink-0"
               title="Gửi câu hỏi"
             >
               <Send className="w-4 h-4" />

@@ -1,0 +1,10 @@
+{
+  "name": "Aurora Cinema EMS",
+  "short_name": "Aurora EMS",
+  "start_url": "/ems/",
+  "display": "standalone",
+  "background_color": "#0d1b2e",
+  "theme_color": "#0d1b2e",
+  "orientation": "portrait"
+}
+

@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Home, Clock, Calendar, MessageSquare, Users } from 'lucide-react';
 import { User } from './types';
 import { getCurrentUser, logoutUser, getSessionBootTs, setSessionBootTs } from './services/storage';
 import { API_BASE_URL } from './services/apiClient';
@@ -30,6 +31,13 @@ export function App() {
 
   const [isOpenAiKeyModalOpen, setIsOpenAiKeyModalOpen] = useState(false);
   const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const emsMainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (emsMainRef.current) emsMainRef.current.scrollTop = 0;
+  }, [activeTab]);
 
   const handleUserChange = (user: User | null) => {
     setCurrentUser(user);
@@ -46,30 +54,11 @@ export function App() {
     }
   };
 
-  // Kiểm tra backend/XAMPP mỗi lần mở lại trang: nếu XAMPP đã tắt hoặc vừa khởi động lại -> tự đăng xuất về màn hình Đăng nhập
+  // Giữ phiên đăng nhập ổn định trên production hosting (chỉ đăng xuất khi người dùng bấm Đăng xuất)
   useEffect(() => {
     if (!currentUser) return;
-    let active = true;
-    const savedBootTs = getSessionBootTs();
-    fetch(`${API_BASE_URL}/health`)
-      .then(r => (r.ok ? r.json() : null))
-      .then(data => {
-        if (!active) return;
-        const liveBootTs = data && typeof data.boot_ts === 'number' ? data.boot_ts : null;
-        if (!liveBootTs || !savedBootTs || Math.abs(liveBootTs - savedBootTs) > 5) {
-          logoutUser();
-          setCurrentUser(null);
-        }
-      })
-      .catch(() => {
-        if (!active) return;
-        logoutUser();
-        setCurrentUser(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    fetch(`${API_BASE_URL}/health`).catch(() => { /* ignore transient network hiccup */ });
+  }, [currentUser]);
 
   // If NOT logged in, render authentic Login & Registration screen FIRST!
   if (!currentUser) {
@@ -85,6 +74,8 @@ export function App() {
         onUserChange={handleUserChange}
         onOpenAiKeyClick={() => setIsOpenAiKeyModalOpen(true)}
         onOpenAiAssistant={() => setIsAiAssistantOpen(true)}
+        isSidebarOpen={isMobileSidebarOpen}
+        onToggleSidebar={() => setIsMobileSidebarOpen((prev) => !prev)}
       />
 
       {/* Main Workspace Layout */}
@@ -93,11 +84,16 @@ export function App() {
         <Sidebar
           userRole={currentUser.role}
           activeTab={activeTab}
-          onTabChange={setActiveTab}
+          onTabChange={(tab) => {
+            setActiveTab(tab);
+            setIsMobileSidebarOpen(false);
+          }}
+          isOpen={isMobileSidebarOpen}
+          onClose={() => setIsMobileSidebarOpen(false)}
         />
 
         {/* Content Body */}
-        <main className="flex-1 p-6 lg:p-8 overflow-y-auto max-w-7xl mx-auto w-full">
+        <main ref={emsMainRef} className="flex-1 min-w-0 p-3.5 pb-28 sm:p-5 sm:pb-24 lg:p-8 lg:pb-12 overflow-y-auto overflow-x-hidden max-w-7xl mx-auto w-full">
           {activeTab === 'dashboard' && (
             <DashboardPage currentUser={currentUser} onNavigate={setActiveTab} />
           )}
@@ -159,6 +155,48 @@ export function App() {
         isOpen={isOpenAiKeyModalOpen}
         onClose={() => setIsOpenAiKeyModalOpen(false)}
       />
+
+      {/* Mobile App Bottom Tab Bar (< 768px only) */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[58px] bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_18px_rgba(15,23,42,0.08)] grid grid-cols-4"
+        aria-label="Điều hướng nhanh EMS"
+      >
+        {(currentUser.role === 'manager'
+          ? [
+              { id: 'dashboard' as NavTab, label: 'Quản trị', icon: Home },
+              { id: 'employees' as NavTab, label: 'Nhân sự', icon: Users },
+              { id: 'manager-scheduler' as NavTab, label: 'Xếp lịch', icon: Calendar },
+              { id: 'attendance' as NavTab, label: 'Chấm công', icon: Clock },
+            ]
+          : [
+              { id: 'dashboard' as NavTab, label: 'Tổng quan', icon: Home },
+              { id: 'attendance' as NavTab, label: 'Chấm công', icon: Clock },
+              { id: 'shift-view' as NavTab, label: 'Lịch ca', icon: Calendar },
+              { id: 'internal-chat' as NavTab, label: 'Trao đổi', icon: MessageSquare },
+            ]
+        ).map((item) => {
+          const Icon = item.icon;
+          const isActive =
+            activeTab === item.id ||
+            (item.id === 'attendance' && activeTab === 'attendance-exceptions');
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveTab(item.id);
+                setIsMobileSidebarOpen(false);
+              }}
+              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition cursor-pointer ${
+                isActive ? 'text-slate-900' : 'text-slate-500'
+              }`}
+            >
+              <Icon className={`w-5 h-5 ${isActive ? 'text-amber-500' : 'text-slate-400'}`} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
 
       <MascotAssistantWidget
         isFullModalOpen={isAiAssistantOpen}

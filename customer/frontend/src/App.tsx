@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   MapPin, Search, Bell, Trophy, ChevronDown,
   PlayCircle, Gift, Ticket, Film, Smartphone, ChevronLeft, ChevronRight,
-  CreditCard, Percent, Phone, Check
+  CreditCard, Percent, Phone, Check, Menu, X, Home, Calendar, User as UserIcon
 } from 'lucide-react';
 import AuthModal from './components/customer/AuthModal';
 import MovieDetailPage from './components/customer/MovieDetailPage';
@@ -21,10 +21,10 @@ import MembershipPage from './components/customer/MembershipPage';
 import SupportPage from './components/customer/SupportPage';
 import VnpayResultPage from './components/customer/VnpayResultPage';
 import AuroraAssistant from './components/customer/AuroraAssistant';
+import PwaInstallBanner from './components/customer/PwaInstallBanner';
+import { CUSTOMER_API_URL } from './lib/apiConfig';
 
-const VITE_ENV = (import.meta as ImportMeta & { env?: Record<string, string | undefined> }).env;
-const API_URL = VITE_ENV?.VITE_CUSTOMER_API_URL?.trim()
-  || `${window.location.protocol}//${window.location.hostname}/AURORA%20CINEMA/customer/backend/public/api.php`;
+const API_URL = CUSTOMER_API_URL;
 
 /* ─── DATA ──────────────────────────────────────────────────── */
 
@@ -41,19 +41,8 @@ const COPY = {
 
 type Language = keyof typeof COPY;
 
-function LanguageSwitcher({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
-  const [open, setOpen] = useState(false);
-
-  return <div style={{ position: 'relative' }}>
-    <button type="button" onClick={() => setOpen(value => !value)} aria-haspopup="menu" aria-expanded={open} style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 2px', border: 0, background: 'transparent', color: '#dce8f5', cursor: 'pointer', fontSize: 12 }}>
-      <span>{language === 'vi' ? 'VN' : 'EN'}</span><ChevronDown size={12} style={{ transform: open ? 'rotate(180deg)' : 'none', transition: 'transform .15s' }} />
-    </button>
-    {open && <div role="menu" style={{ position: 'absolute', top: 'calc(100% + 8px)', right: 0, zIndex: 120, minWidth: 132, padding: 5, border: '1px solid #0d1b2e', borderRadius: 8, background: '#0d1b2e', boxShadow: '0 10px 24px rgba(0,0,0,.28)' }}>
-      {([{ key: 'vi', label: 'Tiếng Việt', code: 'VN' }, { key: 'en', label: 'English', code: 'EN' }] as const).map(option => <button key={option.key} type="button" role="menuitem" onClick={() => { onChange(option.key); setOpen(false); }} style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: 0, borderRadius: 5, padding: '8px 9px', background: language === option.key ? '#0d1b2e' : 'transparent', color: language === option.key ? '#f4c04a' : '#dce8f5', cursor: 'pointer', fontSize: 12, textAlign: 'left' }}>
-        <span>{option.label}</span><small style={{ color: '#8aa0b8' }}>{option.code}</small>
-      </button>)}
-    </div>}
-  </div>;
+function LanguageSwitcher() {
+  return <span aria-label="Ngôn ngữ giao diện: Tiếng Việt" style={{ padding: '4px 2px', color: '#dce8f5', fontSize: 12, fontWeight: 700 }}>VN</span>;
 }
 
 const BOTTOM_FEATURES = {
@@ -120,7 +109,7 @@ function normalizeMediaUrl(value: unknown) {
 export default function App() {
   const contentRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const [language, setLanguage] = useState<Language>(() => localStorage.getItem('aurora-language') === 'en' ? 'en' : 'vi');
+  const [language, setLanguage] = useState<Language>('vi');
   const [movieTab, setMovieTab] = useState<'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING'>('NOW_SHOWING');
   const [heroSlide, setHeroSlide] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
@@ -149,6 +138,7 @@ export default function App() {
   const [trailerMovie, setTrailerMovie] = useState<any | null>(null);
   const scheduleDate = getVietnamDate();
   const [showTheaterMenu, setShowTheaterMenu] = useState<boolean>(false);
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
   const [showUserMenu, setShowUserMenu] = useState<boolean>(false);
   const [showAccount, setShowAccount] = useState<boolean>(false);
   const [accountTab, setAccountTab] = useState('info');
@@ -207,12 +197,14 @@ export default function App() {
   }
 
   function scrollContentToTop() {
+    window.scrollTo({ top: 0, behavior: 'auto' });
     contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   function changeLanguage(nextLanguage: Language) {
-    setLanguage(nextLanguage);
-    localStorage.setItem('aurora-language', nextLanguage);
+    void nextLanguage;
+    setLanguage('vi');
+    localStorage.setItem('aurora-language', 'vi');
   }
 
   function requestBooking(movie: any, showtime: any, theater = selectedTheater) {
@@ -564,13 +556,15 @@ export default function App() {
             setAuthMode('login');
           }}
         />
-        <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
+        <div className="aurora-booking-assistant-wrap">
+          <AuroraAssistant apiUrl={API_URL} language={language} user={authUser} page="booking" open={assistantOpen} onOpenChange={setAssistantOpen} onNavigate={handleAssistantNavigate} onMovieSelect={handleAssistantMovie} onShowtimeSelect={handleAssistantShowtime} />
+        </div>
       </>
     );
   }
 
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#eef0f4', fontFamily: "'Inter','Segoe UI',Arial,sans-serif", color: '#0d1b2e' }}>
+    <div className="aurora-app-shell" style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#eef0f4', fontFamily: "'Inter','Segoe UI',Arial,sans-serif", color: '#0d1b2e' }}>
 
       {oauthNotice && (
         <div role="status" style={{ position: 'fixed', top: 18, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, display: 'flex', alignItems: 'center', gap: 9, padding: '11px 17px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #86efac', color: '#166534', boxShadow: '0 12px 30px rgba(13,27,46,.18)', fontSize: 13, fontWeight: 700 }}>
@@ -579,16 +573,16 @@ export default function App() {
       )}
 
       {/* TOP BAR */}
-      <div style={{ flexShrink: 0, background: '#0d1b2e', color: '#c8d6e5' }}>
-        <div style={{ maxWidth: 1320, margin: '0 auto', padding: '6px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, height: 32, boxSizing: 'border-box' }}>
-          <span style={{ color: '#dce8f5' }}>
+      <div className="aurora-topbar" style={{ flexShrink: 0, background: '#0d1b2e', color: '#c8d6e5' }}>
+        <div className="aurora-topbar-inner" style={{ maxWidth: 1320, margin: '0 auto', padding: '6px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 12, height: 32, boxSizing: 'border-box' }}>
+          <span className="aurora-topbar-greeting" style={{ color: '#dce8f5' }}>
             {authMode === 'register'
               ? copy.newAccount
               : authMode === 'login'
               ? copy.accountLogin
               : <>{copy.greeting} <strong>{authUser ? authUser.fullName : copy.notLoggedIn}</strong></>}
           </span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+          <div className="aurora-topbar-meta" style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
             {authMode ? (
               <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
@@ -622,7 +616,7 @@ export default function App() {
                     {copy.register}
                   </button>
                 </div>
-                <LanguageSwitcher language={language} onChange={changeLanguage} />
+                <LanguageSwitcher />
               </div>
             ) : (
               <>
@@ -637,7 +631,7 @@ export default function App() {
                     <Bell size={15} />
                     <span style={{ position: 'absolute', top: -5, right: -5, background: '#e74c3c', color: '#fff', borderRadius: 99, fontSize: 9, minWidth: 14, height: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 3px', fontWeight: 700 }}>3</span>
                   </div>
-                  <LanguageSwitcher language={language} onChange={changeLanguage} />
+                  <LanguageSwitcher />
                 </div>
               </>
             )}
@@ -646,12 +640,20 @@ export default function App() {
       </div>
 
       {/* HEADER */}
-      <header style={{ flexShrink: 0, zIndex: 40, background: '#fff', borderBottom: '1px solid #dde3ec', boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }}>
-        <div style={{ maxWidth: 1320, margin: '0 auto', padding: '0 16px', display: 'flex', alignItems: 'center', gap: 20, height: 64 }}>
-          <div onClick={handleGoHome} style={{ display: 'flex', alignItems: 'center', flexShrink: 0, cursor: 'pointer' }}>
+      <header className="aurora-site-header" style={{ flexShrink: 0, zIndex: 40, background: '#fff', borderBottom: '1px solid #dde3ec', boxShadow: '0 2px 10px rgba(0,0,0,0.08)' }}>
+        <div className="aurora-header-inner" style={{ maxWidth: 1320, margin: '0 auto', padding: '0 16px', display: 'flex', alignItems: 'center', gap: 20, height: 64 }}>
+          <button
+            type="button"
+            className="aurora-mobile-menu-btn"
+            onClick={() => setMobileDrawerOpen(true)}
+            aria-label="Mở menu"
+          >
+            <Menu size={20} color="#0d1b2e" />
+          </button>
+          <div className="aurora-header-logo" onClick={handleGoHome} style={{ display: 'flex', alignItems: 'center', flexShrink: 0, cursor: 'pointer' }}>
             <img src="/aurora-logo.svg" alt="Aurora Cinema" style={{ width: 176, height: 48, objectFit: 'contain' }} />
           </div>
-          <div style={{ position: 'relative' }}>
+          <div className="aurora-header-theater" style={{ position: 'relative' }}>
             <div
               onClick={() => setShowTheaterMenu(!showTheaterMenu)}
               style={{
@@ -735,7 +737,7 @@ export default function App() {
               </div>
             )}
           </div>
-          <nav style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, justifyContent: 'center' }}>
+          <nav className="aurora-header-nav" style={{ display: 'flex', alignItems: 'center', gap: 18, flex: 1, justifyContent: 'center' }}>
             {copy.nav.map((item, i) => {
               const isSelected =
                 (i === 0 && currentPage === 'home' && !authMode && !footerPage && !showAccount && !detailMovie) ||
@@ -780,7 +782,7 @@ export default function App() {
               );
             })}
           </nav>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+          <div className="aurora-header-actions" style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
             <button
               type="button"
               data-aurora-tour="search"
@@ -1195,7 +1197,7 @@ export default function App() {
         <TicketPricingPage language={language} onViewSchedule={handleGoSchedule} />
       ) : (
         <main style={{ maxWidth: 1320, margin: '0 auto', padding: '14px 16px 20px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '230px 1fr 280px', gap: 14 }}>
+            <div className="aurora-home-3col" style={{ display: 'grid', gridTemplateColumns: '230px 1fr 280px', gap: 14 }}>
 
               {/* LEFT SIDEBAR */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -1276,7 +1278,7 @@ export default function App() {
                 {/* Quick Booking */}
                 <div style={{ background: '#fff', borderRadius: 14, padding: '16px 20px', boxShadow: '0 2px 8px rgba(0,0,0,.06)' }}>
                   <h3 style={{ margin: '0 0 12px', fontSize: 14, fontWeight: 900, color: '#0d1b2e', textTransform: 'uppercase' }}>{t('ĐẶT VÉ NHANH', 'QUICK BOOKING')}</h3>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'end' }}>
+                  <div className="aurora-quickbook-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr auto', gap: 10, alignItems: 'end' }}>
                     {[
                       { 
                         label: t('Chọn rạp', 'Choose cinema'), 
@@ -1589,7 +1591,7 @@ export default function App() {
             </div>
 
             {/* BOTTOM FEATURE BAR */}
-            <div style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10 }}>
+            <div className="aurora-bottom-features" style={{ marginTop: 14, display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 10 }}>
               {BOTTOM_FEATURES[language].map(({ icon: Icon, label, sub }) => (
                 <div key={label} style={{ background: '#fff', borderRadius: 12, padding: '13px 14px', display: 'flex', alignItems: 'center', gap: 10, boxShadow: '0 2px 6px rgba(0,0,0,.05)', border: '1px solid #eef0f4', cursor: 'pointer' }}>
                   <div style={{ width: 36, height: 36, borderRadius: 9, background: '#f3f6fa', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -1616,6 +1618,159 @@ export default function App() {
         onConfirm={confirmBooking}
       />}
       {trailerMovie && <TrailerModal movie={trailerMovie} onClose={() => setTrailerMovie(null)} />}
+
+      {/* MOBILE APP DRAWER (< 768px only) */}
+      {mobileDrawerOpen && (
+        <div className="aurora-mobile-drawer-backdrop" onClick={() => setMobileDrawerOpen(false)}>
+          <aside className="aurora-mobile-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="aurora-mobile-drawer-head">
+              <img src="/aurora-logo.svg" alt="Aurora Cinema" style={{ height: 28, width: 'auto' }} />
+              <button type="button" onClick={() => setMobileDrawerOpen(false)} aria-label="Đóng menu">
+                <X size={20} />
+              </button>
+            </div>
+
+            {/* Member summary */}
+            <div className="aurora-mobile-drawer-user">
+              <div className="aurora-mobile-drawer-user-row">
+                <Trophy size={15} color="#f4c04a" />
+                <span>{authUser ? authUser.fullName : copy.notLoggedIn}</span>
+              </div>
+              <small>
+                {copy.member} <strong>{authUser?.membershipLevel || 'STANDARD'}</strong> • <strong>{Number(authUser?.points || 0).toLocaleString('vi-VN')} {copy.points}</strong>
+              </small>
+            </div>
+
+            {/* Theater quick selector */}
+            <div className="aurora-mobile-drawer-section">
+              <div className="aurora-mobile-drawer-label"><MapPin size={13} color="#f4c04a" /> {t('Cụm rạp đang chọn', 'Selected Cinema')}</div>
+              <select
+                value={selectedTheater}
+                onChange={(e) => {
+                  const chosen = theatersList.find((th) => th.name === e.target.value);
+                  setSelectedTheater(e.target.value);
+                  if (chosen?.id) setSelectedTheaterId(chosen.id);
+                }}
+                className="aurora-mobile-drawer-select"
+              >
+                {(theatersList.length > 0 ? theatersList : [{ id: 1, name: selectedTheater }]).map((th) => (
+                  <option key={th.id || th.name} value={th.name}>{th.name}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Full navigation list */}
+            <div className="aurora-mobile-drawer-nav">
+              {[
+                { label: copy.nav[0], fn: handleGoHome, active: currentPage === 'home' && !showAccount && !authMode },
+                { label: copy.nav[1], fn: handleGoSchedule, active: currentPage === 'schedule' },
+                { label: copy.nav[2], fn: handleGoMovies, active: currentPage === 'movies' },
+                { label: copy.nav[3], fn: handleGoTheaters, active: currentPage === 'theaters' },
+                { label: copy.nav[4], fn: handleGoTicketPrices, active: currentPage === 'ticket-prices' },
+                { label: copy.nav[5], fn: handleGoOffers, active: currentPage === 'offers' },
+                { label: copy.nav[6], fn: handleGoMembership, active: currentPage === 'membership' },
+                { label: copy.nav[7], fn: handleGoSupport, active: currentPage === 'support' },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className={item.active ? 'active' : ''}
+                  onClick={() => {
+                    item.fn();
+                    setMobileDrawerOpen(false);
+                  }}
+                >
+                  <span>{item.label}</span>
+                  <ChevronRight size={15} />
+                </button>
+              ))}
+            </div>
+
+            {/* Permanent App install trigger inside Mobile Drawer so user can always install even after closing banner */}
+            {!window.matchMedia?.('(display-mode: standalone)').matches && (
+              <div style={{ padding: '4px 12px 6px' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileDrawerOpen(false);
+                    window.dispatchEvent(new CustomEvent('aurora:open-install-app'));
+                  }}
+                  style={{
+                    width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8,
+                    padding: '10px 12px', borderRadius: 11, border: '1px solid #f4c04a',
+                    background: 'linear-gradient(135deg,#0d1b2e,#183050)', color: '#f4c04a',
+                    fontSize: 12.5, fontWeight: 800, cursor: 'pointer',
+                  }}
+                >
+                  <Smartphone size={15} />
+                  <span>{t('Cài đặt ứng dụng Aurora Cinema', 'Install Aurora Cinema App')}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Language toggle */}
+            <div className="aurora-mobile-drawer-foot">
+              <button type="button" className={language === 'vi' ? 'active' : ''} onClick={() => changeLanguage('vi')}>Tiếng Việt</button>
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {/* MOBILE APP INSTALL BANNER (< 768px only) */}
+      <PwaInstallBanner />
+
+      {/* MOBILE APP BOTTOM TAB BAR (< 768px only, hidden on PC) */}
+      <nav className="aurora-mobile-bottom-nav" aria-label="Điều hướng di động">
+        <button
+          type="button"
+          className={currentPage === 'home' && !showAccount && !authMode && !detailMovie ? 'active' : ''}
+          onClick={handleGoHome}
+        >
+          <Home size={20} />
+          <span>{t('Trang chủ', 'Home')}</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'movies' && !showAccount && !authMode && !footerPage || Boolean(detailMovie) ? 'active' : ''}
+          onClick={handleGoMovies}
+        >
+          <Film size={20} />
+          <span>{t('Phim', 'Movies')}</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'schedule' && !showAccount && !authMode && !footerPage && !detailMovie ? 'active' : ''}
+          onClick={handleGoSchedule}
+        >
+          <Calendar size={20} />
+          <span>{t('Lịch chiếu', 'Showtimes')}</span>
+        </button>
+        <button
+          type="button"
+          className={currentPage === 'offers' && !showAccount && !authMode && !footerPage && !detailMovie ? 'active' : ''}
+          onClick={handleGoOffers}
+        >
+          <Gift size={20} />
+          <span>{t('Ưu đãi', 'Offers')}</span>
+        </button>
+        <button
+          type="button"
+          className={showAccount || Boolean(authMode) ? 'active' : ''}
+          onClick={() => {
+            if (authUser) {
+              setAuthMode(null);
+              setDetailMovie(null);
+              setFooterPage(null);
+              setShowAccount(true);
+            } else {
+              setAuthMode('login');
+            }
+          }}
+        >
+          <UserIcon size={20} />
+          <span>{authUser ? t('Tài khoản', 'Account') : t('Đăng nhập', 'Sign in')}</span>
+        </button>
+      </nav>
     </div>
   );
 }
@@ -1623,8 +1778,8 @@ export default function App() {
 function SiteFooter({ language, onNavigate }: { language: Language; onNavigate: (page: 'faq' | 'booking-guide' | 'privacy' | 'terms') => void }) {
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
   return (
-    <footer style={{ background: '#0d1b2e', color: '#e2e8f0', borderTop: '3px solid #f4c04a', padding: '16px 20px 10px' }}>
-      <div style={{ maxWidth: 1320, margin: '0 auto', display: 'grid', gridTemplateColumns: '1.45fr .9fr 1.1fr .9fr', gap: 20, alignItems: 'start' }}>
+    <footer className="aurora-site-footer" style={{ background: '#0d1b2e', color: '#e2e8f0', borderTop: '3px solid #f4c04a', padding: '16px 20px 10px' }}>
+      <div className="aurora-footer-grid" style={{ maxWidth: 1320, margin: '0 auto', display: 'grid', gridTemplateColumns: '1.45fr .9fr 1.1fr .9fr', gap: 20, alignItems: 'start' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
             <div style={{ width: 150, height: 40, display: 'flex', alignItems: 'center', padding: '4px 9px', boxSizing: 'border-box', borderRadius: 8, background: '#fff' }}>

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 import {
   CalendarDays, ChevronLeft, ChevronRight, Clock3, Film, MapPin, Pause, Play, Search,
   SlidersHorizontal, Sparkles, Ticket, Users, X,
 } from 'lucide-react';
 
-const API_URL = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API_URL = CUSTOMER_API_URL;
 
 export type Movie = {
   id: number;

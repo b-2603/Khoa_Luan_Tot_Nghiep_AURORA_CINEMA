@@ -16,8 +16,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import AutoPaymentTicketStep, { type ActiveOnlinePayment } from './AutoPaymentTicketStep';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig';
 
-const API = 'http://localhost/AURORA%20CINEMA/customer/backend/public/api.php';
+const API = CUSTOMER_API_URL;
 const HOLD_SECONDS = 600; // 10 phút giữ ghế
 
 /* ─────────────────────────────── Types ─────────────────────────────── */
@@ -487,6 +488,19 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   const [timeLeft, setTimeLeft] = useState(HOLD_SECONDS);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const loadedShowtimeIdRef = useRef<number | null>(null);
+  const bookingBodyRef = useRef<HTMLDivElement | null>(null);
+  const bookingMainRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    if (bookingBodyRef.current) bookingBodyRef.current.scrollTop = 0;
+    if (bookingMainRef.current) bookingMainRef.current.scrollTop = 0;
+    const raf = requestAnimationFrame(() => {
+      if (bookingBodyRef.current) bookingBodyRef.current.scrollTop = 0;
+      if (bookingMainRef.current) bookingMainRef.current.scrollTop = 0;
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [step]);
 
   const selectedSeats = seats.filter(s => selectedSeatIds.includes(s.id));
   const ticketPrice = Number(selectedShowtime?.ticket_price || 0);
@@ -772,8 +786,9 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     <div style={{ height:'100vh', minHeight:'100vh', maxHeight:'100dvh', overflow:'hidden', background:'#f8fafc', fontFamily:"'Inter','Segoe UI',Arial,sans-serif", display:'flex', flexDirection:'column' }}>
 
       {/* ── TOP HEADER ── */}
-      <div style={{ position:'relative', zIndex:102, background:'linear-gradient(90deg, #0d1b2e, #0d1b2e 50%, #0d1b2e)', color:'#dce8f5', padding:'0 24px', height:56, display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0, borderBottom:'1px solid rgba(244,192,74,0.2)', boxShadow:'0 2px 10px rgba(0,0,0,0.15)' }}>
+      <div className="aurora-booking-topbar" style={{ position:'relative', zIndex:102, background:'linear-gradient(90deg, #0d1b2e, #0d1b2e 50%, #0d1b2e)', color:'#dce8f5', padding:'0 24px', height:56, display:'flex', alignItems:'center', justifyContent:'space-between', flexShrink:0, borderBottom:'1px solid rgba(244,192,74,0.2)', boxShadow:'0 2px 10px rgba(0,0,0,0.15)' }}>
         <button
+          className="aurora-booking-back-btn"
           onClick={handleGoBack}
           style={{
             display:'flex', alignItems:'center', gap:8,
@@ -801,14 +816,14 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
             : t('Quay lại', 'Back', lang)}
         </button>
 
-        <div style={{ display:'flex', alignItems:'center', gap:10 }}>
-          <img src="/aurora-logo.svg" alt="Aurora Cinema" style={{ height:32, objectFit:'contain' }} onError={e => { (e.target as HTMLImageElement).style.display='none'; }} />
+        <div className="aurora-booking-brand" style={{ display:'flex', alignItems:'center', gap:10 }}>
+          <img className="aurora-booking-brand-logo" src="/aurora-logo.svg" alt="Aurora Cinema" style={{ height:32, objectFit:'contain' }} onError={e => { (e.target as HTMLImageElement).style.display='none'; }} />
           <span style={{ fontSize:14, fontWeight:800, color:'#f4c04a', display:'flex', alignItems:'center', gap:6, letterSpacing:0.5 }}>
             <Ticket size={16} /> {t('ĐẶT VÉ XEM PHIM','MOVIE BOOKING',lang)}
           </span>
         </div>
 
-        <div style={{ fontSize:12.5, color:'#94a3b8' }}>
+        <div className="aurora-booking-user" style={{ fontSize:12.5, color:'#94a3b8' }}>
           {user ? (
             <span style={{ color:'#f4c04a', fontWeight:600, display:'flex', alignItems:'center', gap:5, background:'rgba(244,192,74,0.12)', padding:'4px 10px', borderRadius:99, border:'1px solid rgba(244,192,74,0.25)' }}>
               👤 {user.fullName}
@@ -820,9 +835,9 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
       </div>
 
       {/* ── BREADCRUMB + STEP BAR ── */}
-      <div style={{ position:'relative', zIndex:101, flexShrink:0, background:'#ffffff', borderBottom:'1px solid #e2e8f0', padding:'12px 24px', boxShadow:'0 4px 12px rgba(15,23,42,0.06)' }}>
+      <div className="aurora-booking-stepbar-wrap" style={{ position:'relative', zIndex:101, flexShrink:0, background:'#ffffff', borderBottom:'1px solid #e2e8f0', padding:'12px 24px', boxShadow:'0 4px 12px rgba(15,23,42,0.06)' }}>
         {/* Breadcrumb */}
-        <div style={{ display:'flex', alignItems:'center', gap:6, fontSize:12, color:'#94a3b8', marginBottom:12, flexWrap:'wrap' }}>
+        <div className="aurora-booking-breadcrumb" style={{ display:'flex', alignItems:'center', gap:6, fontSize:12, color:'#94a3b8', marginBottom:12, flexWrap:'wrap' }}>
           <span onClick={onClose} style={{ cursor:'pointer', color:'#64748b', fontWeight:500 }}>{t('Trang chủ','Home',lang)}</span>
           <ChevronRight size={13} />
           <span onClick={() => goStep(1)} style={{ cursor: step > 1 ? 'pointer' : 'default', color: step === 1 ? '#0d1b2e' : '#64748b', fontWeight: step === 1 ? 700 : 500 }}>
@@ -860,10 +875,10 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
       </div>
 
       {/* ── MAIN CONTENT ── */}
-      <div style={{ flex:1, minHeight:0, display:'flex', overflow:'hidden', maxWidth:'100%' }}>
+      <div ref={bookingBodyRef} className="aurora-booking-body" style={{ flex:1, minHeight:0, display:'flex', overflow:'hidden', maxWidth:'100%' }}>
 
         {/* LEFT: nội dung theo bước */}
-        <main style={{ flex:1, minWidth:0, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', padding:'24px 28px' }}>
+        <main ref={bookingMainRef} className="aurora-booking-main" style={{ flex:1, minWidth:0, minHeight:0, overflowY:'auto', overscrollBehavior:'contain', padding:'24px 28px' }}>
 
           {/* ─── BƯỚC 4: THANH TOÁN QR TỰ ĐỘNG & VÉ ĐIỆN TỬ ─── */}
           {step === 4 && activePayment && activeBooking && (
@@ -1172,13 +1187,15 @@ function SeatStep({ lang, movie, showtime, theater, seats, seatsLoading, seatRow
       </div>
 
       {/* Live availability strip — values come from aurora_db.showtime_seats */}
-      <div style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr) auto auto', gap:10, alignItems:'center', marginBottom:16, padding:'13px 16px', borderRadius:14, background:'linear-gradient(135deg,#0d1b2e,#0d1b2e)', boxShadow:'0 9px 24px rgba(13,27,46,.13)' }}>
+      <div className="aurora-seat-live-strip" style={{ display:'grid', gridTemplateColumns:'minmax(0,1fr) auto', gap:12, alignItems:'center', marginBottom:16, padding:'13px 16px', borderRadius:14, background:'linear-gradient(135deg,#0d1b2e,#142742)', boxShadow:'0 9px 24px rgba(13,27,46,.13)' }}>
         <div style={{ minWidth:0 }}>
           <div style={{ display:'flex', alignItems:'center', gap:7, color:'#f4c04a', fontSize:11, fontWeight:900, letterSpacing:.7 }}><span style={{ width:8, height:8, borderRadius:'50%', background:'#2dd47b', boxShadow:'0 0 0 4px rgba(45,212,123,.16)' }} /> {t('SƠ ĐỒ GHẾ TRỰC TUYẾN', 'LIVE SEAT MAP', lang)}</div>
           <div style={{ color:'#c7d6e8', fontSize:11.5, marginTop:5 }}>{t('Ghế được đồng bộ và giữ tạm thời trên hệ thống Aurora.', 'Seats sync and are temporarily held by Aurora.', lang)}</div>
         </div>
-        <div style={{ borderLeft:'1px solid rgba(255,255,255,.15)', paddingLeft:14, textAlign:'right' }}><b style={{ display:'block', color:'#fff', fontSize:17 }}>{availableSeatCount}</b><span style={{ color:'#a8c0d9', fontSize:10 }}>{t('ghế còn trống','available',lang)}</span></div>
-        <div style={{ borderLeft:'1px solid rgba(255,255,255,.15)', paddingLeft:14, textAlign:'right' }}><b style={{ display:'block', color:'#f4c04a', fontSize:17 }}>{selectedSeatCount}</b><span style={{ color:'#a8c0d9', fontSize:10 }}>{t('đang giữ','held',lang)}</span></div>
+        <div className="aurora-seat-live-stats" style={{ display:'flex', alignItems:'center', gap:14 }}>
+          <div style={{ borderLeft:'1px solid rgba(255,255,255,.15)', paddingLeft:14, textAlign:'right' }}><b style={{ display:'block', color:'#fff', fontSize:17 }}>{availableSeatCount}</b><span style={{ color:'#a8c0d9', fontSize:10 }}>{t('ghế còn trống','available',lang)}</span></div>
+          <div style={{ borderLeft:'1px solid rgba(255,255,255,.15)', paddingLeft:14, textAlign:'right' }}><b style={{ display:'block', color:'#f4c04a', fontSize:17 }}>{selectedSeatCount}</b><span style={{ color:'#a8c0d9', fontSize:10 }}>{t('đang giữ','held',lang)}</span></div>
+        </div>
       </div>
 
       <section className="aurora-seat-map" aria-label={t('Sơ đồ ghế phòng chiếu','Cinema seating map',lang)}>

@@ -74,9 +74,9 @@ const WELCOME: Record<Language, string> = {
 
 const POSE_MOTIONS: Record<MascotPose, AuroraBehavior> = { wave: 'wave', advisor: 'point', thinking: 'think', intro: 'clap', notify: 'announce', thanks: 'heart' };
 const POSE_EXPRESSIONS: Record<MascotPose, AuroraExpression> = { wave: 'happy', advisor: 'focused', thinking: 'thinking', intro: 'excited', notify: 'surprised', thanks: 'love' };
-const MASCOT_3D_SIZE_CHAT   = 68;
-const MASCOT_3D_SIZE_BUTTON = 150;
-const MASCOT_3D_SIZE_TOUR   = 150;
+const MASCOT_3D_SIZE_CHAT   = 50;
+const MASCOT_3D_SIZE_BUTTON = 82;
+const MASCOT_3D_SIZE_TOUR   = 130;
 const IDLE_POSES: MascotPose[] = ['wave', 'thinking', 'intro', 'notify', 'thanks'];
 
 const PAGE_EXPRESSIONS: Record<string, AuroraExpression[]> = {
@@ -445,11 +445,11 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
       </section>
     </div>}
 
-    <aside className={`aurora-assistant ${open ? 'is-open' : ''} ${mascotDragging ? 'is-dragging' : ''}`} style={!open && mascotPosition ? { left: mascotPosition.x, top: mascotPosition.y, right: 'auto', bottom: 'auto' } : undefined} aria-live="polite">
+    <aside className={`aurora-assistant ${open ? 'is-open' : ''}`} aria-live="polite">
       {!open && <>
         {showTeaser && <button type="button" className="aurora-assistant-teaser" onClick={openAssistant}><b>{language === 'vi' ? 'Bạn muốn xem phim gì?' : 'What would you like to watch?'}</b><span>{language === 'vi' ? 'Aurora giúp bạn chọn trong vài giây' : 'Aurora can help in seconds'}</span></button>}
         <span className="aurora-assistant-orbit star-one">✦</span><span className="aurora-assistant-orbit star-two">✦</span>
-        <button ref={mascotButtonRef} type="button" className={`aurora-mascot-button ${mascotPressed ? 'is-pressed' : ''}`} onPointerEnter={handleMascotEnter} onPointerLeave={handleMascotLeave} onPointerDown={handleMascotPointerDown} onPointerMove={handleMascotPointerMove} onPointerUp={finishMascotDrag} onPointerCancel={finishMascotDrag} onClick={handleMascotClick} aria-label={language === 'vi' ? 'Kéo để di chuyển hoặc bấm để mở trợ lý Aurora' : 'Drag to move or click to open Aurora assistant'} aria-expanded={open} aria-controls="aurora-ai-panel">
+        <button ref={mascotButtonRef} type="button" className="aurora-mascot-button" onPointerEnter={handleMascotEnter} onPointerLeave={handleMascotLeave} onClick={openAssistant} aria-label={language === 'vi' ? 'Mở trợ lý Aurora' : 'Open Aurora assistant'} aria-expanded={open} aria-controls="aurora-ai-panel">
           <span className="aurora-online-dot" />
           <span className="aurora-mascot-stage"><AuroraMascot3D expression={expression} pose={POSE_MOTIONS[mascotPose]} talking={loading} interactive size={MASCOT_3D_SIZE_BUTTON} config={mascotConfig} /></span>
           <span className="aurora-pose-status">{poseStatus}</span>

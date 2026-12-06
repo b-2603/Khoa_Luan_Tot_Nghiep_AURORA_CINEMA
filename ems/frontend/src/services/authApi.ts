@@ -1,6 +1,7 @@
 import { User, Role, Department } from '../types';
 import { getUsers, addUser, setCurrentUser } from './storage';
 import { INITIAL_USERS } from './mockData';
+import { API_BASE_URL } from './apiClient';
 
 export interface RegisterPayload {
   name: string;
@@ -33,7 +34,7 @@ export interface AuthResponse {
 export async function registerUserApi(payload: RegisterPayload): Promise<AuthResponse> {
   // 1. Thử ghi trực tiếp vào MySQL qua Backend API
   try {
-    const res = await fetch('http://localhost:8000/api/v1/auth/register', {
+    const res = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -46,7 +47,7 @@ export async function registerUserApi(payload: RegisterPayload): Promise<AuthRes
         const mappedUser: User = {
           id: `usr-${u.id}`,
           staffCode: u.phone || u.staff_code,
-          name: u.name,
+          name: String(u.name || '').replace(/\s*\(Training Manager\)/i, ' (Quản lý Đào tạo)'),
           email: u.email,
           role: u.role,
           department: u.department,
@@ -54,7 +55,10 @@ export async function registerUserApi(payload: RegisterPayload): Promise<AuthRes
           phone: u.phone,
           joinDate: u.join_date,
           status: u.status,
-          performanceScore: u.performance_score
+          performanceScore: u.performance_score,
+          bankName: u.bank_name || 'MB Bank',
+          bankAccountNo: u.bank_account_no || '',
+          bankAccountName: u.bank_account_name || ''
         };
         addUser(mappedUser);
         setCurrentUser(mappedUser);
@@ -124,7 +128,7 @@ export async function loginUserApi(payload: LoginPayload): Promise<AuthResponse>
 
   // 1. Thử xác thực trực tiếp qua MySQL Backend nếu có
   try {
-    const res = await fetch('http://localhost:8000/api/v1/auth/login', {
+    const res = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -135,40 +139,45 @@ export async function loginUserApi(payload: LoginPayload): Promise<AuthResponse>
         phone: identifier,
         password: inputPass
       }),
-      signal: AbortSignal.timeout(3000)
+      signal: AbortSignal.timeout(8000)
     });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.user) {
-        const u = data.user;
-        const mappedUser: User = {
-          id: `usr-${u.id}`,
-          staffCode: u.phone || u.staff_code,
-          name: u.name,
-          email: u.email,
-          role: u.role,
-          department: u.department,
-          avatar: u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-          phone: u.phone,
-          joinDate: u.join_date,
-          status: u.status,
-          performanceScore: u.performance_score
-        };
-        // Update local storage so rest of UI has latest data
-        const localUsers = getUsers();
-        if (!localUsers.some(lu => lu.staffCode === mappedUser.staffCode || lu.email === mappedUser.email)) {
-          addUser(mappedUser);
-        }
-        setCurrentUser(mappedUser);
-        return {
-          success: true,
-          message: data.message || `Đăng nhập thành công! Xin chào ${mappedUser.name}`,
-          user: mappedUser,
-          token: data.token || `AURORA_AUTH_TOKEN_${Date.now()}`
-        };
+    const data = await res.json().catch(() => null);
+    if (res.ok && data?.user) {
+      const u = data.user;
+      const mappedUser: User = {
+        id: `usr-${u.id}`,
+        staffCode: u.phone || u.staff_code,
+        name: String(u.name || '').replace(/\s*\(Training Manager\)/i, ' (Quản lý Đào tạo)'),
+        email: u.email,
+        role: u.role,
+        department: u.department,
+        avatar: u.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+        phone: u.phone,
+        joinDate: u.join_date,
+        status: u.status,
+        performanceScore: u.performance_score,
+        bankName: u.bank_name || 'MB Bank',
+        bankAccountNo: u.bank_account_no || '',
+        bankAccountName: u.bank_account_name || ''
+      };
+      // Update local storage so rest of UI has latest data
+      const localUsers = getUsers();
+      if (!localUsers.some(lu => lu.staffCode === mappedUser.staffCode || lu.email === mappedUser.email)) {
+        addUser(mappedUser);
       }
-    } else {
-      console.warn(`[AuthApi] Backend returned ${res.status}, falling back to LocalStorage auth`);
+      setCurrentUser(mappedUser);
+      return {
+        success: true,
+        message: data.message || `Đăng nhập thành công! Xin chào ${mappedUser.name}`,
+        user: mappedUser,
+        token: data.token || `AURORA_AUTH_TOKEN_${Date.now()}`
+      };
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 404) {
+      return {
+        success: false,
+        message: data?.message || 'Sai tài khoản hoặc mật khẩu. Vui lòng kiểm tra lại.'
+      };
     }
   } catch (e) {
     console.warn('[AuthApi] Backend offline, falling back to local storage auth');
@@ -204,7 +213,7 @@ export async function loginUserApi(payload: LoginPayload): Promise<AuthResponse>
     const newStaffUser: User = {
       id: `usr-${Date.now()}`,
       staffCode: phoneClean,
-      name: `Nhân Viên (${phoneClean})`,
+      name: 'Nhân viên Aurora',
       email: `${phoneClean}@auroracinema.vn`,
       role: 'staff',
       department: 'Vé & Chăm sóc Khách hàng',
@@ -241,7 +250,7 @@ export async function loginUserApi(payload: LoginPayload): Promise<AuthResponse>
   if (!isPassValid) {
     return {
       success: false,
-      message: 'Mật khẩu không chính xác. Mật khẩu khởi tạo mặc định là 8888.'
+      message: 'Mật khẩu không đúng với tài khoản này. Nếu chưa biết mật khẩu hoặc mật khẩu đã được đổi, vui lòng liên hệ Quản lý nhân sự để đặt lại.'
     };
   }
 
@@ -268,7 +277,7 @@ export async function changePasswordApi(
 
   // 1. Gửi lên MySQL Backend
   try {
-    const res = await fetch('http://localhost:8000/api/v1/auth/change-password', {
+    const res = await fetch(`${API_BASE_URL}/auth/change-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
-
-const CUSTOMER_BACKEND_ORIGIN = 'http://localhost';
+import { CUSTOMER_BACKEND_ORIGIN } from '../../lib/apiConfig';
 
 function normalizeAvatarUrl(value?: string | null) {
-  const url = String(value || '').trim();
+  let url = String(value || '').trim();
   if (!url) return '';
+  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+    url = url.replace(/^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/AURORA(?:%20| )CINEMA\//i, `${window.location.origin}/`);
+  }
   if (/^(https?:|data:|blob:)/i.test(url)) return url;
   try {
     return new URL(url, CUSTOMER_BACKEND_ORIGIN).toString();

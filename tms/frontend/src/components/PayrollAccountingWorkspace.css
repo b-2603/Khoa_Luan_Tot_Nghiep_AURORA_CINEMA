@@ -1,0 +1,747 @@
+.tms-payroll {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  color: #14213d;
+}
+
+/* ═══ HERO HEADER (đồng bộ EmsAttendanceWorkspace) ═══ */
+.tms-payroll-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border: 1px solid #dfe7f3;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #ffffff 40%, #f2f7ff 100%);
+  box-shadow: 0 8px 26px rgba(21, 45, 85, 0.055);
+}
+
+.tms-payroll-hero-left {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+}
+
+.tms-payroll-hero-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border-radius: 15px;
+  color: #fbbf24;
+  background: linear-gradient(145deg, #0f172a, #1e3a8a);
+  box-shadow: 0 9px 18px rgba(15, 23, 42, 0.22);
+}
+
+.tms-payroll-hero-eyebrow {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #2563eb;
+}
+
+.tms-payroll-hero h1 {
+  margin: 2px 0 3px;
+  font-size: 21px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #0f172a;
+}
+
+.tms-payroll-hero p {
+  margin: 0;
+  font-size: 13px;
+  color: #64748b;
+}
+
+.tms-payroll-months {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.tms-payroll-months-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.tms-payroll-month-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tms-payroll-month-chip:hover {
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+.tms-payroll-month-chip.active {
+  border-color: #0f172a;
+  background: #0f172a;
+  color: #fbbf24;
+}
+
+.tms-payroll-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tms-payroll-switcher {
+  display: inline-flex;
+  align-items: center;
+  background: #f8fafc;
+  border: 1px solid #d6dfeb;
+  border-radius: 11px;
+  padding: 3px;
+}
+
+.tms-payroll-switcher button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  background: transparent;
+  color: #334155;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.tms-payroll-switcher button:hover {
+  background: #e2e8f0;
+}
+
+.tms-payroll-switcher span {
+  padding: 0 11px;
+  font-weight: 800;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.tms-payroll-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.tms-payroll-btn-outline {
+  border: 1px solid #d6dfeb;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.tms-payroll-btn-outline:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.tms-payroll-btn-payall {
+  border: 1px solid #059669;
+  background: linear-gradient(135deg, #059669, #047857);
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(5, 150, 105, 0.22);
+}
+
+.tms-payroll-btn-payall:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.tms-payroll-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* ═══ 4 KPI CARDS ═══ */
+.tms-payroll-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.tms-payroll-stat {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 16px 18px;
+  border: 1px solid #e3e9f2;
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: 0 4px 15px rgba(31, 48, 74, 0.04);
+}
+
+.tms-payroll-stat-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 13px;
+}
+
+.tms-payroll-stat-icon.is-navy {
+  color: #1d4ed8;
+  background: #eaf2ff;
+}
+
+.tms-payroll-stat-icon.is-amber {
+  color: #b45309;
+  background: #fff3dd;
+}
+
+.tms-payroll-stat-icon.is-green {
+  color: #059669;
+  background: #e6f8ef;
+}
+
+.tms-payroll-stat-icon.is-rose {
+  color: #be123c;
+  background: #ffeef2;
+}
+
+.tms-payroll-stat-icon.is-indigo {
+  color: #4338ca;
+  background: #eef2ff;
+}
+
+.tms-payroll-stat-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.tms-payroll-stat-body small {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #64748b;
+}
+
+.tms-payroll-stat-body strong {
+  font-size: 20px;
+  font-weight: 900;
+  line-height: 1.2;
+  margin: 3px 0 2px;
+  color: #0f172a;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tms-payroll-stat-body em {
+  font-style: normal;
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ═══ BANNER CẢNH BÁO THIẾU STK ═══ */
+.tms-payroll-bank-alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: linear-gradient(90deg, #fffbeb, #fef3c7);
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  font-size: 12.5px;
+}
+
+.tms-payroll-bank-alert-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tms-payroll-bank-alert button {
+  border: 1px solid #f59e0b;
+  background: #ffffff;
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.tms-payroll-bank-alert button:hover {
+  background: #fef3c7;
+}
+
+/* ═══ PANEL BẢNG LƯƠNG ═══ */
+.tms-payroll-panel {
+  border: 1px solid #dfe6f0;
+  border-radius: 18px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 8px 28px rgba(22, 42, 73, 0.055);
+}
+
+.tms-payroll-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 18px;
+  background: #f9fbfe;
+  border-bottom: 1px solid #e5ebf3;
+}
+
+.tms-payroll-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 240px;
+  flex: 0 1 310px;
+}
+
+.tms-payroll-search svg {
+  position: absolute;
+  left: 11px;
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.tms-payroll-search input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px 0 34px;
+  border: 1px solid #d6dfeb;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 12.5px;
+  outline: none;
+}
+
+.tms-payroll-search input:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+
+.tms-payroll-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tms-payroll-tab {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid #d6dfeb;
+  background: #ffffff;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tms-payroll-tab:hover {
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+.tms-payroll-tab.active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.tms-payroll-tab.is-warn.active {
+  background: #b91c1c;
+  border-color: #b91c1c;
+  color: #ffffff;
+}
+
+/* ═══ TABLE ═══ */
+.tms-payroll-table-wrap {
+  overflow-x: auto;
+}
+
+.tms-payroll-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 1060px;
+}
+
+.tms-payroll-table th {
+  padding: 12px 14px;
+  text-align: left;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #64748b;
+  background: #f7f9fc;
+  border-bottom: 1px solid #e6ebf2;
+  white-space: nowrap;
+}
+
+.tms-payroll-table th.is-num,
+.tms-payroll-table td.is-num {
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.tms-payroll-table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid #edf1f5;
+  vertical-align: middle;
+  font-size: 12.5px;
+  color: #30415b;
+}
+
+.tms-payroll-table tbody tr:hover {
+  background: #fafcff;
+}
+
+.tms-payroll-emp {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 195px;
+}
+
+.tms-payroll-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, #e4edfc, #f2f6fd);
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.tms-payroll-emp-name {
+  font-weight: 700;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+.tms-payroll-emp-sub {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+}
+
+.tms-payroll-bank-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 185px;
+}
+
+.tms-payroll-bank-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tms-payroll-bank-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.tms-payroll-bank-no {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 800;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.tms-payroll-bank-holder {
+  font-size: 11px;
+  color: #64748b;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+
+.tms-payroll-bank-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+  font-size: 11px;
+  font-weight: 700;
+  width: fit-content;
+}
+
+.tms-payroll-bank-hint {
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.tms-payroll-net {
+  font-weight: 900;
+  font-size: 13.5px;
+  color: #0f172a;
+}
+
+.tms-payroll-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tms-payroll-status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.tms-payroll-status.is-draft {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.tms-payroll-status.is-approved {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.tms-payroll-status.is-paid {
+  background: #ecfdf5;
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+}
+
+.tms-payroll-paid-meta {
+  font-size: 10.5px;
+  color: #059669;
+  margin-top: 4px;
+}
+
+.tms-payroll-evidence-link {
+  display: inline-block;
+  margin-left: 5px;
+  color: #2563eb;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.tms-payroll-actions-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.tms-payroll-qr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 31px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tms-payroll-qr-btn:hover {
+  background: #e0e7ff;
+}
+
+.tms-payroll-pay-btn {
+  height: 31px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 0;
+  background: #059669;
+  color: #ffffff;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.tms-payroll-pay-btn.is-draft {
+  background: #334155;
+}
+
+.tms-payroll-pay-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.tms-payroll-pay-btn:disabled {
+  background: #f1f5f9;
+  color: #94a3b8;
+  border: 1px solid #e2e8f0;
+  cursor: not-allowed;
+}
+
+.tms-payroll-empty {
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 36px 20px;
+  text-align: center;
+  color: #64748b;
+}
+
+.tms-payroll-empty strong {
+  color: #1e293b;
+  font-size: 15px;
+}
+
+.tms-payroll-empty span {
+  font-size: 12.5px;
+  max-width: 460px;
+}
+
+/* ═══ MODAL VIETQR ═══ */
+.tms-payroll-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1200;
+  padding: 16px;
+}
+
+.tms-payroll-modal {
+  background: #ffffff;
+  border-radius: 20px;
+  max-width: 430px;
+  width: 100%;
+  padding: 22px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+  border: 1px solid #e2e8f0;
+}
+
+.tms-payroll-payment-proof {
+  display: grid;
+  gap: 7px;
+  margin-top: 16px;
+  padding: 13px;
+  border: 1px solid #dbe5f0;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+
+.tms-payroll-payment-proof label {
+  margin-top: 4px;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.tms-payroll-payment-proof label strong {
+  color: #dc2626;
+}
+
+.tms-payroll-payment-proof input:not([type='file']) {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
+  font-size: 12px;
+}
+
+.tms-payroll-payment-proof input[type='file'] {
+  width: 100%;
+  padding: 7px;
+  border: 1px dashed #94a3b8;
+  border-radius: 8px;
+  background: #fff;
+  color: #475569;
+  font-size: 11px;
+}
+
+.tms-payroll-payment-proof small {
+  color: #64748b;
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.tms-payroll-payment-proof .tms-payroll-proof-warning {
+  color: #b45309;
+  font-weight: 700;
+}
+
+@media (max-width: 1100px) {
+  .tms-payroll-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .tms-payroll-hero {
+    padding: 16px;
+  }
+  .tms-payroll-stats {
+    grid-template-columns: 1fr;
+  }
+}
+

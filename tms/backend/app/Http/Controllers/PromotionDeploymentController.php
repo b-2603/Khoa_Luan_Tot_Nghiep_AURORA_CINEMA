@@ -44,12 +44,18 @@ class PromotionDeploymentController
     {
         global $requestMethod;
         $user=requireAdmin();$role=AdminController::normalizeRole($user['role']);
-        if(!in_array($role,array('cinema_admin','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Chức năng này dành cho Admin Rạp và Admin Tổng.'),403);
+        if(!in_array($role,array('cinema_admin','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Chức năng này dành cho Quản lý rạp và Quản lý tổng.'),403);
         $this->ensureSchema();
         $theaterId=$role==='super_admin'&&isset($_GET['theater_id'])?(int)$_GET['theater_id']:(int)$user['theater_id'];
         if($theaterId<1)jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp vận hành.'),422);
         if((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id={$theaterId}")!==1)jsonResponse(array('success'=>false,'message'=>'Rạp không tồn tại trong aurora_db.'),404);
         if($requestMethod==='GET') {
+            $this->db->query("INSERT IGNORE INTO promotion_theater_deployments (promotion_id, voucher_id, theater_id, status, pos_button_color, created_at, updated_at)
+                SELECT p.id, p.voucher_id, t.id, 'pending', COALESCE(NULLIF(p.theme_color,''),'#D99A1B'), NOW(), NOW()
+                FROM marketing_promotions p
+                INNER JOIN vouchers v ON v.id = p.voucher_id
+                CROSS JOIN theaters t
+                WHERE p.approval_status = 'approved' AND p.publication_status = 'published' AND p.voucher_id > 0 AND v.status = 'active'");
             $where="d.theater_id={$theaterId}";
             if(!empty($_GET['status'])&&in_array($_GET['status'],array('pending','received','active','paused'),true))$where.=" AND d.status='".$this->db->real_escape_string($_GET['status'])."'";
             if(!empty($_GET['q'])){$q=$this->db->real_escape_string(trim((string)$_GET['q']));$where.=" AND (p.name LIKE '%{$q}%' OR p.promotion_code LIKE '%{$q}%')";}
