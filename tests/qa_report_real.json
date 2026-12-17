@@ -1,0 +1,173 @@
+{
+  "executed_at": "2026-12-17 18:27:29",
+  "base_url": "https://auroracinema.io.vn",
+  "passed": 15,
+  "total": 15,
+  "results": [
+    {
+      "id": "LIVE-CUST-01",
+      "subsystem": "Customer",
+      "name": "Trang chủ Customer Website (SPA)",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/",
+      "http": 200,
+      "ms": 100,
+      "passed": true,
+      "snippet": "<!DOCTYPE html> <html lang=\"vi\"> <head> <meta charset=\"UTF-8\" /> <link rel=\"icon\" type=\"image/svg+xml\" href=\"d..."
+    },
+    {
+      "id": "LIVE-CUST-02",
+      "subsystem": "Customer",
+      "name": "API Danh sách phim (lọc phim khóa)",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+      "http": 200,
+      "ms": 88,
+      "passed": true,
+      "snippet": "{\"serverTime\":\"2026-12-17 18:27:29\",\"movies\":[{\"id\":10,\"title\":\"Kraven: Th\\u1ee3 S\\u0103n Th\\u1ee7 L\\u0129nh\",..."
+    },
+    {
+      "id": "LIVE-CUST-03",
+      "subsystem": "Customer",
+      "name": "API Danh sách cụm rạp & chi nhánh",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+      "http": 200,
+      "ms": 99,
+      "passed": true,
+      "snippet": "{\"theaters\":[{\"id\":3,\"name\":\"Aurora Landmark 81\",\"address\":\"T\\u1ea7ng B1, Vincom Landmark 81, 208 Nguy\\u1ec5n ..."
+    },
+    {
+      "id": "LIVE-SEC-01",
+      "subsystem": "Security",
+      "name": "Kiểm thử SQL Injection tại API Tìm kiếm phim",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movie_search&q=%27%20OR%20%271%27%3D%271",
+      "http": 200,
+      "ms": 101,
+      "passed": true,
+      "snippet": "{\"movies\":[]}"
+    },
+    {
+      "id": "LIVE-TMS-01",
+      "subsystem": "TMS",
+      "name": "Cổng Quản trị chuỗi rạp TMS (SPA)",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/tms/",
+      "http": 200,
+      "ms": 103,
+      "passed": true,
+      "snippet": "<!doctype html> <html lang=\"vi\"> <head> <meta charset=\"UTF-8\" /> <meta name=\"viewport\" content=\"width=device-w..."
+    },
+    {
+      "id": "LIVE-TMS-02",
+      "subsystem": "TMS",
+      "name": "Kiểm thử RBAC: Chặn truy cập kho phim TMS khi chưa đăng nhập",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+      "http": 401,
+      "ms": 87,
+      "passed": true,
+      "snippet": "{\"success\":false,\"message\":\"Vui l\\u00f2ng \\u0111\\u0103ng nh\\u1eadp t\\u00e0i kho\\u1ea3n qu\\u1ea3n tr\\u1ecb TMS...."
+    },
+    {
+      "id": "LIVE-TMS-03",
+      "subsystem": "TMS",
+      "name": "Kiểm thử bảo vệ API Khóa phim khi chưa có phiên Super Admin",
+      "method": "POST",
+      "url": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies-toggle-lock&id=23",
+      "http": 401,
+      "ms": 149,
+      "passed": true,
+      "snippet": "{\"success\":false,\"message\":\"Vui l\\u00f2ng \\u0111\\u0103ng nh\\u1eadp t\\u00e0i kho\\u1ea3n qu\\u1ea3n tr\\u1ecb TMS...."
+    },
+    {
+      "id": "LIVE-TMS-04",
+      "subsystem": "TMS",
+      "name": "Kiểm thử bảo vệ API Quỹ lương Kế toán TMS khi chưa đăng nhập",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ems-payrolls",
+      "http": 401,
+      "ms": 115,
+      "passed": true,
+      "snippet": "{\"success\":false,\"message\":\"Vui l\\u00f2ng \\u0111\\u0103ng nh\\u1eadp t\\u00e0i kho\\u1ea3n qu\\u1ea3n tr\\u1ecb TMS...."
+    },
+    {
+      "id": "LIVE-EMS-01",
+      "subsystem": "EMS",
+      "name": "Cổng Quản lý Nhân sự EMS (SPA)",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/ems/",
+      "http": 200,
+      "ms": 74,
+      "passed": true,
+      "snippet": "<!doctype html> <html lang=\"vi\"> <head> <meta charset=\"UTF-8\" /> <meta name=\"viewport\" content=\"width=device-w..."
+    },
+    {
+      "id": "LIVE-EMS-02",
+      "subsystem": "EMS",
+      "name": "API Health Check hệ thống EMS & kết nối aurora_db",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+      "http": 200,
+      "ms": 179,
+      "passed": true,
+      "snippet": "{ \"status\": \"success\", \"system\": \"AURORA CINEMAS EMS API Server\", \"database\": \"auroraci_aurora_db\", \"mysql_con..."
+    },
+    {
+      "id": "LIVE-EMS-03",
+      "subsystem": "EMS",
+      "name": "Kiểm thử Đăng nhập EMS sai mật khẩu (chặn xác thực)",
+      "method": "POST",
+      "url": "https://auroracinema.io.vn/ems/backend/api/v1/auth/login",
+      "http": 401,
+      "ms": 312,
+      "passed": true,
+      "snippet": "{ \"status\": \"error\", \"message\": \"Mật khẩu không đúng với tài khoản này. Nếu chưa biết mật khẩu hoặc mật khẩu đ..."
+    },
+    {
+      "id": "LIVE-EMS-04",
+      "subsystem": "EMS",
+      "name": "API Danh sách nhân sự EMS đồng bộ aurora_db",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/ems/backend/api/v1/employees",
+      "http": 200,
+      "ms": 212,
+      "passed": true,
+      "snippet": "{ \"status\": \"success\", \"count\": 27, \"data\": [ { \"id\": 27, \"staff_code\": \"0902100402\", \"name\": \"Lâm Hải Đăng\", ..."
+    },
+    {
+      "id": "LIVE-POS-01",
+      "subsystem": "POS",
+      "name": "Cổng Bán vé tại quầy POS (SPA)",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/pos/",
+      "http": 200,
+      "ms": 85,
+      "passed": true,
+      "snippet": "<!doctype html> <html lang=\"vi\"> <head> <meta charset=\"UTF-8\" /> <meta name=\"viewport\" content=\"width=device-w..."
+    },
+    {
+      "id": "LIVE-POS-02",
+      "subsystem": "POS",
+      "name": "API POS Danh sách suất chiếu / phim tại quầy",
+      "method": "GET",
+      "url": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+      "http": 200,
+      "ms": 149,
+      "passed": true,
+      "snippet": "{\"success\":true,\"service\":\"aurora-pos-api\",\"database\":\"connected\",\"timestamp\":\"2026-12-17T18:27:30+07:00\"}"
+    },
+    {
+      "id": "LIVE-LOAD-01",
+      "subsystem": "Load Test",
+      "name": "Kiểm thử tải đồng thời 20 luồng song song (Concurrent API Movies)",
+      "method": "GET x20",
+      "url": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+      "http": 200,
+      "ms": 197,
+      "passed": true,
+      "snippet": "20/20 HTTP 200 OK | Avg: 197ms | P95: 299ms | Total wall: 381ms | Error rate: 0.0%"
+    }
+  ]
+}

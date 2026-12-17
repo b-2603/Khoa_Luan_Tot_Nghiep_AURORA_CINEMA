@@ -1,0 +1,51 @@
+========================================================================================
+AURORA CINEMA - LIVE QA VERIFICATION REPORT (EXECUTED AT 2026-12-17 18:27:29)
+Target Host : https://auroracinema.io.vn
+Summary     : 15/15 PASSED (100.0%)
+========================================================================================
+[PASS] LIVE-CUST-01 | Customer  | HTTP 200 |  100 ms | Trang chủ Customer Website (SPA)
+       URL : https://auroracinema.io.vn/
+       RESP: <!DOCTYPE html> <html lang="vi"> <head> <meta charset="UTF-8" /> <link rel="icon" type="image/svg+xml" href="d...
+[PASS] LIVE-CUST-02 | Customer  | HTTP 200 |   88 ms | API Danh sách phim (lọc phim khóa)
+       URL : https://auroracinema.io.vn/customer/backend/public/api.php?action=movies
+       RESP: {"serverTime":"2026-12-17 18:27:29","movies":[{"id":10,"title":"Kraven: Th\u1ee3 S\u0103n Th\u1ee7 L\u0129nh",...
+[PASS] LIVE-CUST-03 | Customer  | HTTP 200 |   99 ms | API Danh sách cụm rạp & chi nhánh
+       URL : https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters
+       RESP: {"theaters":[{"id":3,"name":"Aurora Landmark 81","address":"T\u1ea7ng B1, Vincom Landmark 81, 208 Nguy\u1ec5n ...
+[PASS] LIVE-SEC-01  | Security  | HTTP 200 |  101 ms | Kiểm thử SQL Injection tại API Tìm kiếm phim
+       URL : https://auroracinema.io.vn/customer/backend/public/api.php?action=movie_search&q=%27%20OR%20%271%27%3D%271
+       RESP: {"movies":[]}
+[PASS] LIVE-TMS-01  | TMS       | HTTP 200 |  103 ms | Cổng Quản trị chuỗi rạp TMS (SPA)
+       URL : https://auroracinema.io.vn/tms/
+       RESP: <!doctype html> <html lang="vi"> <head> <meta charset="UTF-8" /> <meta name="viewport" content="width=device-w...
+[PASS] LIVE-TMS-02  | TMS       | HTTP 401 |   87 ms | Kiểm thử RBAC: Chặn truy cập kho phim TMS khi chưa đăng nhập
+       URL : https://auroracinema.io.vn/tms/backend/public/api.php?action=movies
+       RESP: {"success":false,"message":"Vui l\u00f2ng \u0111\u0103ng nh\u1eadp t\u00e0i kho\u1ea3n qu\u1ea3n tr\u1ecb TMS....
+[PASS] LIVE-TMS-03  | TMS       | HTTP 401 |  149 ms | Kiểm thử bảo vệ API Khóa phim khi chưa có phiên Super Admin
+       URL : https://auroracinema.io.vn/tms/backend/public/api.php?action=movies-toggle-lock&id=23
+       RESP: {"success":false,"message":"Vui l\u00f2ng \u0111\u0103ng nh\u1eadp t\u00e0i kho\u1ea3n qu\u1ea3n tr\u1ecb TMS....
+[PASS] LIVE-TMS-04  | TMS       | HTTP 401 |  115 ms | Kiểm thử bảo vệ API Quỹ lương Kế toán TMS khi chưa đăng nhập
+       URL : https://auroracinema.io.vn/tms/backend/public/api.php?action=ems-payrolls
+       RESP: {"success":false,"message":"Vui l\u00f2ng \u0111\u0103ng nh\u1eadp t\u00e0i kho\u1ea3n qu\u1ea3n tr\u1ecb TMS....
+[PASS] LIVE-EMS-01  | EMS       | HTTP 200 |   74 ms | Cổng Quản lý Nhân sự EMS (SPA)
+       URL : https://auroracinema.io.vn/ems/
+       RESP: <!doctype html> <html lang="vi"> <head> <meta charset="UTF-8" /> <meta name="viewport" content="width=device-w...
+[PASS] LIVE-EMS-02  | EMS       | HTTP 200 |  179 ms | API Health Check hệ thống EMS & kết nối aurora_db
+       URL : https://auroracinema.io.vn/ems/backend/api/v1/health
+       RESP: { "status": "success", "system": "AURORA CINEMAS EMS API Server", "database": "auroraci_aurora_db", "mysql_con...
+[PASS] LIVE-EMS-03  | EMS       | HTTP 401 |  312 ms | Kiểm thử Đăng nhập EMS sai mật khẩu (chặn xác thực)
+       URL : https://auroracinema.io.vn/ems/backend/api/v1/auth/login
+       RESP: { "status": "error", "message": "Mật khẩu không đúng với tài khoản này. Nếu chưa biết mật khẩu hoặc mật khẩu đ...
+[PASS] LIVE-EMS-04  | EMS       | HTTP 200 |  212 ms | API Danh sách nhân sự EMS đồng bộ aurora_db
+       URL : https://auroracinema.io.vn/ems/backend/api/v1/employees
+       RESP: { "status": "success", "count": 27, "data": [ { "id": 27, "staff_code": "0902100402", "name": "Lâm Hải Đăng", ...
+[PASS] LIVE-POS-01  | POS       | HTTP 200 |   85 ms | Cổng Bán vé tại quầy POS (SPA)
+       URL : https://auroracinema.io.vn/pos/
+       RESP: <!doctype html> <html lang="vi"> <head> <meta charset="UTF-8" /> <meta name="viewport" content="width=device-w...
+[PASS] LIVE-POS-02  | POS       | HTTP 200 |  149 ms | API POS Danh sách suất chiếu / phim tại quầy
+       URL : https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies
+       RESP: {"success":true,"service":"aurora-pos-api","database":"connected","timestamp":"2026-12-17T18:27:30+07:00"}
+[PASS] LIVE-LOAD-01 | Load Test | HTTP 200 |  197 ms | Kiểm thử tải đồng thời 20 luồng song song (Concurrent API Movies)
+       URL : https://auroracinema.io.vn/customer/backend/public/api.php?action=movies
+       RESP: 20/20 HTTP 200 OK | Avg: 197ms | P95: 299ms | Total wall: 381ms | Error rate: 0.0%
+========================================================================================

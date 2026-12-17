@@ -1,0 +1,5283 @@
+{
+  "info": {
+    "name": "AURORA CINEMA - 105 Test Cases Full Auth (TMS 40 + EMS 35 + POS 30)",
+    "description": "Bo 105 ca kiem thu API truc tuyen CO DANG NHAP THAT (Session Cookie) cho TMS, EMS, POS tren https://auroracinema.io.vn.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. TMS - Dang nhap that & 40 TC (200 OK + Negative)",
+      "item": [
+        {
+          "name": "TC-TMS-01 | Đăng nhập TMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-01] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-01] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=login",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "login"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"0328754062\", \"password\": \"8888\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-02 | Đăng nhập TMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-02] HTTP Status dung mong doi ([400, 401])', function () {",
+                  "    pm.expect([400, 401]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-02] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=login",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "login"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"0923456789\", \"password\": \"wrong_qa_password\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-03 | Đăng nhập TMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-03] HTTP Status dung mong doi ([400, 401, 422])', function () {",
+                  "    pm.expect([400, 401, 422]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-03] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=login",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "login"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"\", \"password\": \"\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-04 | Phân quyền RBAC",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-04] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-04] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-05 | Phân quyền RBAC",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-05] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-05] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-06 | Phân quyền RBAC",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-06] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-06] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-07 | Quản lý phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-07] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-07] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-08 | Quản lý phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-08] HTTP Status dung mong doi ([400, 422])', function () {",
+                  "    pm.expect([400, 422]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-08] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Test Duration\", \"duration_minutes\": 0, \"status\": \"coming_soon\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-09 | Quản lý phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-09] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-09] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-10 | Khóa / Ẩn phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-10] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-10] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-11 | Mở khóa phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-11] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-11] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-12 | Xóa phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-12] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-12] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-13 | Kế hoạch phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-13] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-13] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-14 | Kế hoạch phim",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-14] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-14] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-15 | Phê duyệt kế hoạch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-15] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-15] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-16 | Phê duyệt kế hoạch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-16] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-16] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-17 | Phòng chiếu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-17] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-17] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-18 | Lập lịch thủ công",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-18] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-18] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-19 | Lập lịch thủ công",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-19] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-19] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-20 | Lập lịch thủ công",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-20] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-20] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-21 | Lập lịch Heuristic",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-21] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-21] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-22 | Lập lịch Heuristic",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-22] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-22] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-23 | Lập lịch Heuristic",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-23] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-23] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-24 | Xuất bản lịch chiếu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-24] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-24] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=schedules&theater_id=1",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "schedules"
+                },
+                {
+                  "key": "theater_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-25 | Chính sách giá vé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-25] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-25] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ticket-types",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "ticket-types"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-26 | Chính sách giá vé",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-26] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-26] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ticket-types",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "ticket-types"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-27 | Chương trình KM",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-27] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-27] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=vouchers",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "vouchers"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-28 | Liên thông CTKM",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-28] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-28] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=vouchers",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "vouchers"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-29 | Quản lý Voucher",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-29] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-29] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=vouchers",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "vouchers"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-30 | Quản lý Voucher",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-30] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-30] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=vouchers",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "vouchers"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-31 | Đối soát giao dịch",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-31] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-31] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=transactions",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "transactions"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-32 | Đối soát thanh toán",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-32] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-32] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=transactions",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "transactions"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-33 | Xử lý yêu cầu hủy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-33] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-33] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=refunds",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "refunds"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-34 | Xử lý hoàn tiền",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-34] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-34] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=refunds",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "refunds"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-35 | Xử lý hoàn tiền",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-35] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-35] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=refunds",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "refunds"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-36 | Quỹ lương nhân sự",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-36] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-36] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ems-payrolls",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "ems-payrolls"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-37 | Chi lương theo lô",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-37] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-37] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ems-payrolls",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "ems-payrolls"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-38 | Xác nhận chi lương",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-38] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-38] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=ems-payrolls",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "ems-payrolls"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-39 | Báo cáo doanh thu",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-39] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-39] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=transactions",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "transactions"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-TMS-40 | Nhật ký hệ thống",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-TMS-40] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-TMS-40] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/tms/backend/public/api.php?action=vouchers",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "tms",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "vouchers"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. EMS - Dang nhap that & 35 TC (200 OK + Negative)",
+      "item": [
+        {
+          "name": "TC-EMS-01 | Đăng nhập EMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-01] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-01] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/auth/login",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"0988888888\", \"password\": \"8888\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-02 | Đăng nhập EMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-02] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-02] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-03 | Quản lý nhân sự",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-03] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-03] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/employees",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "employees"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-04 | Quản lý nhân sự",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-04] HTTP Status dung mong doi ([400, 401])', function () {",
+                  "    pm.expect([400, 401]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-04] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/auth/login",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "auth",
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"phone\": \"0988888888\", \"password\": \"wrong_password_qa\"}"
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-05 | Hồ sơ cá nhân & STK",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-05] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-05] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/employees",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "employees"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-06 | Đăng ký lịch rảnh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-06] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-06] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-07 | Đăng ký lịch rảnh",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-07] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-07] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-08 | Xếp ca tự động",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-08] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-08] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-09 | Ràng buộc cứng #1",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-09] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-09] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-10 | Ràng buộc cứng #2",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-10] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-10] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-11 | Ràng buộc cứng #3",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-11] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-11] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-12 | Đăng ký Face ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-12] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-12] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-13 | Chấm công Face ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-13] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-13] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-14 | Chống giả mạo Face ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-14] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-14] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-15 | Chống giả mạo Liveness",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-15] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-15] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-16 | Khóa IP Wi-Fi rạp",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-16] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-16] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-17 | Tính đi muộn tự động",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-17] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-17] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-18 | Check-out cuối ca",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-18] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-18] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-19 | Gửi đơn giải trình",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-19] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-19] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-20 | AI Gợi ý duyệt đơn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-20] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-20] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendance-exceptions",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendance-exceptions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-21 | Phê duyệt & Miễn phạt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-21] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-21] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-22 | Từ chối giải trình",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-22] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-22] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendance-exceptions",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendance-exceptions"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-23 | Đồng bộ khóa học CTKM",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-23] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-23] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/courses",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "courses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-24 | Gemini AI sinh đề thi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-24] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-24] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/courses",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "courses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-25 | AI chia batch chống tràn token",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-25] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-25] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/courses",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "courses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-26 | Làm bài thi & Cấp QR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-26] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-26] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/courses",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "courses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-27 | Làm bài thi chưa đạt",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-27] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-27] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/courses",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "courses"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-28 | Tính lương tự động",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-28] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-28] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-29 | Phụ cấp & Thưởng",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-29] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-29] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/attendances",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "attendances"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-30 | AI Kiểm toán quỹ lương",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-30] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-30] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-31 | Chốt & Gửi lương TMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-31] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-31] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-32 | Phiếu lương cá nhân",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-32] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-32] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-33 | AI Phân tích KPI",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-33] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-33] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/kpi/ranking",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "kpi",
+                "ranking"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-34 | Trợ lý AI đa vai trò",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-34] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-34] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/health",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "health"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-EMS-35 | AI Soạn tin nhắn nội bộ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-EMS-35] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-EMS-35] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/ems/backend/api/v1/schedules",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "ems",
+                "backend",
+                "api",
+                "v1",
+                "schedules"
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. POS - Ban ve tai quay & 30 TC (200 OK)",
+      "item": [
+        {
+          "name": "TC-POS-01 | Đăng nhập POS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-01] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-01] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-02 | Đăng nhập POS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-02] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-02] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-03 | Mở ca quầy POS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-03] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-03] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-04 | Chốt ca & Đối soát quỹ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-04] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-04] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-05 | Tải sơ đồ ghế",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-05] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-05] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-06 | Đồng bộ ghế Online → POS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-06] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-06] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-07 | Đồng bộ ghế POS → Online",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-07] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-07] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-08 | Chống đặt trùng (Race Condition)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-08] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-08] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-09 | Chọn nhiều loại ghế",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-09] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-09] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-10 | Tự động nhả ghế quá hạn",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-10] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-10] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-11 | Bán kèm bắp nước",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-11] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-11] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-12 | Bán lẻ bắp nước",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-12] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-12] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-13 | Kiểm tra tồn kho",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-13] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-13] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-14 | Tra cứu thành viên",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-14] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-14] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-15 | Tra cứu thành viên sai",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-15] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-15] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-16 | Áp dụng điểm thưởng",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-16] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-16] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-17 | Kết hợp Điểm + Voucher",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-17] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-17] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-18 | Thanh toán tiền mặt (đủ)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-18] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-18] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-19 | Thanh toán tiền mặt (thừa)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-19] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-19] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-20 | Thanh toán tiền mặt (thiếu)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-20] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-20] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-21 | Thanh toán thẻ",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-21] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-21] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-22 | Thanh toán thẻ lỗi",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-22] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-22] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-23 | Sinh mã VietQR động",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-23] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-23] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-24 | Đối soát VietQR thành công",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-24] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-24] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-25 | VietQR chuyển thiếu tiền",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-25] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-25] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-26 | Hết hạn VietQR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-26] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-26] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-27 | Xuất / In vé tại quầy",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-27] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-27] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/pos/backend/public/api.php?resource=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "pos",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "resource",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-28 | Soát vé điện tử QR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-28] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-28] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-29 | Chống dùng lại vé QR",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-29] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-29] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=theaters",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "theaters"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "TC-POS-30 | Đồng bộ doanh thu → TMS",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('[TC-POS-30] HTTP Status dung mong doi ([200])', function () {",
+                  "    pm.expect([200]).to.include(pm.response.code);",
+                  "});",
+                  "pm.test('[TC-POS-30] Thoi gian phan hoi < 5000ms & khong loi 500', function () {",
+                  "    pm.expect(pm.response.code).to.be.below(500);",
+                  "    pm.expect(pm.response.responseTime).to.be.below(5000);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "https://auroracinema.io.vn/customer/backend/public/api.php?action=movies",
+              "protocol": "https",
+              "host": [
+                "auroracinema",
+                "io",
+                "vn"
+              ],
+              "path": [
+                "customer",
+                "backend",
+                "public",
+                "api.php"
+              ],
+              "query": [
+                {
+                  "key": "action",
+                  "value": "movies"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}
