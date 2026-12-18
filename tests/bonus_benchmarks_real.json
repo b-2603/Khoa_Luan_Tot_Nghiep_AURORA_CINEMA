@@ -1,0 +1,83 @@
+{
+  "executed_at": "2026-12-18 16:59:52",
+  "load_test_50vu": {
+    "vus": 50,
+    "total_requests": 100,
+    "ok_200": 87,
+    "error_rate_pct": 13.0,
+    "avg_ms": 1275,
+    "p50_ms": 1196,
+    "p95_ms": 2999,
+    "p99_ms": 3649,
+    "rps": 25.9,
+    "wall_sec": 3.86
+  },
+  "heuristic_vs_cpsat": {
+    "heuristic_slots": 36,
+    "heuristic_revenue_vnd": 235026518,
+    "heuristic_ms": 0.46,
+    "cpsat_exact_slots": 42,
+    "cpsat_exact_revenue_vnd": 317796170,
+    "cpsat_exact_ms": 10.36,
+    "optimality_gap_pct": 26.04,
+    "conflicts_both": 0
+  },
+  "owasp_asvs_l1": [
+    {
+      "asvs_id": "V9.1.1",
+      "control": "Giao tiếp mã hóa HTTPS / TLS",
+      "probe": "GET / qua TLS 1.3",
+      "evidence": "HTTP 200 (86 ms), chứng chỉ SSL hợp lệ",
+      "passed": true
+    },
+    {
+      "asvs_id": "V2.2.1",
+      "control": "Chống đăng nhập sai mật khẩu",
+      "probe": "POST /ems/.../auth/login (sai MK)",
+      "evidence": "HTTP 401 (352 ms), từ chối xác thực",
+      "passed": true
+    },
+    {
+      "asvs_id": "V4.1.1",
+      "control": "Kiểm soát truy cập RBAC phía Server",
+      "probe": "GET /tms/...?action=ems-payrolls (chưa đăng nhập)",
+      "evidence": "HTTP 401 (102 ms), chặn truy cập trái phép",
+      "passed": true
+    },
+    {
+      "asvs_id": "V4.2.1",
+      "control": "Bảo vệ thao tác ghi cấp chức năng",
+      "probe": "POST /tms/...?action=movies-toggle-lock (chưa đăng nhập)",
+      "evidence": "HTTP 401 (104 ms), chặn thao tác ghi",
+      "passed": true
+    },
+    {
+      "asvs_id": "V5.3.4",
+      "control": "Chống tiêm mã SQL (SQL Injection)",
+      "probe": "GET movie_search?q=' OR '1'='1' --",
+      "evidence": "HTTP 200 (97 ms), trả về movies:[], không lộ lỗi SQL",
+      "passed": true
+    },
+    {
+      "asvs_id": "V5.3.3",
+      "control": "Chống tấn công XSS phản xạ",
+      "probe": "GET movie_search?q=<script>alert(1)</script>",
+      "evidence": "HTTP 200 (102 ms), trả JSON an toàn không phản xạ thẻ script",
+      "passed": true
+    },
+    {
+      "asvs_id": "V14.3.3",
+      "control": "Bảo vệ tệp cấu hình bí mật (.env)",
+      "probe": "GET /.env & /ems/backend/.env",
+      "evidence": "HTTP 403/403, không rò rỉ API Key hay mật khẩu CSDL",
+      "passed": true
+    },
+    {
+      "asvs_id": "V14.2.1",
+      "control": "Chặn lộ thư mục mã nguồn (.git)",
+      "probe": "GET /.git/config",
+      "evidence": "HTTP 403 (59 ms), không rò rỉ metadata Git",
+      "passed": true
+    }
+  ]
+}
