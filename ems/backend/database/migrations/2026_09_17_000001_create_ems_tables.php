@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/database/migrations/2026_09_17_000001_create_ems_tables.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: users, attendance_exceptions
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;

@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/database/apply_product_planning.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: products, theater_product_inventory, product_inventory_movements
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 if (PHP_SAPI !== 'cli') {
     http_response_code(404);
@@ -43,7 +49,7 @@ do {
 
 $summary = array();
 foreach (array('products', 'product_categories', 'product_units', 'product_plans', 'product_plan_items', 'product_plan_theaters', 'theater_product_inventory', 'product_inventory_movements') as $table) {
-    $result = $connection->query("SELECT COUNT(*) total FROM `{$table}`");
+    $result = $connection->query("SELECT COUNT(*) total FROM `{$table}`"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
     if (!$result) {
         fwrite(STDERR, "Không thể xác minh bảng {$table}: {$connection->error}\n");
         exit(1);

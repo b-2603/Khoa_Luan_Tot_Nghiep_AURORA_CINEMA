@@ -1,6 +1,12 @@
-import { User, Department, Course, Quiz, QuizAttempt, Certificate, ShiftRegistration, WorkSchedule, Attendance, AttendanceException } from '../types';
-import { INITIAL_USERS, INITIAL_COURSES, INITIAL_QUIZZES, INITIAL_CERTIFICATES, INITIAL_ATTENDANCE, INITIAL_EXCEPTIONS } from './mockData';
-import { getTodayDateString, getTomorrowDateString } from '../utils/dateUtils';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/storage.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { User, Department, Course, Quiz, QuizAttempt, Certificate, ShiftRegistration, WorkSchedule, Attendance, AttendanceException } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { INITIAL_USERS, INITIAL_COURSES, INITIAL_QUIZZES, INITIAL_CERTIFICATES, INITIAL_ATTENDANCE, INITIAL_EXCEPTIONS } from './mockData'; // Nạp module/thành phần từ ./mockData
+import { getTodayDateString, getTomorrowDateString } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 const KEYS = {
   CURRENT_USER: 'aurora_ems_current_user',
@@ -19,7 +25,7 @@ const KEYS = {
 
 function getItem<T>(key: string, defaultVal: T): T {
   try {
-    const item = localStorage.getItem(key);
+    const item = localStorage.getItem(key); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     return item ? JSON.parse(item) : defaultVal;
   } catch (e) {
     return defaultVal;
@@ -27,16 +33,16 @@ function getItem<T>(key: string, defaultVal: T): T {
 }
 
 function setItem<T>(key: string, val: T): void {
-  localStorage.setItem(key, JSON.stringify(val));
+  localStorage.setItem(key, JSON.stringify(val)); // Lưu dữ liệu tạm vào localStorage trình duyệt
 }
 
 const SESSION_BOOT_KEY = 'aurora_ems_boot_ts';
 
 // Current User Session (chỉ lưu trong sessionStorage — đóng trình duyệt hoặc tắt/khởi động lại XAMPP sẽ về màn hình đăng nhập)
-export function getCurrentUser(): User | null {
+export function getCurrentUser(): User | null { // Hàm xử lý nghiệp vụ: getCurrentUser
   try {
     // Xóa key cũ ở localStorage để tránh tự đăng nhập lại sau khi tắt hệ thống
-    localStorage.removeItem(KEYS.CURRENT_USER);
+    localStorage.removeItem(KEYS.CURRENT_USER); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
     const item = sessionStorage.getItem(KEYS.CURRENT_USER);
     if (!item) return null;
     const user = JSON.parse(item) as User;
@@ -47,8 +53,8 @@ export function getCurrentUser(): User | null {
   }
 }
 
-export function setCurrentUser(user: User | null): void {
-  localStorage.removeItem(KEYS.CURRENT_USER);
+export function setCurrentUser(user: User | null): void { // Hàm xử lý nghiệp vụ: setCurrentUser
+  localStorage.removeItem(KEYS.CURRENT_USER); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
   if (user) {
     sessionStorage.setItem(KEYS.CURRENT_USER, JSON.stringify(user));
   } else {
@@ -57,13 +63,13 @@ export function setCurrentUser(user: User | null): void {
   }
 }
 
-export function logoutUser(): void {
-  localStorage.removeItem(KEYS.CURRENT_USER);
+export function logoutUser(): void { // Hàm xử lý nghiệp vụ: logoutUser
+  localStorage.removeItem(KEYS.CURRENT_USER); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
   sessionStorage.removeItem(KEYS.CURRENT_USER);
   sessionStorage.removeItem(SESSION_BOOT_KEY);
 }
 
-export function getSessionBootTs(): number | null {
+export function getSessionBootTs(): number | null { // Hàm xử lý nghiệp vụ: getSessionBootTs
   try {
     const v = sessionStorage.getItem(SESSION_BOOT_KEY);
     return v ? Number(v) : null;
@@ -72,20 +78,20 @@ export function getSessionBootTs(): number | null {
   }
 }
 
-export function setSessionBootTs(ts: number): void {
+export function setSessionBootTs(ts: number): void { // Hàm xử lý nghiệp vụ: setSessionBootTs
   try {
     sessionStorage.setItem(SESSION_BOOT_KEY, String(ts));
   } catch { /* ignore */ }
 }
 
-export function initializeStorage() {
+export function initializeStorage() { // Hàm xử lý nghiệp vụ: initializeStorage
   try {
     const existingUsers = getItem<User[]>(KEYS.USERS, []);
     if (!localStorage.getItem(KEYS.USERS) || existingUsers.length === 0) {
       setItem(KEYS.USERS, INITIAL_USERS);
     } else {
       // Chuẩn hóa bộ phận cũ về 4 nghiệp vụ chi nhánh rạp chuẩn
-      const normalizeBranchDept = (dept?: string): Department => {
+      const normalizeBranchDept = (dept?: string): Department => { // Hàm xử lý sự kiện / nghiệp vụ: normalizeBranchDept
         if (!dept) return 'Box ticket';
         const d = dept.toLowerCase();
         if (d.includes('vé') || d.includes('box') || d.includes('ticket')) return 'Box ticket';
@@ -189,8 +195,8 @@ export function initializeStorage() {
     // Tự động làm mới cache nếu đang chứa ngày tháng 9 cũ
     const cachedRegs = getItem<ShiftRegistration[]>(KEYS.REGISTRATIONS, []);
     if (cachedRegs.length > 0 && cachedRegs.every(r => r.date.startsWith('2026-09'))) {
-      localStorage.removeItem(KEYS.REGISTRATIONS);
-      localStorage.removeItem(KEYS.SCHEDULES);
+      localStorage.removeItem(KEYS.REGISTRATIONS); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
+      localStorage.removeItem(KEYS.SCHEDULES); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
     }
   } catch (err) {
     console.warn('[Storage] Initialize notice:', err);
@@ -205,7 +211,7 @@ try {
 
 // Users Management (UC03, UC04)
 export const getUsers = (): User[] => getItem<User[]>(KEYS.USERS, INITIAL_USERS);
-export const addUser = (newUser: Omit<User, 'id'>): User => {
+export const addUser = (newUser: Omit<User, 'id'>): User => { // Hàm xử lý sự kiện / nghiệp vụ: addUser
   const users = getUsers();
   const phone = newUser.phone?.trim() || '';
   const finalStaffCode = phone || (newUser.staffCode && !newUser.staffCode.startsWith('AR-') ? newUser.staffCode : '0901234567');
@@ -272,7 +278,7 @@ export const updateUser = (id: string, updates: Partial<User>): User | null => {
   return updated;
 };
 
-export const deleteUser = (id: string): boolean => {
+export const deleteUser = (id: string): boolean => { // Hàm xử lý sự kiện / nghiệp vụ: deleteUser
   const users = getUsers();
   const nextUsers = users.filter(u => u.id !== id);
   if (nextUsers.length === users.length) return false;
@@ -282,7 +288,7 @@ export const deleteUser = (id: string): boolean => {
 
 // Courses (UC05)
 export const getCourses = (): Course[] => getItem<Course[]>(KEYS.COURSES, INITIAL_COURSES);
-export const saveCourse = (course: Course): void => {
+export const saveCourse = (course: Course): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveCourse
   const courses = getCourses();
   const idx = courses.findIndex(c => c.id === course.id);
   if (idx >= 0) courses[idx] = course;
@@ -290,7 +296,7 @@ export const saveCourse = (course: Course): void => {
   setItem(KEYS.COURSES, courses);
 };
 
-export const deleteCourse = (id: string): boolean => {
+export const deleteCourse = (id: string): boolean => { // Hàm xử lý sự kiện / nghiệp vụ: deleteCourse
   const courses = getCourses();
   const next = courses.filter(c => c.id !== id);
   if (next.length === courses.length) return false;
@@ -300,7 +306,7 @@ export const deleteCourse = (id: string): boolean => {
 
 // Quizzes (UC06, UC08)
 export const getQuizzes = (): Quiz[] => getItem<Quiz[]>(KEYS.QUIZZES, INITIAL_QUIZZES);
-export const saveQuiz = (quiz: Quiz): void => {
+export const saveQuiz = (quiz: Quiz): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveQuiz
   const quizzes = getQuizzes();
   const idx = quizzes.findIndex(q => q.id === quiz.id);
   if (idx >= 0) quizzes[idx] = quiz;
@@ -310,14 +316,14 @@ export const saveQuiz = (quiz: Quiz): void => {
 
 // Quiz Attempts & Certificates (UC06, UC07)
 export const getQuizAttempts = (): QuizAttempt[] => getItem<QuizAttempt[]>(KEYS.ATTEMPTS, []);
-export const saveQuizAttempt = (attempt: QuizAttempt): void => {
+export const saveQuizAttempt = (attempt: QuizAttempt): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveQuizAttempt
   const attempts = getQuizAttempts();
   attempts.push(attempt);
   setItem(KEYS.ATTEMPTS, attempts);
 };
 
 export const getCertificates = (): Certificate[] => getItem<Certificate[]>(KEYS.CERTIFICATES, INITIAL_CERTIFICATES);
-export const saveCertificate = (cert: Certificate): void => {
+export const saveCertificate = (cert: Certificate): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveCertificate
   const certs = getCertificates();
   const existingIdx = certs.findIndex(c => 
     c.certificateCode === cert.certificateCode || 
@@ -332,7 +338,7 @@ export const saveCertificate = (cert: Certificate): void => {
 };
 
 // Shift Registrations (UC09)
-export const getShiftRegistrations = (): ShiftRegistration[] => {
+export const getShiftRegistrations = (): ShiftRegistration[] => { // Hàm xử lý sự kiện / nghiệp vụ: getShiftRegistrations
   const today = getTodayDateString();
   const tomorrow = getTomorrowDateString();
   return getItem<ShiftRegistration[]>(KEYS.REGISTRATIONS, [
@@ -343,7 +349,7 @@ export const getShiftRegistrations = (): ShiftRegistration[] => {
   ]);
 };
 
-export const saveShiftRegistrations = (regs: ShiftRegistration[]): void => {
+export const saveShiftRegistrations = (regs: ShiftRegistration[]): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveShiftRegistrations
   setItem(KEYS.REGISTRATIONS, regs);
 };
 
@@ -358,7 +364,7 @@ export const updateShiftRegistrationStatus = (
   return regs;
 };
 
-export const saveShiftRegistration = (reg: Omit<ShiftRegistration, 'id'>): ShiftRegistration => {
+export const saveShiftRegistration = (reg: Omit<ShiftRegistration, 'id'>): ShiftRegistration => { // Hàm xử lý sự kiện / nghiệp vụ: saveShiftRegistration
   const regs = getShiftRegistrations();
   const existingIdx = regs.findIndex(r => r.userId === reg.userId && r.shiftId === reg.shiftId && r.date === reg.date);
   if (existingIdx >= 0) {
@@ -370,7 +376,7 @@ export const saveShiftRegistration = (reg: Omit<ShiftRegistration, 'id'>): Shift
   return created;
 };
 
-export const deleteShiftRegistration = (userId: string, shiftId: string, date: string): boolean => {
+export const deleteShiftRegistration = (userId: string, shiftId: string, date: string): boolean => { // Hàm xử lý sự kiện / nghiệp vụ: deleteShiftRegistration
   const regs = getShiftRegistrations();
   const filtered = regs.filter(r => !(r.userId === userId && r.shiftId === shiftId && r.date === date));
   if (filtered.length !== regs.length) {
@@ -380,7 +386,7 @@ export const deleteShiftRegistration = (userId: string, shiftId: string, date: s
   return false;
 };
 
-export const approveShiftRegistrationsForDate = (date: string, userShiftMap: Record<string, string>): void => {
+export const approveShiftRegistrationsForDate = (date: string, userShiftMap: Record<string, string>): void => { // Hàm xử lý sự kiện / nghiệp vụ: approveShiftRegistrationsForDate
   const regs = getShiftRegistrations();
   regs.forEach(r => {
     if (r.date === date) {
@@ -395,18 +401,18 @@ export const approveShiftRegistrationsForDate = (date: string, userShiftMap: Rec
 };
 
 // Work Schedules (UC10, UC11)
-export const getWorkSchedules = (): WorkSchedule[] => {
+export const getWorkSchedules = (): WorkSchedule[] => { // Hàm xử lý sự kiện / nghiệp vụ: getWorkSchedules
   const today = getTodayDateString();
   return getItem<WorkSchedule[]>(KEYS.SCHEDULES, [
     { id: 'sch-1', userId: 'usr-4', userName: 'Lê Hoàng Nam', staffCode: '0923456789', userAvatar: INITIAL_USERS[2]?.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&auto=format&fit=crop&q=80', department: 'Kỹ thuật Phim & Âm thanh', date: today, shiftId: 'shift-3', shiftName: 'Ca Đêm / Suất Chiếu Muộn (22:00 - 02:00)', location: 'Phòng Máy Chiếu & Kỹ Thuật IMAX', status: 'assigned', assignedBy: 'Quản lý Phạm Thu Hương' },
     { id: 'sch-2', userId: 'usr-3', userName: 'Trần Thị Mai', staffCode: '0912345678', userAvatar: INITIAL_USERS[1]?.avatar || 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=150&auto=format&fit=crop&q=80', department: 'Bắp nước & Quầy Concession', date: today, shiftId: 'shift-1', shiftName: 'Ca Sáng (08:00 - 16:00)', location: 'Cụm Rạp 1 - Quầy Bắp Nước Concession', status: 'assigned', assignedBy: 'Quản lý Phạm Thu Hương' },
   ]);
 };
-export const saveWorkSchedules = (schedules: WorkSchedule[]): void => {
+export const saveWorkSchedules = (schedules: WorkSchedule[]): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveWorkSchedules
   setItem(KEYS.SCHEDULES, schedules);
 };
 
-export const mergeWorkSchedules = (newItems: WorkSchedule[], targetDates?: string[]): WorkSchedule[] => {
+export const mergeWorkSchedules = (newItems: WorkSchedule[], targetDates?: string[]): WorkSchedule[] => { // Hàm xử lý sự kiện / nghiệp vụ: mergeWorkSchedules
   const current = getWorkSchedules();
   let filtered = current;
   if (targetDates && targetDates.length > 0) {
@@ -420,7 +426,7 @@ export const mergeWorkSchedules = (newItems: WorkSchedule[], targetDates?: strin
   return merged;
 };
 
-export const saveSingleWorkSchedule = (item: WorkSchedule, oldShiftId?: string): WorkSchedule[] => {
+export const saveSingleWorkSchedule = (item: WorkSchedule, oldShiftId?: string): WorkSchedule[] => { // Hàm xử lý sự kiện / nghiệp vụ: saveSingleWorkSchedule
   const current = getWorkSchedules();
   const cleanId = (id: string) => String(id).replace('usr-', '').trim();
   const cleanShift = (s: string) => String(s).replace('shift-', '').trim();
@@ -435,7 +441,7 @@ export const saveSingleWorkSchedule = (item: WorkSchedule, oldShiftId?: string):
   return updated;
 };
 
-export const removeSingleWorkSchedule = (userId: string, date: string, shiftId?: string): WorkSchedule[] => {
+export const removeSingleWorkSchedule = (userId: string, date: string, shiftId?: string): WorkSchedule[] => { // Hàm xử lý sự kiện / nghiệp vụ: removeSingleWorkSchedule
   const current = getWorkSchedules();
   const cleanId = (id: string) => String(id).replace('usr-', '').trim();
   const cleanShift = (s: string) => String(s).replace('shift-', '').trim();
@@ -510,7 +516,7 @@ export const syncApprovedRegistrationsToSchedules = (
 };
 
 // Attendance (UC12)
-export const getAttendances = (): Attendance[] => {
+export const getAttendances = (): Attendance[] => { // Hàm xử lý sự kiện / nghiệp vụ: getAttendances
   if (!localStorage.getItem('aurora_ems_att_reset_v4')) {
     const today = getTodayDateString();
     const initialRaw = getItem<Attendance[]>(KEYS.ATTENDANCE, INITIAL_ATTENDANCE);
@@ -518,7 +524,7 @@ export const getAttendances = (): Attendance[] => {
       a => !(a.date === today && (a.checkIn === '15:15' || a.checkOut === '15:33' || a.userName?.toLowerCase() === 'staff'))
     );
     setItem(KEYS.ATTENDANCE, cleaned);
-    localStorage.setItem('aurora_ems_att_reset_v4', '1');
+    localStorage.setItem('aurora_ems_att_reset_v4', '1'); // Lưu dữ liệu tạm vào localStorage trình duyệt
   }
   const raw = getItem<Attendance[]>(KEYS.ATTENDANCE, INITIAL_ATTENDANCE);
   const cleanId = (id?: string) => String(id || '').replace('usr-', '').trim();
@@ -533,7 +539,7 @@ export const getAttendances = (): Attendance[] => {
   }
   return Array.from(map.values());
 };
-export const saveAttendance = (att: Attendance): void => {
+export const saveAttendance = (att: Attendance): void => { // Hàm xử lý sự kiện / nghiệp vụ: saveAttendance
   const list = getAttendances();
   const cleanId = (id?: string) => String(id || '').replace('usr-', '').trim();
   const cleanShift = (s?: string) => String(s || '1').replace('shift-', '').trim();
@@ -552,7 +558,7 @@ export const saveAttendance = (att: Attendance): void => {
   else list.unshift(att);
   setItem(KEYS.ATTENDANCE, list);
 };
-export const deleteAttendance = (id: string): void => {
+export const deleteAttendance = (id: string): void => { // Hàm xử lý sự kiện / nghiệp vụ: deleteAttendance
   const raw = getItem<Attendance[]>(KEYS.ATTENDANCE, INITIAL_ATTENDANCE);
   const target = raw.find(a => a.id === id);
   const cleanId = (uid?: string) => String(uid || '').replace('usr-', '').trim();
@@ -574,14 +580,14 @@ export const deleteAttendance = (id: string): void => {
 
 // Attendance Exceptions (UC13)
 export const getAttendanceExceptions = (): AttendanceException[] => getItem<AttendanceException[]>(KEYS.EXCEPTIONS, INITIAL_EXCEPTIONS);
-export const saveAttendanceException = (exc: Omit<AttendanceException, 'id'>): AttendanceException => {
+export const saveAttendanceException = (exc: Omit<AttendanceException, 'id'>): AttendanceException => { // Hàm xử lý sự kiện / nghiệp vụ: saveAttendanceException
   const list = getAttendanceExceptions();
   const created: AttendanceException = { ...exc, id: `exc-${Date.now()}` };
   list.push(created);
   setItem(KEYS.EXCEPTIONS, list);
   return created;
 };
-export const reconcileAttendanceException = (exc: Omit<AttendanceException, 'id'>, serverId: string | number): AttendanceException => {
+export const reconcileAttendanceException = (exc: Omit<AttendanceException, 'id'>, serverId: string | number): AttendanceException => { // Hàm xử lý sự kiện / nghiệp vụ: reconcileAttendanceException
   const list = getAttendanceExceptions();
   const userId = String(exc.userId).replace(/^usr-/, '');
   const matchIndex = list.findIndex(item =>
@@ -599,7 +605,7 @@ export const reconcileAttendanceException = (exc: Omit<AttendanceException, 'id'
   setItem(KEYS.EXCEPTIONS, list);
   return reconciled;
 };
-export const updateAttendanceExceptionStatus = (id: string, status: 'approved' | 'rejected', reviewer: string, comment?: string): void => {
+export const updateAttendanceExceptionStatus = (id: string, status: 'approved' | 'rejected', reviewer: string, comment?: string): void => { // Hàm xử lý sự kiện / nghiệp vụ: updateAttendanceExceptionStatus
   const list = getAttendanceExceptions();
   const idx = list.findIndex(e => e.id === id);
   if (idx >= 0) {
@@ -621,7 +627,7 @@ export interface ShiftReminder {
   isRead: boolean;
 }
 
-export const getShiftReminders = (userId?: string): ShiftReminder[] => {
+export const getShiftReminders = (userId?: string): ShiftReminder[] => { // Hàm xử lý sự kiện / nghiệp vụ: getShiftReminders
   const list = getItem<ShiftReminder[]>(KEYS.SHIFT_REMINDERS, []);
   if (!userId) return list;
   const clean = (id: string) => String(id).replace('usr-', '').trim();
@@ -647,7 +653,7 @@ export const sendShiftReminders = (
   return updated;
 };
 
-export const dismissShiftReminder = (userId: string): void => {
+export const dismissShiftReminder = (userId: string): void => { // Hàm xử lý sự kiện / nghiệp vụ: dismissShiftReminder
   const current = getItem<ShiftReminder[]>(KEYS.SHIFT_REMINDERS, []);
   const clean = (id: string) => String(id).replace('usr-', '').trim();
   const updated = current.map(r =>
@@ -739,7 +745,7 @@ const DEFAULT_CHAT_MESSAGES: InternalChatMessage[] = [
   },
 ];
 
-export const getChatMessages = (): InternalChatMessage[] => {
+export const getChatMessages = (): InternalChatMessage[] => { // Hàm xử lý sự kiện / nghiệp vụ: getChatMessages
   return getItem<InternalChatMessage[]>(KEYS.INTERNAL_CHAT, DEFAULT_CHAT_MESSAGES);
 };
 
@@ -781,7 +787,7 @@ export const sendChatMessage = (
   return updated;
 };
 
-export const recallChatMessage = (messageId: string): InternalChatMessage[] => {
+export const recallChatMessage = (messageId: string): InternalChatMessage[] => { // Hàm xử lý sự kiện / nghiệp vụ: recallChatMessage
   const list = getChatMessages();
   const updated = list.map(m =>
     m.id === messageId
@@ -846,7 +852,7 @@ export const toggleChatReaction = (
   return updated;
 };
 
-export const toggleChatPin = (messageId: string): InternalChatMessage[] => {
+export const toggleChatPin = (messageId: string): InternalChatMessage[] => { // Hàm xử lý sự kiện / nghiệp vụ: toggleChatPin
   const list = getChatMessages();
   const updated = list.map(m =>
     m.id === messageId && !m.recalled ? { ...m, pinned: !m.pinned } : m
@@ -886,7 +892,7 @@ export const markChatThreadRead = (
   return updated;
 };
 
-export const getUnreadChatCount = (userId: string, role: 'staff' | 'manager'): number => {
+export const getUnreadChatCount = (userId: string, role: 'staff' | 'manager'): number => { // Hàm xử lý sự kiện / nghiệp vụ: getUnreadChatCount
   const list = getChatMessages();
   const clean = (id: string) => String(id).replace('usr-', '').trim();
   const myClean = clean(userId);

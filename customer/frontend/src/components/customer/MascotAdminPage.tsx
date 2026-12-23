@@ -1,9 +1,15 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/MascotAdminPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * MascotAdminPage – Trang quản trị Linh vật 3D Aurora Cinema
  * Kết nối aurora_db qua API, cho phép admin chỉnh màu sắc, pose, biểu cảm,
  * xem thống kê tương tác và preview realtime linh vật 3D.
  */
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import AuroraMascot3D, {
   Mascot3DExpression,
   Mascot3DPose,
@@ -70,7 +76,7 @@ const DEFAULT_CONFIG: MascotConfig = {
 };
 
 // ─── Stat Card ──────────────────────────────────────────────────────────────
-function StatCard({ icon, label, value, sub }: { icon: string; label: string; value: string | number; sub?: string }) {
+function StatCard({ icon, label, value, sub }: { icon: string; label: string; value: string | number; sub?: string }) { // Hàm xử lý nghiệp vụ: StatCard
   return (
     <div className="mascot-stat-card">
       <div className="mascot-stat-icon">{icon}</div>
@@ -84,7 +90,7 @@ function StatCard({ icon, label, value, sub }: { icon: string; label: string; va
 }
 
 // ─── Color Picker Row ───────────────────────────────────────────────────────
-function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function ColorRow({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) { // Hàm xử lý nghiệp vụ: ColorRow
   return (
     <label className="mascot-color-row">
       <span className="mascot-color-label">{label}</span>
@@ -97,24 +103,24 @@ function ColorRow({ label, value, onChange }: { label: string; value: string; on
 }
 
 // ─── Main Component ─────────────────────────────────────────────────────────
-export default function MascotAdminPage({ apiUrl }: ApiProps) {
+export default function MascotAdminPage({ apiUrl }: ApiProps) { // Hàm xử lý nghiệp vụ: MascotAdminPage
   const [config, setConfig]       = useState<MascotConfig>(DEFAULT_CONFIG);
   const [draft, setDraft]         = useState<MascotConfig>(DEFAULT_CONFIG);
   const [stats, setStats]         = useState<MascotStats | null>(null);
   const [expression, setExpression] = useState<Mascot3DExpression>('happy');
   const [pose, setPose]           = useState<Mascot3DPose>('wave');
-  const [talking, setTalking]     = useState(false);
-  const [tab, setTab]             = useState<'preview' | 'colors' | 'behavior' | 'stats'>('preview');
-  const [saving, setSaving]       = useState(false);
-  const [saveOk, setSaveOk]       = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [autoLoop, setAutoLoop]   = useState(false);
-  const autoRef                   = useRef<number>(0);
-  const poseIdx                   = useRef(0);
-  const exprIdx                   = useRef(0);
+  const [talking, setTalking]     = useState(false); // State lưu trạng thái "talking" hiển thị và cập nhật trên giao diện
+  const [tab, setTab]             = useState<'preview' | 'colors' | 'behavior' | 'stats'>('preview'); // State lưu trạng thái "tab" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving]       = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [saveOk, setSaveOk]       = useState(false); // State lưu trạng thái "saveOk" hiển thị và cập nhật trên giao diện
+  const [loadError, setLoadError] = useState(''); // State lưu trạng thái "loadError" hiển thị và cập nhật trên giao diện
+  const [autoLoop, setAutoLoop]   = useState(false); // State lưu trạng thái "autoLoop" hiển thị và cập nhật trên giao diện
+  const autoRef                   = useRef<number>(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "autoRef" không gây render lại
+  const poseIdx                   = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "poseIdx" không gây render lại
+  const exprIdx                   = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "exprIdx" không gây render lại
 
   // ── Fetch config & stats from DB ─────────────────────────────────────────
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async () => { // Khai báo hàm xử lý "loadData" có cache tham chiếu
     try {
       const [cfgRes, statsRes] = await Promise.all([
         fetch(`${apiUrl}?action=mascot_config`, { credentials: 'include', cache: 'no-store' }),
@@ -154,10 +160,10 @@ export default function MascotAdminPage({ apiUrl }: ApiProps) {
     }
   }, [apiUrl]);
 
-  useEffect(() => { void loadData(); }, [loadData]);
+  useEffect(() => { void loadData(); }, [loadData]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
   // ── Auto-loop poses/expressions for showcase ──────────────────────────────
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!autoLoop) { window.clearInterval(autoRef.current); return; }
     autoRef.current = window.setInterval(() => {
       poseIdx.current = (poseIdx.current + 1) % POSES.length;
@@ -169,7 +175,7 @@ export default function MascotAdminPage({ apiUrl }: ApiProps) {
   }, [autoLoop]);
 
   // ── Save config to DB ─────────────────────────────────────────────────────
-  const handleSave = async () => {
+  const handleSave = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSave
     setSaving(true); setSaveOk(false);
     try {
       const payload = {

@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Armchair, Maximize2, Minimize2, Sparkles } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/frontend/src/components/CustomerSeatDisplay.tsx
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: seats
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay
+ */
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Armchair, Maximize2, Minimize2, Sparkles } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 export const CUSTOMER_DISPLAY_CHANNEL = 'aurora-pos-customer-display';
 export const CUSTOMER_DISPLAY_STORAGE_KEY = 'aurora_pos_customer_display_state';
@@ -70,9 +76,9 @@ const defaultState: CustomerDisplayPayload = {
   updatedAt: Date.now(),
 };
 
-function readStoredState(): CustomerDisplayPayload {
+function readStoredState(): CustomerDisplayPayload { // Hàm xử lý nghiệp vụ: readStoredState
   try {
-    const raw = localStorage.getItem(CUSTOMER_DISPLAY_STORAGE_KEY);
+    const raw = localStorage.getItem(CUSTOMER_DISPLAY_STORAGE_KEY); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (!raw) return defaultState;
     const parsed = JSON.parse(raw);
     if (parsed && (parsed.mode === 'welcome' || parsed.mode === 'seats' || parsed.mode === 'checkout')) {
@@ -85,7 +91,7 @@ function readStoredState(): CustomerDisplayPayload {
 }
 
 const formatMoney = (value: number) => `${Math.round(value || 0).toLocaleString('vi-VN')} đ`;
-const formatTime = (value?: string) => {
+const formatTime = (value?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatTime
   if (!value) return '';
   try {
     return new Date(value.replace(' ', 'T')).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
@@ -94,11 +100,11 @@ const formatTime = (value?: string) => {
   }
 };
 
-export default function CustomerSeatDisplay() {
+export default function CustomerSeatDisplay() { // Hàm xử lý nghiệp vụ: CustomerSeatDisplay
   const [state, setState] = useState<CustomerDisplayPayload>(() => readStoredState());
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false); // State lưu trạng thái "isFullscreen" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     document.title = 'Aurora Cinema — Màn hình khách hàng';
 
     let channel: BroadcastChannel | null = null;
@@ -114,7 +120,7 @@ export default function CustomerSeatDisplay() {
       channel.postMessage({ type: 'REQUEST_STATE' });
     }
 
-    const onStorage = (event: StorageEvent) => {
+    const onStorage = (event: StorageEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: onStorage
       if (event.key === CUSTOMER_DISPLAY_STORAGE_KEY && event.newValue) {
         try {
           const parsed = JSON.parse(event.newValue) as CustomerDisplayPayload;
@@ -138,7 +144,7 @@ export default function CustomerSeatDisplay() {
     };
   }, []);
 
-  const toggleFullscreen = () => {
+  const toggleFullscreen = () => { // Hàm xử lý sự kiện / nghiệp vụ: toggleFullscreen
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {});
     } else {
@@ -146,7 +152,7 @@ export default function CustomerSeatDisplay() {
     }
   };
 
-  const seatRows = useMemo(() => {
+  const seatRows = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "seatRows" để tối ưu tốc độ render
     const map = new Map<string, CustomerDisplaySeat[]>();
     (state.seats || []).forEach((seat) => {
       const list = map.get(seat.row) || [];
@@ -159,7 +165,7 @@ export default function CustomerSeatDisplay() {
     ] as [string, CustomerDisplaySeat[]]);
   }, [state.seats]);
 
-  const selectedSet = useMemo(() => new Set(state.selectedSeats || []), [state.selectedSeats]);
+  const selectedSet = useMemo(() => new Set(state.selectedSeats || []), [state.selectedSeats]); // Tính toán và ghi nhớ (cache) dữ liệu "selectedSet" để tối ưu tốc độ render
 
   if (state.mode === 'checkout' && state.checkout) {
     const c = state.checkout;

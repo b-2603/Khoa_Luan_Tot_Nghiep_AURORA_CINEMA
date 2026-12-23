@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AttendanceController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: ems_users, ems_attendances
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 /**
  * Read-only attendance view for cinema administrators and supervisors.
  * The EMS remains the owner of check-in/check-out writes; TMS reads the same
  * ems_* tables in aurora_db so there is no copied or browser-only data.
  */
-class AttendanceController
+class AttendanceController // Lớp Controller/Service xử lý nghiệp vụ: AttendanceController
 {
     private $db;
 
@@ -17,7 +23,7 @@ class AttendanceController
     public function handle($method)
     {
         if ($method !== 'GET') {
-            jsonResponse(array('success' => false, 'message' => 'Màn hình TMS chỉ được phép xem dữ liệu chấm công từ EMS.'), 405);
+            jsonResponse(array('success' => false, 'message' => 'Màn hình TMS chỉ được phép xem dữ liệu chấm công từ EMS.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         requireAdmin();
@@ -48,7 +54,7 @@ class AttendanceController
             $where .= " AND (u.name LIKE '%{$needle}%' OR u.staff_code LIKE '%{$needle}%' OR u.department LIKE '%{$needle}%')";
         }
 
-        $countResult = $this->db->query("SELECT COUNT(*) AS total FROM ems_attendances a INNER JOIN ems_users u ON u.id=a.user_id WHERE {$where}");
+        $countResult = $this->db->query("SELECT COUNT(*) AS total FROM ems_attendances a INNER JOIN ems_users u ON u.id=a.user_id WHERE {$where}"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
         if (!$countResult) $this->databaseError();
         $countRow = $countResult->fetch_assoc();
         $total = (int)$countRow['total'];
@@ -153,6 +159,6 @@ class AttendanceController
 
     private function databaseError()
     {
-        jsonResponse(array('success' => false, 'message' => 'Không thể đọc dữ liệu chấm công EMS trong aurora_db: ' . $this->db->error), 500);
+        jsonResponse(array('success' => false, 'message' => 'Không thể đọc dữ liệu chấm công EMS trong aurora_db: ' . $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 }

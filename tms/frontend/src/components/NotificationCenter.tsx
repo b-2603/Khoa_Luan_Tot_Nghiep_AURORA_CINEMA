@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/NotificationCenter.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   AlertTriangle, Bell, CheckCheck, CheckCircle2, ChevronRight,
   CircleDollarSign, Film, Gift, Inbox, Megaphone, Package, Receipt, RefreshCw, ShieldAlert, Truck, X,
@@ -30,7 +36,7 @@ type Props = {
   onError: (message: string) => void;
 };
 
-function relativeTime(value: string) {
+function relativeTime(value: string) { // Hàm xử lý nghiệp vụ: relativeTime
   const parsed = new Date(String(value || '').replace(' ', 'T'));
   if (Number.isNaN(parsed.getTime())) return 'Vừa cập nhật';
   const seconds = Math.max(0, Math.floor((Date.now() - parsed.getTime()) / 1000));
@@ -44,7 +50,7 @@ function relativeTime(value: string) {
   return parsed.toLocaleDateString('vi-VN');
 }
 
-function NotificationIcon({ item }: { item: TmsNotification }) {
+function NotificationIcon({ item }: { item: TmsNotification }) { // Hàm xử lý nghiệp vụ: NotificationIcon
   if (item.category === 'refund') return <CircleDollarSign size={18} />;
   if (item.category === 'transaction') return <Receipt size={18} />;
   if (item.category === 'movie_plan') return <Film size={18} />;
@@ -58,7 +64,7 @@ function NotificationIcon({ item }: { item: TmsNotification }) {
   return <Bell size={18} />;
 }
 
-function categoryLabel(category: string) {
+function categoryLabel(category: string) { // Hàm xử lý nghiệp vụ: categoryLabel
   const labels: Record<string, string> = {
     refund: 'Hoàn tiền', transaction: 'Giao dịch', movie_plan: 'Kế hoạch phim',
     marketing_approval: 'Marketing', marketing_result: 'Marketing', voucher_plan: 'Kế hoạch voucher',
@@ -69,19 +75,19 @@ function categoryLabel(category: string) {
 
 type NotificationFilter = 'all' | 'unread' | 'actionable';
 
-export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, onNavigate, onError }: Props) {
+export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, onNavigate, onError }: Props) { // Hàm xử lý nghiệp vụ: NotificationCenter
   const rootRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false); // State lưu trạng thái "open" hiển thị và cập nhật trên giao diện
   const [filter, setFilter] = useState<NotificationFilter>('all');
-  const [items, setItems] = useState<TmsNotification[]>([]);
-  const [unread, setUnread] = useState(0);
-  const [actionable, setActionable] = useState(0);
-  const [priority, setPriority] = useState(0);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState('');
+  const [items, setItems] = useState<TmsNotification[]>([]); // State lưu trạng thái "items" hiển thị và cập nhật trên giao diện
+  const [unread, setUnread] = useState(0); // State lưu trạng thái "unread" hiển thị và cập nhật trên giao diện
+  const [actionable, setActionable] = useState(0); // State lưu trạng thái "actionable" hiển thị và cập nhật trên giao diện
+  const [priority, setPriority] = useState(0); // State lưu trạng thái "priority" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [refreshing, setRefreshing] = useState(false); // State lưu trạng thái "refreshing" hiển thị và cập nhật trên giao diện
+  const [lastUpdated, setLastUpdated] = useState(''); // State lưu trạng thái "lastUpdated" hiển thị và cập nhật trên giao diện
 
-  async function loadNotifications(background = false, selectedFilter = filter) {
+  async function loadNotifications(background = false, selectedFilter = filter) { // Hàm xử lý nghiệp vụ: loadNotifications
     if (!enabled) return;
     background ? setRefreshing(true) : setLoading(true);
     try {
@@ -103,7 +109,7 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     }
   }
 
-  async function updateNotification(operation: 'read' | 'read_all' | 'dismiss', notificationId?: number) {
+  async function updateNotification(operation: 'read' | 'read_all' | 'dismiss', notificationId?: number) { // Hàm xử lý nghiệp vụ: updateNotification
     const response = await fetch(`${apiBase}?action=notifications`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ operation, notification_id: notificationId }),
@@ -112,7 +118,7 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     if (!response.ok || !result.success) throw new Error(result.message || 'Không thể cập nhật thông báo.');
   }
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!enabled) return;
     loadNotifications(false, 'all');
     const interval = window.setInterval(() => loadNotifications(true, filter), 10000);
@@ -124,10 +130,10 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     };
   }, [enabled, userKey, filter]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!open) return;
     loadNotifications(true, filter);
-    const closeOnOutside = (event: MouseEvent) => {
+    const closeOnOutside = (event: MouseEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: closeOnOutside
       if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') setOpen(false); };
@@ -139,11 +145,11 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     };
   }, [open]);
 
-  const selectFilter = (next: NotificationFilter) => {
+  const selectFilter = (next: NotificationFilter) => { // Hàm xử lý sự kiện / nghiệp vụ: selectFilter
     setFilter(next);
   };
 
-  const openItem = async (item: TmsNotification) => {
+  const openItem = async (item: TmsNotification) => { // Hàm xử lý sự kiện / nghiệp vụ: openItem
     try {
       if (!item.is_read) {
         await updateNotification('read', item.id);
@@ -160,7 +166,7 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     }
   };
 
-  const dismissItem = async (event: React.MouseEvent, item: TmsNotification) => {
+  const dismissItem = async (event: React.MouseEvent, item: TmsNotification) => { // Hàm xử lý sự kiện / nghiệp vụ: dismissItem
     event.stopPropagation();
     try {
       await updateNotification('dismiss', item.id);
@@ -173,7 +179,7 @@ export default function NotificationCenter({ apiBase, enabled, userKey, onOpen, 
     }
   };
 
-  const markAllRead = async () => {
+  const markAllRead = async () => { // Hàm xử lý sự kiện / nghiệp vụ: markAllRead
     if (!unread) return;
     try {
       await updateNotification('read_all');

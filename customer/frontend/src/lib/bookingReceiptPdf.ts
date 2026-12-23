@@ -1,4 +1,10 @@
-import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/lib/bookingReceiptPdf.ts
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: seats, payments
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces'; // Nạp module/thành phần từ pdfmake/interfaces
 
 export type ElectronicTicket = {
   code: string;
@@ -67,11 +73,11 @@ const MUTED = '#718398';
 const BORDER = '#dce5ee';
 const PALE = '#f5f8fb';
 
-function money(value: number | string | null | undefined) {
+function money(value: number | string | null | undefined) { // Hàm xử lý nghiệp vụ: money
   return `${new Intl.NumberFormat('vi-VN').format(Number(value) || 0)} đ`;
 }
 
-function dateTime(value: string | null | undefined) {
+function dateTime(value: string | null | undefined) { // Hàm xử lý nghiệp vụ: dateTime
   if (!value) return '---';
   const normalized = value.includes('T') ? value : value.replace(' ', 'T');
   const date = new Date(normalized);
@@ -81,7 +87,7 @@ function dateTime(value: string | null | undefined) {
   }).format(date);
 }
 
-function statusLabel(status: string) {
+function statusLabel(status: string) { // Hàm xử lý nghiệp vụ: statusLabel
   const labels: Record<string, string> = {
     PAID: 'Đã thanh toán', PENDING: 'Chờ thanh toán', CANCELLED: 'Đã hủy', EXPIRED: 'Đã hết hạn',
     VALID: 'Sẵn sàng sử dụng', USED: 'Đã soát vé',
@@ -89,22 +95,22 @@ function statusLabel(status: string) {
   return labels[status] || status || '---';
 }
 
-function channelLabel(channel?: string) {
+function channelLabel(channel?: string) { // Hàm xử lý nghiệp vụ: channelLabel
   return channel === 'POS' ? 'Mua trực tiếp tại quầy' : channel === 'ONLINE' ? 'Website Aurora' : channel || '---';
 }
 
-function paymentLabel(method?: string) {
+function paymentLabel(method?: string) { // Hàm xử lý nghiệp vụ: paymentLabel
   const labels: Record<string, string> = {
     CASH: 'Tiền mặt', CARD: 'Thẻ ngân hàng', TRANSFER: 'Chuyển khoản', QR_VNPAY: 'VNPAY QR',
   };
   return method ? labels[method] || method : '---';
 }
 
-function safeFilePart(value: string) {
+function safeFilePart(value: string) { // Hàm xử lý nghiệp vụ: safeFilePart
   return value.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'order';
 }
 
-function labelValue(label: string, value: string, options: { accent?: boolean } = {}): TableCell {
+function labelValue(label: string, value: string, options: { accent?: boolean } = {}): TableCell { // Hàm xử lý nghiệp vụ: labelValue
   return {
     stack: [
       { text: label.toUpperCase(), color: MUTED, fontSize: 7, bold: true, characterSpacing: 0.6 },
@@ -115,7 +121,7 @@ function labelValue(label: string, value: string, options: { accent?: boolean } 
   };
 }
 
-function sectionTitle(title: string, note?: string): Content {
+function sectionTitle(title: string, note?: string): Content { // Hàm xử lý nghiệp vụ: sectionTitle
   return {
     columns: [
       { text: title, color: NAVY, fontSize: 12, bold: true },
@@ -125,7 +131,7 @@ function sectionTitle(title: string, note?: string): Content {
   };
 }
 
-function ticketCard(ticket: ElectronicTicket): Content {
+function ticketCard(ticket: ElectronicTicket): Content { // Hàm xử lý nghiệp vụ: ticketCard
   return {
     unbreakable: true,
     margin: [0, 0, 0, 6],
@@ -173,7 +179,7 @@ function ticketCard(ticket: ElectronicTicket): Content {
   };
 }
 
-export function buildBookingReceiptDocument(detail: BookingDetail): TDocumentDefinitions {
+export function buildBookingReceiptDocument(detail: BookingDetail): TDocumentDefinitions { // Hàm xử lý nghiệp vụ: buildBookingReceiptDocument
   const orderCode = detail.order?.code || detail.code;
   const generatedAt = detail.receipt?.generatedAt || new Date().toISOString();
   const paymentMethod = paymentLabel(detail.order?.paymentMethod || detail.payments[0]?.method);

@@ -1,8 +1,14 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/Services/OpenAIService.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\Services;
 
-class OpenAIService
+class OpenAIService // Lớp Controller/Service xử lý nghiệp vụ: OpenAIService
 {
     protected string $apiKey;
 
@@ -18,7 +24,7 @@ class OpenAIService
     {
         if (!empty($this->apiKey)) {
             try {
-                $ch = curl_init('https://api.openai.com/v1/chat/completions');
+                $ch = curl_init('https://api.openai.com/v1/chat/completions'); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
                 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
                 curl_setopt($ch, CURLOPT_POST, true);
                 curl_setopt($ch, CURLOPT_HTTPHEADER, [
@@ -41,7 +47,7 @@ class OpenAIService
                 ];
 
                 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
-                $response = curl_exec($ch);
+                $response = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
                 curl_close($ch);
 
                 $data = json_decode($response, true);

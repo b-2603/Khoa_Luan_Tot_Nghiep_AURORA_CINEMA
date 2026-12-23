@@ -1,6 +1,12 @@
-import { Armchair, Building2, CalendarDays, ChevronRight, Clock3, Loader2, MapPin, RefreshCw, Ticket } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/MovieSchedulePanel.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, theaters
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { Armchair, Building2, CalendarDays, ChevronRight, Clock3, Loader2, MapPin, RefreshCw, Ticket } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 type Props = { movie: any; theaters: any[]; initialTheaterName: string; initialDate: string; onBook: (showtime: any, theater: string) => void };
@@ -10,17 +16,17 @@ function dayInfo(value: string) { const date = new Date(`${value}T00:00:00+07:00
 function timeOf(value: string) { return String(value || '').slice(11, 16); }
 function period(value: string) { const hour = Number(String(value).slice(11, 13)); return hour < 12 ? 'BUỔI SÁNG' : hour < 18 ? 'BUỔI CHIỀU' : 'BUỔI TỐI'; }
 
-export default function MovieSchedulePanel({ movie, theaters, initialTheaterName, initialDate, onBook }: Props) {
+export default function MovieSchedulePanel({ movie, theaters, initialTheaterName, initialDate, onBook }: Props) { // Hàm xử lý nghiệp vụ: MovieSchedulePanel
   const initialTheater = theaters.find(item => item.name === initialTheaterName) || theaters[0];
-  const [theaterId, setTheaterId] = useState<number | null>(initialTheater?.id || null);
-  const [selectedDate, setSelectedDate] = useState(initialDate);
+  const [theaterId, setTheaterId] = useState<number | null>(initialTheater?.id || null); // State lưu trạng thái "theaterId" hiển thị và cập nhật trên giao diện
+  const [selectedDate, setSelectedDate] = useState(initialDate); // State lưu trạng thái "selectedDate" hiển thị và cập nhật trên giao diện
   const [schedule, setSchedule] = useState<ScheduleData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refreshTick, setRefreshTick] = useState(0);
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [refreshTick, setRefreshTick] = useState(0); // State lưu trạng thái "refreshTick" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => { const timer = window.setInterval(() => setRefreshTick(value => value + 1), 60000); return () => window.clearInterval(timer); }, []);
-  useEffect(() => {
+  useEffect(() => { const timer = window.setInterval(() => setRefreshTick(value => value + 1), 60000); return () => window.clearInterval(timer); }, []); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController(); setLoading(true); setError('');
     fetch(`${API_URL}?action=movie_schedule&movie_id=${movie.id}&date=${selectedDate}&_=${Date.now()}`, { credentials: 'include', cache: 'no-store', signal: controller.signal })
       .then(async response => { const result = await response.json(); if (!response.ok) throw new Error(result.message); return result; })
@@ -32,8 +38,8 @@ export default function MovieSchedulePanel({ movie, theaters, initialTheaterName
 
   const scheduleTheaters = schedule?.theaters || theaters;
   const selectedTheater = scheduleTheaters.find(item => item.id === theaterId);
-  const currentShowtimes = useMemo(() => (schedule?.showtimes || []).filter(item => item.theater_id === theaterId), [schedule, theaterId]);
-  const groups = useMemo(() => { const values: Record<string, any[]> = {}; currentShowtimes.forEach(item => { const key = period(item.starts_at); if (!values[key]) values[key] = []; values[key].push(item); }); return values; }, [currentShowtimes]);
+  const currentShowtimes = useMemo(() => (schedule?.showtimes || []).filter(item => item.theater_id === theaterId), [schedule, theaterId]); // Tính toán và ghi nhớ (cache) dữ liệu "currentShowtimes" để tối ưu tốc độ render
+  const groups = useMemo(() => { const values: Record<string, any[]> = {}; currentShowtimes.forEach(item => { const key = period(item.starts_at); if (!values[key]) values[key] = []; values[key].push(item); }); return values; }, [currentShowtimes]); // Tính toán và ghi nhớ (cache) dữ liệu "groups" để tối ưu tốc độ render
   function record(eventType: string, selectedTheaterId: number, showtimeId = 0) { fetch(`${API_URL}?action=schedule_event`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ movieId: movie.id, theaterId: selectedTheaterId, showtimeId, date: selectedDate, eventType }) }).catch(() => {}); }
   function chooseTheater(item: any) { setTheaterId(item.id); record('SELECT_THEATER', item.id); }
   function chooseShowtime(item: any) { if (item.availability === 'SOLD_OUT') return; record('SELECT_SHOWTIME', item.theater_id, item.id); onBook(item, selectedTheater?.name || initialTheaterName); }

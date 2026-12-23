@@ -1,7 +1,13 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/UserPreferencesController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 /** Personal TMS appearance preferences for every authenticated actor. */
-class UserPreferencesController
+class UserPreferencesController // Lớp Controller/Service xử lý nghiệp vụ: UserPreferencesController
 {
     private $db;
 
@@ -98,7 +104,7 @@ class UserPreferencesController
     private function valuesForUser($userId)
     {
         $preferences = self::defaults();
-        $result = $this->db->query("SELECT * FROM tms_user_preferences WHERE user_id=".(int)$userId." LIMIT 1");
+        $result = $this->db->query("SELECT * FROM tms_user_preferences WHERE user_id=".(int)$userId." LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_user_preferences`
         $row = $result ? $result->fetch_assoc() : null;
         if ($row) {
             foreach ($preferences as $key => $defaultValue) {
@@ -145,20 +151,20 @@ class UserPreferencesController
     public function handle($requestMethod)
     {
         $user = requireAdmin(); $userId = (int)$user['id'];
-        if (!$this->ensureSchema()) jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo bảng tùy chọn giao diện trong aurora_db: '.$this->db->error), 500);
+        if (!$this->ensureSchema()) jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo bảng tùy chọn giao diện trong aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
-        if ($requestMethod === 'GET') jsonResponse(array('success'=>true,'data'=>$this->valuesForUser($userId)));
+        if ($requestMethod === 'GET') jsonResponse(array('success'=>true,'data'=>$this->valuesForUser($userId))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($requestMethod === 'DELETE') {
-            if (!$this->db->query("DELETE FROM tms_user_preferences WHERE user_id={$userId}")) jsonResponse(array('success'=>false,'message'=>'Không thể khôi phục cài đặt mặc định.'),500);
+            if (!$this->db->query("DELETE FROM tms_user_preferences WHERE user_id={$userId}")) jsonResponse(array('success'=>false,'message'=>'Không thể khôi phục cài đặt mặc định.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             writeTmsAuditLog($this->db,'USER_PREFERENCES_RESET','Khôi phục giao diện TMS mặc định.',array('module'=>'account','entity_type'=>'user_preference','entity_id'=>(string)$userId,'severity'=>'info'));
-            jsonResponse(array('success'=>true,'message'=>'Đã khôi phục giao diện mặc định.','data'=>$this->valuesForUser($userId)));
+            jsonResponse(array('success'=>true,'message'=>'Đã khôi phục giao diện mặc định.','data'=>$this->valuesForUser($userId))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        if ($requestMethod !== 'PUT' && $requestMethod !== 'POST') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        if ($requestMethod !== 'PUT' && $requestMethod !== 'POST') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $body = requestJson(); $submitted = isset($body['preferences']) && is_array($body['preferences']) ? $body['preferences'] : array();
         list($clean,$errors) = $this->validate($submitted);
-        if ($errors) jsonResponse(array('success'=>false,'message'=>'Một số tùy chọn chưa hợp lệ.','errors'=>$errors),422);
-        if (!$clean) jsonResponse(array('success'=>false,'message'=>'Không có thay đổi nào để lưu.'),422);
+        if ($errors) jsonResponse(array('success'=>false,'message'=>'Một số tùy chọn chưa hợp lệ.','errors'=>$errors),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (!$clean) jsonResponse(array('success'=>false,'message'=>'Không có thay đổi nào để lưu.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $current = $this->valuesForUser($userId); $next = array_merge($current['preferences'],$clean);
         $stringKeys=array('menu_position','background_theme','accent_color','interface_density','font_scale','sidebar_default','content_width','sidebar_theme','topbar_style','card_style','corner_style','table_style','scrollbar_style');
@@ -168,8 +174,8 @@ class UserPreferencesController
         $sql="INSERT INTO tms_user_preferences (user_id,menu_position,background_theme,accent_color,interface_density,font_scale,sidebar_default,content_width,sidebar_theme,topbar_style,card_style,corner_style,table_style,scrollbar_style,reduce_motion,high_contrast,show_footer,sticky_topbar,show_notifications,show_greeting,show_role_badge,remember_last_view,highlight_focus,created_at,updated_at) VALUES
             ({$userId},'{$escaped['menu_position']}','{$escaped['background_theme']}','{$escaped['accent_color']}','{$escaped['interface_density']}','{$escaped['font_scale']}','{$escaped['sidebar_default']}','{$escaped['content_width']}','{$escaped['sidebar_theme']}','{$escaped['topbar_style']}','{$escaped['card_style']}','{$escaped['corner_style']}','{$escaped['table_style']}','{$escaped['scrollbar_style']}',{$reduce},{$contrast},{$footer},{$sticky},{$notifications},{$greeting},{$roleBadge},{$remember},{$focus},NOW(),NOW())
             ON DUPLICATE KEY UPDATE menu_position=VALUES(menu_position),background_theme=VALUES(background_theme),accent_color=VALUES(accent_color),interface_density=VALUES(interface_density),font_scale=VALUES(font_scale),sidebar_default=VALUES(sidebar_default),content_width=VALUES(content_width),sidebar_theme=VALUES(sidebar_theme),topbar_style=VALUES(topbar_style),card_style=VALUES(card_style),corner_style=VALUES(corner_style),table_style=VALUES(table_style),scrollbar_style=VALUES(scrollbar_style),reduce_motion=VALUES(reduce_motion),high_contrast=VALUES(high_contrast),show_footer=VALUES(show_footer),sticky_topbar=VALUES(sticky_topbar),show_notifications=VALUES(show_notifications),show_greeting=VALUES(show_greeting),show_role_badge=VALUES(show_role_badge),remember_last_view=VALUES(remember_last_view),highlight_focus=VALUES(highlight_focus),updated_at=NOW()";
-        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể lưu tùy chọn giao diện vào aurora_db: '.$this->db->error),500);
+        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể lưu tùy chọn giao diện vào aurora_db: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         writeTmsAuditLog($this->db,'USER_PREFERENCES_UPDATED','Cập nhật tùy chọn giao diện TMS.',array('module'=>'account','entity_type'=>'user_preference','entity_id'=>(string)$userId,'severity'=>'success','metadata'=>array('keys'=>array_keys($clean))));
-        jsonResponse(array('success'=>true,'message'=>'Đã lưu và áp dụng cài đặt giao diện.','data'=>$this->valuesForUser($userId)));
+        jsonResponse(array('success'=>true,'message'=>'Đã lưu và áp dụng cài đặt giao diện.','data'=>$this->valuesForUser($userId))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 }

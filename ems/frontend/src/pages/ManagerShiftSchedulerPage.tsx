@@ -1,5 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { User, WorkSchedule, ShiftRegistration, Shift } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/ManagerShiftSchedulerPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, WorkSchedule, ShiftRegistration, Shift } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import {
   getUsers, getWorkSchedules, saveWorkSchedules, getShiftRegistrations,
   saveShiftRegistrations, updateShiftRegistrationStatus, syncApprovedRegistrationsToSchedules,
@@ -19,8 +25,8 @@ import {
   Unlock, Zap, BarChart3,
   ClipboardList, ShieldCheck, UserPlus
 } from 'lucide-react';
-import { getWeekDaysByOffset, getTodayDateString } from '../utils/dateUtils';
-import { MonthlyPlannerPanel } from '../components/MonthlyPlannerPanel';
+import { getWeekDaysByOffset, getTodayDateString } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
+import { MonthlyPlannerPanel } from '../components/MonthlyPlannerPanel'; // Nạp module/thành phần từ ../components/MonthlyPlannerPanel
 
 const LOCATIONS = [
   'Cụm Rạp 1 - Quầy Vé Box Office',
@@ -62,7 +68,7 @@ const matchUserId = (a?: string | number, b?: string | number) =>
 const matchShiftId = (a?: string | number, b?: string | number) =>
   a && b ? String(a).replace('shift-', '').trim() === String(b).replace('shift-', '').trim() : false;
 
-function getDefaultLocationForStaff(staff?: User, offset = 0): string {
+function getDefaultLocationForStaff(staff?: User, offset = 0): string { // Hàm xử lý nghiệp vụ: getDefaultLocationForStaff
   const dept = (staff?.department || '').toLowerCase();
   if (dept.includes('bắp') || dept.includes('concession') || dept.includes('nước')) {
     return offset % 2 === 0 ? 'Cụm Rạp 1 - Quầy Bắp Nước Concession' : 'Sảnh Chính & Kiểm Soát Vé';
@@ -74,43 +80,43 @@ function getDefaultLocationForStaff(staff?: User, offset = 0): string {
 }
 
 export const ManagerShiftSchedulerPage: React.FC = () => {
-  const [weekOffset, setWeekOffset] = useState<number>(1);
+  const [weekOffset, setWeekOffset] = useState<number>(1); // State lưu trạng thái "weekOffset" hiển thị và cập nhật trên giao diện
   const weekDays = getWeekDaysByOffset(weekOffset);
   const currentWeekDays = getWeekDaysByOffset(0);
   const nextWeekDays = getWeekDaysByOffset(1);
   const today = getTodayDateString();
 
-  const [users, setUsers] = useState<User[]>(getUsers().filter(u => u.role === 'staff'));
-  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules());
-  const [registrations, setRegistrations] = useState<ShiftRegistration[]>([]);
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [reminders, setReminders] = useState<ShiftReminder[]>(getShiftReminders());
+  const [users, setUsers] = useState<User[]>(getUsers().filter(u => u.role === 'staff')); // State lưu trạng thái "users" hiển thị và cập nhật trên giao diện
+  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules()); // State lưu trạng thái "schedules" hiển thị và cập nhật trên giao diện
+  const [registrations, setRegistrations] = useState<ShiftRegistration[]>([]); // State lưu trạng thái "registrations" hiển thị và cập nhật trên giao diện
+  const [shifts, setShifts] = useState<Shift[]>([]); // State lưu trạng thái "shifts" hiển thị và cập nhật trên giao diện
+  const [reminders, setReminders] = useState<ShiftReminder[]>(getShiftReminders()); // State lưu trạng thái "reminders" hiển thị và cập nhật trên giao diện
 
-  const [registrationGateStatus, setRegistrationGateStatus] = useState<'open' | 'locked'>(() => {
+  const [registrationGateStatus, setRegistrationGateStatus] = useState<'open' | 'locked'>(() => { // State lưu trạng thái "registrationGateStatus" hiển thị và cập nhật trên giao diện
     try {
-      const saved = localStorage.getItem('aurora_ems_gate_status');
+      const saved = localStorage.getItem('aurora_ems_gate_status'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
       return saved === 'locked' ? 'locked' : 'open';
     } catch {
       return 'open';
     }
   });
 
-  const [activeTab, setActiveTab] = useState<'published' | 'registrations' | 'monthly'>('monthly');
-  const [isAiLoading, setIsAiLoading] = useState(false);
-  const [isPublishing, setIsPublishing] = useState(false);
-  const [processingId, setProcessingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; msg: string } | null>(null);
+  const [activeTab, setActiveTab] = useState<'published' | 'registrations' | 'monthly'>('monthly'); // State lưu trạng thái "activeTab" hiển thị và cập nhật trên giao diện
+  const [isAiLoading, setIsAiLoading] = useState(false); // State lưu trạng thái "isAiLoading" hiển thị và cập nhật trên giao diện
+  const [isPublishing, setIsPublishing] = useState(false); // State lưu trạng thái "isPublishing" hiển thị và cập nhật trên giao diện
+  const [processingId, setProcessingId] = useState<string | null>(null); // State lưu trạng thái "processingId" hiển thị và cập nhật trên giao diện
+  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; msg: string } | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
 
-  const [editingCell, setEditingCell] = useState<{ userId: string; date: string; shiftId?: string } | null>(null);
-  const [editShiftId, setEditShiftId] = useState('');
-  const [editLocation, setEditLocation] = useState('');
-  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const [editingCell, setEditingCell] = useState<{ userId: string; date: string; shiftId?: string } | null>(null); // State lưu trạng thái "editingCell" hiển thị và cập nhật trên giao diện
+  const [editShiftId, setEditShiftId] = useState(''); // State lưu trạng thái "editShiftId" hiển thị và cập nhật trên giao diện
+  const [editLocation, setEditLocation] = useState(''); // State lưu trạng thái "editLocation" hiển thị và cập nhật trên giao diện
+  const [isSavingEdit, setIsSavingEdit] = useState(false); // State lưu trạng thái "isSavingEdit" hiển thị và cập nhật trên giao diện
 
-  const [planVersion, setPlanVersion] = useState<number>(1);
-  const seedRef = useRef<number>(1);
-  const [viewDate, setViewDate] = useState<string>(weekDays[0]?.date || today);
+  const [planVersion, setPlanVersion] = useState<number>(1); // State lưu trạng thái "planVersion" hiển thị và cập nhật trên giao diện
+  const seedRef = useRef<number>(1); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "seedRef" không gây render lại
+  const [viewDate, setViewDate] = useState<string>(weekDays[0]?.date || today); // State lưu trạng thái "viewDate" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     (async () => {
       try {
         const [staffList, shiftList, regList, schedList, gate] = await Promise.all([
@@ -122,7 +128,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
         ]);
         if (gate) {
           setRegistrationGateStatus(gate);
-          localStorage.setItem('aurora_ems_gate_status', gate);
+          localStorage.setItem('aurora_ems_gate_status', gate); // Lưu dữ liệu tạm vào localStorage trình duyệt
         }
         const staffOnly = staffList.filter(u => u.role === 'staff');
         if (staffOnly.length > 0) setUsers(staffOnly);
@@ -141,15 +147,15 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     })();
   }, []);
 
-  const showToast = (type: 'success' | 'info' | 'error', msg: string) => {
+  const showToast = (type: 'success' | 'info' | 'error', msg: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToast({ type, msg });
     setTimeout(() => setToast(null), 5000);
   };
 
-  const handleToggleGate = async () => {
+  const handleToggleGate = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleToggleGate
     const nextStatus: 'open' | 'locked' = registrationGateStatus === 'open' ? 'locked' : 'open';
     setRegistrationGateStatus(nextStatus);
-    localStorage.setItem('aurora_ems_gate_status', nextStatus);
+    localStorage.setItem('aurora_ems_gate_status', nextStatus); // Lưu dữ liệu tạm vào localStorage trình duyệt
     await setPlannerGateApi(nextStatus);
     showToast(
       nextStatus === 'open' ? 'success' : 'info',
@@ -157,7 +163,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     );
   };
 
-  const handleApproveSingle = async (reg: ShiftRegistration) => {
+  const handleApproveSingle = async (reg: ShiftRegistration) => { // Hàm xử lý sự kiện / nghiệp vụ: handleApproveSingle
     setProcessingId(reg.id);
     const shift = shifts.find(s => matchShiftId(s.id, reg.shiftId)) || FIXED_SHIFTS.find(n => matchShiftId(n.shiftId, reg.shiftId));
     const staff = users.find(u => matchUserId(u.id, reg.userId));
@@ -202,7 +208,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     }
   };
 
-  const handleRejectSingle = async (reg: ShiftRegistration) => {
+  const handleRejectSingle = async (reg: ShiftRegistration) => { // Hàm xử lý sự kiện / nghiệp vụ: handleRejectSingle
     setProcessingId(reg.id);
     try {
       await rejectShiftRegistration(reg.id);
@@ -218,7 +224,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     }
   };
 
-  const handleApproveAll = async () => {
+  const handleApproveAll = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleApproveAll
     setIsPublishing(true);
     try {
       await approveAllShiftRegistrations();
@@ -239,7 +245,17 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     }
   };
 
-  const handleRunSmartWeeklyScheduler = async (customSeed?: number) => {
+  // =========================================================================
+  // [BẢO VỆ] THUẬT TOÁN XẾP LỊCH PHÂN CA THÔNG MINH THEO TUẦN (PHÂN HỆ EMS)
+  // - Đầu vào: danh sách nhân viên (users) + nguyện vọng đăng ký ca (registrations từ CSDL)
+  // - Đầu ra: danh sách lịch phân ca chính thức (generatedSchedules) để Quản lý xem trước & Công bố lưu CSDL
+  // - Áp dụng 3 RÀNG BUỘC CỨNG trong canAssignStaffToShift():
+  //   (1) Mỗi ngày mỗi nhân viên CHỈ làm tối đa 1 ca (chặn trùng Ca Chiều 15:30–23:00 & Ca Đêm 22:00–02:00)
+  //   (2) Tổng số ca trong tuần <= MAX_SHIFTS_PER_WEEK (6 ca/tuần)
+  //   (3) ĐÃ LÀM CA ĐÊM HÔM TRƯỚC (shift-3, tan 02:00) -> CẤM XẾP CA SÁNG HÔM SAU (shift-1, vào 08:00)!
+  // - Ưu tiên công bằng: sắp xếp ưu tiên người ít ca tuần hơn và ít ca đêm/cuối tuần (nightWeekendCount) hơn.
+  // =========================================================================
+  const handleRunSmartWeeklyScheduler = async (customSeed?: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleRunSmartWeeklyScheduler
     setIsAiLoading(true);
     const currentSeed = customSeed !== undefined ? customSeed : seedRef.current;
     setPlanVersion(currentSeed);
@@ -264,12 +280,13 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
 
       assignedShiftByDay[dateStr] = {};
 
-      const canAssignStaffToShift = (staff: User, shiftId: string): boolean => {
-        if (assignedShiftByDay[dateStr][staff.id]) return false;
-        if (weeklyShiftCount[staff.id] >= MAX_SHIFTS_PER_WEEK) return false;
+      // [BẢO VỆ] Hàm kiểm tra 3 ràng buộc cứng trước khi gán 1 nhân viên vào 1 ca cụ thể
+      const canAssignStaffToShift = (staff: User, shiftId: string): boolean => { // Hàm xử lý sự kiện / nghiệp vụ: canAssignStaffToShift
+        if (assignedShiftByDay[dateStr][staff.id]) return false; // Ràng buộc 1: Đã có ca trong ngày -> CHẶN
+        if (weeklyShiftCount[staff.id] >= MAX_SHIFTS_PER_WEEK) return false; // Ràng buộc 2: Quá 6 ca/tuần -> CHẶN
         if (shiftId === 'shift-1' && prevDateStr) {
           const prevShift = assignedShiftByDay[prevDateStr]?.[staff.id];
-          if (prevShift === 'shift-3') return false;
+          if (prevShift === 'shift-3') return false; // Ràng buộc 3: Hôm trước làm Ca Đêm (02:00) -> CHẶN Ca Sáng (08:00)
         }
         return true;
       };
@@ -419,12 +436,12 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     );
   };
 
-  const handleRegeneratePlan = () => {
+  const handleRegeneratePlan = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRegeneratePlan
     seedRef.current += 1;
     handleRunSmartWeeklyScheduler(seedRef.current);
   };
 
-  const startEdit = (userId: string, date: string, targetShiftId?: string) => {
+  const startEdit = (userId: string, date: string, targetShiftId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: startEdit
     const dayScheds = schedules.filter(s => matchUserId(s.userId, userId) && s.date === date);
     const sch = targetShiftId
       ? dayScheds.find(s => matchShiftId(s.shiftId, targetShiftId))
@@ -437,13 +454,13 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     setEditLocation(sch?.location || getDefaultLocationForStaff(users.find(u => matchUserId(u.id, userId))));
   };
 
-  const cancelEdit = () => {
+  const cancelEdit = () => { // Hàm xử lý sự kiện / nghiệp vụ: cancelEdit
     setEditingCell(null);
     setEditShiftId('');
     setEditLocation('');
   };
 
-  const handleSaveManual = async (userId: string, date: string) => {
+  const handleSaveManual = async (userId: string, date: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveManual
     setIsSavingEdit(true);
     const staff = users.find(u => matchUserId(u.id, userId));
 
@@ -489,7 +506,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
     showToast('success', `Đã lưu: ${newItem.userName} → ${shiftName} (${date})`);
   };
 
-  const handleGiveOff = async (userId: string, date: string, name: string, shiftId?: string) => {
+  const handleGiveOff = async (userId: string, date: string, name: string, shiftId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleGiveOff
     try {
       await deleteWorkScheduleApi({ userId: String(userId).replace('usr-', ''), date });
     } catch {}
@@ -997,7 +1014,7 @@ export const ManagerShiftSchedulerPage: React.FC = () => {
   );
 };
 
-function StatCard({ label, value, unit, color, icon }: {
+function StatCard({ label, value, unit, color, icon }: { // Hàm xử lý nghiệp vụ: StatCard
   label: string; value: string | number; unit: string; color: string; icon: React.ReactNode;
 }) {
   const colorMap: Record<string, string> = {

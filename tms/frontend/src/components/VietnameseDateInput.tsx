@@ -1,15 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/VietnameseDateInput.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CalendarDays } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './VietnameseDateInput.css';
 
-export function formatVietnameseDate(value?: string | null, emptyText = 'Chưa chọn ngày') {
+export function formatVietnameseDate(value?: string | null, emptyText = 'Chưa chọn ngày') { // Hàm xử lý nghiệp vụ: formatVietnameseDate
   if (!value) return emptyText;
   const match = String(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (match) return `${match[3]}/${match[2]}/${match[1]}`;
   return String(value);
 }
 
-export function parseVietnameseDate(value: string) {
+export function parseVietnameseDate(value: string) { // Hàm xử lý nghiệp vụ: parseVietnameseDate
   const match = String(value || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
   if (!match) return null;
   const [, dayText, monthText, yearText] = match;
@@ -19,7 +25,7 @@ export function parseVietnameseDate(value: string) {
   return `${yearText}-${monthText}-${dayText}`;
 }
 
-function maskDate(value: string) {
+function maskDate(value: string) { // Hàm xử lý nghiệp vụ: maskDate
   const digits = value.replace(/\D/g, '').slice(0, 8);
   return [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4, 8)].filter(Boolean).join('/');
 }
@@ -35,19 +41,19 @@ type DateInputProps = {
   ariaLabel?: string;
 };
 
-export function VietnameseDateInput({ value, onChange, className = '', disabled = false, required = false, min, max, ariaLabel }: DateInputProps) {
+export function VietnameseDateInput({ value, onChange, className = '', disabled = false, required = false, min, max, ariaLabel }: DateInputProps) { // Hàm xử lý nghiệp vụ: VietnameseDateInput
   const normalized = value ? formatVietnameseDate(value, '') : '';
-  const [draft, setDraft] = useState(normalized);
+  const [draft, setDraft] = useState(normalized); // State lưu trạng thái "draft" hiển thị và cập nhật trên giao diện
   const pickerRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setDraft(normalized), [normalized]);
+  useEffect(() => setDraft(normalized), [normalized]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  const commit = () => {
+  const commit = () => { // Hàm xử lý sự kiện / nghiệp vụ: commit
     if (!draft) { if (value) onChange(''); return; }
     const parsed = parseVietnameseDate(draft);
     if (parsed) onChange(parsed);
     else setDraft(normalized);
   };
-  const openPicker = () => {
+  const openPicker = () => { // Hàm xử lý sự kiện / nghiệp vụ: openPicker
     const picker = pickerRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
     if (!picker || disabled) return;
     if (picker.showPicker) picker.showPicker(); else picker.click();
@@ -62,12 +68,12 @@ export function VietnameseDateInput({ value, onChange, className = '', disabled 
 
 type DateTimeInputProps = Omit<DateInputProps, 'min' | 'max'>;
 
-function formatVietnameseDateTime(value: string) {
+function formatVietnameseDateTime(value: string) { // Hàm xử lý nghiệp vụ: formatVietnameseDateTime
   const match = String(value || '').replace(' ', 'T').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
   return match ? `${match[3]}/${match[2]}/${match[1]} ${match[4]}:${match[5]}` : '';
 }
 
-function parseVietnameseDateTime(value: string) {
+function parseVietnameseDateTime(value: string) { // Hàm xử lý nghiệp vụ: parseVietnameseDateTime
   const match = String(value || '').trim().match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})$/);
   if (!match) return null;
   const [, day, month, year, hour, minute] = match;
@@ -75,17 +81,17 @@ function parseVietnameseDateTime(value: string) {
   return `${year}-${month}-${day}T${hour}:${minute}`;
 }
 
-export function VietnameseDateTimeInput({ value, onChange, className = '', disabled = false, required = false, ariaLabel }: DateTimeInputProps) {
+export function VietnameseDateTimeInput({ value, onChange, className = '', disabled = false, required = false, ariaLabel }: DateTimeInputProps) { // Hàm xử lý nghiệp vụ: VietnameseDateTimeInput
   const normalized = formatVietnameseDateTime(value);
-  const [draft, setDraft] = useState(normalized);
+  const [draft, setDraft] = useState(normalized); // State lưu trạng thái "draft" hiển thị và cập nhật trên giao diện
   const pickerRef = useRef<HTMLInputElement>(null);
-  useEffect(() => setDraft(normalized), [normalized]);
-  const commit = () => {
+  useEffect(() => setDraft(normalized), [normalized]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  const commit = () => { // Hàm xử lý sự kiện / nghiệp vụ: commit
     if (!draft) { if (value) onChange(''); return; }
     const parsed = parseVietnameseDateTime(draft);
     if (parsed) onChange(parsed); else setDraft(normalized);
   };
-  const openPicker = () => {
+  const openPicker = () => { // Hàm xử lý sự kiện / nghiệp vụ: openPicker
     const picker = pickerRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
     if (!picker || disabled) return;
     if (picker.showPicker) picker.showPicker(); else picker.click();

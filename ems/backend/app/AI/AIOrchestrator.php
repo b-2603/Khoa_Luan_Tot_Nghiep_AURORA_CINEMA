@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/AIOrchestrator.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, movie_plans, theaters, screens, seats, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
 
 namespace App\AI;
 
@@ -13,7 +19,7 @@ use Throwable;
  *  - Tool loop (OpenAI function calling, tối đa 5 vòng) + Autonomous Engine khi offline
  *  - Hành động nguy hiểm (hủy vé) phải qua 2 bước: chuẩn bị -> người dùng xác nhận -> thực thi + audit log
  */
-class AIOrchestrator
+class AIOrchestrator // Lớp Controller/Service xử lý nghiệp vụ: AIOrchestrator
 {
     /** @var AITool[] */
     protected array $tools = [];
@@ -50,20 +56,20 @@ class AIOrchestrator
         $this->trace = [];
 
         if ($conversationId) {
-            $s = $this->pdo->prepare("SELECT id, context FROM ems_ai_conversations WHERE id=?");
+            $s = $this->pdo->prepare("SELECT id, context FROM ems_ai_conversations WHERE id=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_ai_conversations`
             $s->execute([$conversationId]);
             $row = $s->fetch(PDO::FETCH_ASSOC);
             if (!$row) $conversationId = null; else $this->ctx = json_decode($row['context'] ?? '[]', true) ?: [];
         }
         if (!$conversationId) {
             $this->ctx = [];
-            $ins = $this->pdo->prepare("INSERT INTO ems_ai_conversations (user_id, title) VALUES (?, ?)");
+            $ins = $this->pdo->prepare("INSERT INTO ems_ai_conversations (user_id, title) VALUES (?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_ai_conversations`
             $ins->execute([$user['id'] ?: null, mb_substr($message, 0, 80)]);
             $conversationId = (int)$this->pdo->lastInsertId();
         }
         $user['conversation_id'] = $conversationId;
 
-        $this->pdo->prepare("INSERT INTO ems_ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)")->execute([$conversationId, $message]);
+        $this->pdo->prepare("INSERT INTO ems_ai_messages (conversation_id, role, content) VALUES (?, 'user', ?)")->execute([$conversationId, $message]); // Thêm bản ghi mới (INSERT) vào bảng `ems_ai_messages`
 
         $text = null;
         $source = 'aurora-smart-orchestrator';
@@ -91,8 +97,8 @@ class AIOrchestrator
             $text = $this->engine($message, $user, $conversationId);
         }
 
-        $this->pdo->prepare("INSERT INTO ems_ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)")->execute([$conversationId, $text]);
-        $this->pdo->prepare("UPDATE ems_ai_conversations SET context=? WHERE id=?")->execute([json_encode($this->ctx, JSON_UNESCAPED_UNICODE), $conversationId]);
+        $this->pdo->prepare("INSERT INTO ems_ai_messages (conversation_id, role, content) VALUES (?, 'assistant', ?)")->execute([$conversationId, $text]); // Thêm bản ghi mới (INSERT) vào bảng `ems_ai_messages`
+        $this->pdo->prepare("UPDATE ems_ai_conversations SET context=? WHERE id=?")->execute([json_encode($this->ctx, JSON_UNESCAPED_UNICODE), $conversationId]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_ai_conversations`
 
         return [
             'conversation_id' => $conversationId,
@@ -197,20 +203,20 @@ class AIOrchestrator
         $no = (bool)preg_match('/^(hủy bỏ|huỷ bỏ|không|thôi|no\b|bỏ qua|dừng|đừng)/u', $lower);
         if (!$yes && !$no) return null;
 
-        $s = $this->pdo->prepare("SELECT * FROM ems_ai_pending_actions WHERE conversation_id=? AND status='pending' ORDER BY id DESC LIMIT 1");
+        $s = $this->pdo->prepare("SELECT * FROM ems_ai_pending_actions WHERE conversation_id=? AND status='pending' ORDER BY id DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_ai_pending_actions`
         $s->execute([$cid]);
         $p = $s->fetch(PDO::FETCH_ASSOC);
         if (!$p) return null;
 
         if (strtotime($p['expires_at']) < time()) {
-            $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='expired' WHERE id=?")->execute([$p['id']]);
+            $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='expired' WHERE id=?")->execute([$p['id']]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_ai_pending_actions`
             return "⏱️ Yêu cầu **{$p['summary']}** đã hết hạn xác nhận (5 phút). Vui lòng yêu cầu lại nếu vẫn muốn thực hiện.";
         }
         if ((int)$p['user_id'] !== $user['id']) {
             return "🔒 Hành động này do người dùng khác khởi tạo, bạn không thể xác nhận.";
         }
         if ($no) {
-            $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='cancelled' WHERE id=?")->execute([$p['id']]);
+            $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='cancelled' WHERE id=?")->execute([$p['id']]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_ai_pending_actions`
             $this->log($user['id'], $cid, $p['action'] . ':cancelled', json_decode($p['payload'], true) ?: [], ['summary' => $p['summary']], 'success', 0);
             return "✅ Đã **hủy bỏ** yêu cầu: {$p['summary']}. Không có dữ liệu nào bị thay đổi.";
         }
@@ -219,20 +225,20 @@ class AIOrchestrator
         $payload = json_decode($p['payload'], true) ?: [];
         if ($p['action'] === 'cancel_booking') {
             try {
-                $this->pdo->beginTransaction();
-                $chk = $this->pdo->prepare("SELECT status FROM ems_bookings WHERE id=? FOR UPDATE");
+                $this->pdo->beginTransaction(); // Bắt đầu giao dịch ACID MySQL InnoDB (đảm bảo toàn vẹn dữ liệu)
+                $chk = $this->pdo->prepare("SELECT status FROM ems_bookings WHERE id=? FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
                 $chk->execute([$payload['booking_id']]);
                 if ($chk->fetchColumn() === 'cancelled') {
-                    $this->pdo->rollBack();
+                    $this->pdo->rollBack(); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
                     return "ℹ️ Booking **{$payload['booking_code']}** đã được hủy trước đó.";
                 }
-                $this->pdo->prepare("UPDATE ems_bookings SET status='cancelled' WHERE id=?")->execute([$payload['booking_id']]);
+                $this->pdo->prepare("UPDATE ems_bookings SET status='cancelled' WHERE id=?")->execute([$payload['booking_id']]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_bookings`
                 $this->pdo->prepare("INSERT INTO ems_pos_transactions (code, type, item_name, quantity, amount, payment_method, status, staff_id) VALUES (?, 'refund', ?, 1, ?, 'refund', 'success', ?)")
                     ->execute(['RF' . date('ymdHis') . rand(10, 99), 'Hoàn vé ' . $payload['booking_code'], $payload['amount'], $user['id'] ?: null]);
-                $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='confirmed' WHERE id=?")->execute([$p['id']]);
-                $this->pdo->commit();
+                $this->pdo->prepare("UPDATE ems_ai_pending_actions SET status='confirmed' WHERE id=?")->execute([$p['id']]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_ai_pending_actions`
+                $this->pdo->commit(); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
             } catch (Throwable $e) {
-                if ($this->pdo->inTransaction()) $this->pdo->rollBack();
+                if ($this->pdo->inTransaction()) $this->pdo->rollBack(); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
                 return "❌ Không thể hủy booking: " . $e->getMessage();
             }
             $this->log($user['id'], $cid, 'cancel_booking:executed', $payload, ['summary' => $p['summary'], 'executed_by_role' => $user['role']], 'success', 0);
@@ -257,7 +263,7 @@ class AIOrchestrator
         // 1. Dữ liệu cá nhân của người đang hỏi (Số công tháng, chấm công hôm nay, lịch tuần này, bài test chưa làm)
         if ($uid > 0) {
             try {
-                $attM = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?");
+                $attM = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
                 $attM->execute([$uid, $month]);
                 $am = $attM->fetch(PDO::FETCH_ASSOC);
                 $hrs = round((float)($am['hours'] ?? 0), 1);
@@ -266,7 +272,7 @@ class AIOrchestrator
                 $lateCnt = (int)($am['late_cnt'] ?? 0);
                 $parts[] = "Chấm công tháng {$month} của {$user['name']}: {$shiftsCnt} ca, tổng {$hrs} giờ = {$workDays} công chuẩn (quy đổi 8 giờ = 1 công, chuẩn tháng 26 công), đi muộn {$lateCnt} lần.";
 
-                $attT = $this->pdo->prepare("SELECT check_in, check_out, status, hours_worked, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1");
+                $attT = $this->pdo->prepare("SELECT check_in, check_out, status, hours_worked, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
                 $attT->execute([$uid, $today]);
                 $at = $attT->fetch(PDO::FETCH_ASSOC);
                 if ($at && !empty($at['check_in'])) {
@@ -279,7 +285,7 @@ class AIOrchestrator
             } catch (Throwable $e) {}
 
             try {
-                $sch = $this->pdo->prepare("SELECT w.date, sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date BETWEEN ? AND ? ORDER BY w.date ASC");
+                $sch = $this->pdo->prepare("SELECT w.date, sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date BETWEEN ? AND ? ORDER BY w.date ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_work_schedules`
                 $sch->execute([$uid, $weekStart, $weekEnd]);
                 $weekSch = $sch->fetchAll(PDO::FETCH_ASSOC);
                 if ($weekSch) {
@@ -319,13 +325,13 @@ class AIOrchestrator
         // 2. TOÀN HỆ THỐNG AURORA CINEMA (CUSTOMER + POS + TMS + EMS từ aurora_db)
         // 2.1. Cụm rạp & Phòng chiếu (TMS)
         try {
-            $theaters = $this->pdo->query("SELECT id, theater_code, name, city, address, opening_time, closing_time, total_screens, status FROM theaters ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+            $theaters = $this->pdo->query("SELECT id, theater_code, name, city, address, opening_time, closing_time, total_screens, status FROM theaters ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
             if ($theaters) {
                 $tList = implode('; ', array_map(fn($t) => "{$t['name']} ({$t['city']}, mã {$t['theater_code']}, mở " . substr((string)($t['opening_time'] ?? '08:00'), 0, 5) . "-" . substr((string)($t['closing_time'] ?? '23:30'), 0, 5) . ", {$t['total_screens']} phòng)", $theaters));
                 $parts[] = "[TMS - CỤM RẠP] Tổng " . count($theaters) . " rạp: {$tList}.";
             }
-            $scrRow = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_seats),0) AS seats, SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active_cnt FROM screens")->fetch(PDO::FETCH_ASSOC);
-            $scrTypes = $this->pdo->query("SELECT COALESCE(screen_type,'2D') AS st, COUNT(*) AS cnt FROM screens GROUP BY screen_type")->fetchAll(PDO::FETCH_ASSOC);
+            $scrRow = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_seats),0) AS seats, SUM(CASE WHEN status='active' THEN 1 ELSE 0 END) AS active_cnt FROM screens")->fetch(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
+            $scrTypes = $this->pdo->query("SELECT COALESCE(screen_type,'2D') AS st, COUNT(*) AS cnt FROM screens GROUP BY screen_type")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
             if ($scrRow && (int)$scrRow['cnt'] > 0) {
                 $stStr = implode(', ', array_map(fn($r) => "{$r['st']}: {$r['cnt']}", $scrTypes));
                 $parts[] = "[TMS - PHÒNG CHIẾU] Tổng {$scrRow['cnt']} phòng ({$scrRow['active_cnt']} đang hoạt động, tổng {$scrRow['seats']} ghế; phân loại: {$stStr}).";
@@ -334,7 +340,7 @@ class AIOrchestrator
 
         // 2.2. Danh mục Phim & Suất chiếu hôm nay / sắp tới (Customer + TMS)
         try {
-            $allMovies = $this->pdo->query("SELECT id, title, genre, duration_minutes, age_rating, format, status, is_hot, release_date FROM movies ORDER BY is_hot DESC, id ASC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+            $allMovies = $this->pdo->query("SELECT id, title, genre, duration_minutes, age_rating, format, status, is_hot, release_date FROM movies ORDER BY is_hot DESC, id ASC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
             if ($allMovies) {
                 $nowShowing = array_filter($allMovies, fn($m) => in_array(strtolower((string)$m['status']), ['now_showing', 'showing', 'active'], true));
                 $comingSoon = array_filter($allMovies, fn($m) => in_array(strtolower((string)$m['status']), ['coming_soon', 'upcoming'], true));
@@ -368,7 +374,7 @@ class AIOrchestrator
                 }
             }
 
-            $stToday = $this->pdo->prepare("SELECT COUNT(*) AS cnt FROM showtimes WHERE status <> 'CANCELLED' AND DATE(starts_at) = ?");
+            $stToday = $this->pdo->prepare("SELECT COUNT(*) AS cnt FROM showtimes WHERE status <> 'CANCELLED' AND DATE(starts_at) = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `showtimes`
             $stToday->execute([$today]);
             $stTodayCnt = (int)$stToday->fetchColumn();
             $stSample = $this->pdo->prepare("SELECT m.title, DATE_FORMAT(st.starts_at, '%H:%i') AS hm, sc.name AS screen_name, th.name AS theater_name, st.ticket_price
@@ -390,7 +396,7 @@ class AIOrchestrator
 
         // 2.3. Giá vé, Sản phẩm Bắp nước F&B, Voucher, CTKM & Thành viên (TMS + POS + Customer)
         try {
-            $tt = $this->pdo->query("SELECT name, code, price FROM ticket_types WHERE status='active' ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC);
+            $tt = $this->pdo->query("SELECT name, code, price FROM ticket_types WHERE status='active' ORDER BY id ASC LIMIT 10")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ticket_types`
             if ($tt) {
                 $ttStr = implode('; ', array_map(fn($x) => "{$x['name']}: " . number_format((float)$x['price'], 0, ',', '.') . "đ", $tt));
                 $parts[] = "[GIÁ VÉ CHUẨN] {$ttStr} (áp dụng thêm bảng giá động theo khung giờ Sáng/Chuẩn/Tối và Ngày thường/Cuối tuần/Lễ).";
@@ -398,7 +404,7 @@ class AIOrchestrator
         } catch (Throwable $e) {}
 
         try {
-            $prods = $this->pdo->query("SELECT name, category, COALESCE(customer_price, price) AS sell_price, stock_quantity FROM products WHERE status='active' ORDER BY id ASC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC);
+            $prods = $this->pdo->query("SELECT name, category, COALESCE(customer_price, price) AS sell_price, stock_quantity FROM products WHERE status='active' ORDER BY id ASC LIMIT 15")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `products`
             if ($prods) {
                 $prStr = implode('; ', array_map(fn($x) => "{$x['name']} (" . number_format((float)$x['sell_price'], 0, ',', '.') . "đ, tồn {$x['stock_quantity']})", $prods));
                 $parts[] = "[POS/CUSTOMER - BẮP NƯỚC & COMBO] {$prStr}.";
@@ -406,17 +412,17 @@ class AIOrchestrator
         } catch (Throwable $e) {}
 
         try {
-            $promos = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value FROM marketing_promotions WHERE status='active' OR publication_status='published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            $promos = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value FROM marketing_promotions WHERE status='active' OR publication_status='published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `marketing_promotions`
             if ($promos) {
                 $pList = implode('; ', array_map(fn($p) => "{$p['promotion_code']}: {$p['name']}", $promos));
                 $parts[] = "[MARKETING - CTKM] {$pList}.";
             }
-            $vouchers = $this->pdo->query("SELECT voucher_code, name, discount_type, discount_value, used_count, quantity, end_date FROM marketing_vouchers WHERE status='active' OR approval_status='approved' ORDER BY id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC);
+            $vouchers = $this->pdo->query("SELECT voucher_code, name, discount_type, discount_value, used_count, quantity, end_date FROM marketing_vouchers WHERE status='active' OR approval_status='approved' ORDER BY id DESC LIMIT 8")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `marketing_vouchers`
             if ($vouchers) {
                 $vList = implode('; ', array_map(fn($v) => "{$v['voucher_code']} ({$v['name']}, đã dùng {$v['used_count']}/{$v['quantity']}, HSD {$v['end_date']})", $vouchers));
                 $parts[] = "[MARKETING - VOUCHER] {$vList}.";
             }
-            $tiers = $this->pdo->query("SELECT tier_name, min_points FROM customer_membership_tiers WHERE is_active=1 ORDER BY sort_order ASC, min_points ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $tiers = $this->pdo->query("SELECT tier_name, min_points FROM customer_membership_tiers WHERE is_active=1 ORDER BY sort_order ASC, min_points ASC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `customer_membership_tiers`
             if ($tiers) {
                 $tierStr = implode(' -> ', array_map(fn($t) => "{$t['tier_name']} ({$t['min_points']} điểm)", $tiers));
                 $parts[] = "[KHÁCH HÀNG - HẠNG THÀNH VIÊN] {$tierStr}.";
@@ -425,27 +431,27 @@ class AIOrchestrator
 
         // 2.4. Doanh thu, Đơn hàng, Booking, Kế hoạch phim & Ca POS (TMS + POS + Customer)
         try {
-            $ordAll = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success')")->fetch(PDO::FETCH_ASSOC);
-            $ordMon = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE_FORMAT(created_at,'%Y-%m')=?");
+            $ordAll = $this->pdo->query("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success')")->fetch(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
+            $ordMon = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE_FORMAT(created_at,'%Y-%m')=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
             $ordMon->execute([$month]);
             $om = $ordMon->fetch(PDO::FETCH_ASSOC);
-            $ordDay = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE(created_at)=?");
+            $ordDay = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(total_amount),0) AS rev FROM orders WHERE status IN ('paid','completed','success') AND DATE(created_at)=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
             $ordDay->execute([$today]);
             $od = $ordDay->fetch(PDO::FETCH_ASSOC);
-            $bkCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM bookings")->fetchColumn();
-            $custCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn();
+            $bkCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM bookings")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `bookings`
+            $custCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM customers")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `customers`
             $parts[] = "[DOANH THU & ĐƠN HÀNG TOÀN HỆ THỐNG] Hôm nay ({$today}): {$od['cnt']} đơn, " . number_format((float)$od['rev'], 0, ',', '.') . "đ | Tháng {$month}: {$om['cnt']} đơn, " . number_format((float)$om['rev'], 0, ',', '.') . "đ | Lũy kế: {$ordAll['cnt']} đơn, " . number_format((float)$ordAll['rev'], 0, ',', '.') . "đ | Tổng booking: {$bkCnt}, Tổng khách hàng: {$custCnt}.";
         } catch (Throwable $e) {}
 
         try {
-            $posCounters = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_counters WHERE status='active'")->fetchColumn();
-            $posOpen = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts WHERE status='open'")->fetchColumn();
-            $posTotal = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts")->fetchColumn();
+            $posCounters = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_counters WHERE status='active'")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_counters`
+            $posOpen = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts WHERE status='open'")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_shifts`
+            $posTotal = (int)$this->pdo->query("SELECT COUNT(*) FROM pos_shifts")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_shifts`
             $parts[] = "[POS - QUẦY & CA BÁN HÀNG] {$posCounters} quầy POS đang hoạt động, hiện có {$posOpen} ca thu ngân đang mở (tổng {$posTotal} ca đã ghi nhận).";
         } catch (Throwable $e) {}
 
         try {
-            $plans = $this->pdo->query("SELECT plan_code, movie_title, target_screenings_per_day, expected_start_date, expected_end_date, status FROM movie_plans WHERE status IN ('published','in_progress','approved') ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            $plans = $this->pdo->query("SELECT plan_code, movie_title, target_screenings_per_day, expected_start_date, expected_end_date, status FROM movie_plans WHERE status IN ('published','in_progress','approved') ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movie_plans`
             if ($plans) {
                 $plStr = implode('; ', array_map(fn($p) => "{$p['plan_code']}: {$p['movie_title']} ({$p['target_screenings_per_day']} suất/ngày, {$p['expected_start_date']}..{$p['expected_end_date']})", $plans));
                 $parts[] = "[TMS - KẾ HOẠCH CHIẾU PHIM] {$plStr}.";
@@ -475,39 +481,39 @@ class AIOrchestrator
                 $parts[] = "[BAN LÃNH ĐẠO & QUẢN TRỊ HỆ THỐNG] {$admList}.";
             }
 
-            $emsManagers = $this->pdo->query("SELECT name, role, phone, department FROM ems_users WHERE role <> 'staff' AND status='active' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            $emsManagers = $this->pdo->query("SELECT name, role, phone, department FROM ems_users WHERE role <> 'staff' AND status='active' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             if ($emsManagers) {
                 $emList = implode('; ', array_map(fn($m) => "{$m['name']} ({$m['department']}, SĐT {$m['phone']})", $emsManagers));
                 $parts[] = "[QUẢN LÝ ĐÀO TẠO & NHÂN SỰ (EMS)] {$emList}.";
             }
 
-            $deptRows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role='staff' AND status='active' GROUP BY department")->fetchAll(PDO::FETCH_ASSOC);
+            $deptRows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role='staff' AND status='active' GROUP BY department")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             $totalStaff = array_sum(array_column($deptRows, 'cnt'));
             $deptStr = implode(', ', array_map(fn($r) => "{$r['department']}: {$r['cnt']}", $deptRows));
             $parts[] = "[EMS - NHÂN SỰ] {$totalStaff} nhân viên đang hoạt động ({$deptStr}).";
 
-            $staffDir = $this->pdo->query("SELECT name, COALESCE(NULLIF(phone,''), staff_code) AS code, department FROM ems_users WHERE role='staff' AND status='active' ORDER BY id ASC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC);
+            $staffDir = $this->pdo->query("SELECT name, COALESCE(NULLIF(phone,''), staff_code) AS code, department FROM ems_users WHERE role='staff' AND status='active' ORDER BY id ASC LIMIT 40")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             if ($staffDir) {
                 $sdStr = implode('; ', array_map(fn($s) => "{$s['name']} ({$s['code']} - {$s['department']})", $staffDir));
                 $parts[] = "[DANH BẠ NHÂN VIÊN EMS] {$sdStr}.";
             }
 
-            $courses = $this->pdo->query("SELECT title FROM ems_courses ORDER BY id ASC LIMIT 8")->fetchAll(PDO::FETCH_COLUMN);
+            $courses = $this->pdo->query("SELECT title FROM ems_courses ORDER BY id ASC LIMIT 8")->fetchAll(PDO::FETCH_COLUMN); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_courses`
             if ($courses) {
                 $parts[] = "[EMS - KHÓA ĐÀO TẠO] " . count($courses) . " khóa: " . implode('; ', $courses) . ".";
             }
 
-            $swaps = $this->pdo->query("SELECT SUM(CASE WHEN status='waiting' THEN 1 ELSE 0 END) AS w, SUM(CASE WHEN status='escalated' THEN 1 ELSE 0 END) AS e FROM ems_shift_swaps")->fetch(PDO::FETCH_ASSOC);
+            $swaps = $this->pdo->query("SELECT SUM(CASE WHEN status='waiting' THEN 1 ELSE 0 END) AS w, SUM(CASE WHEN status='escalated' THEN 1 ELSE 0 END) AS e FROM ems_shift_swaps")->fetch(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_swaps`
             if ($swaps && ((int)$swaps['w'] > 0 || (int)$swaps['e'] > 0)) {
                 $parts[] = "[EMS - ĐƠN BÁO BẬN / ĐỔI CA] Đang chờ đồng nghiệp nhận: " . (int)$swaps['w'] . ", cần Quản lý điều phối: " . (int)$swaps['e'] . ".";
             }
 
-            $chatCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM aurora_internal_messages")->fetchColumn();
+            $chatCnt = (int)$this->pdo->query("SELECT COUNT(*) FROM aurora_internal_messages")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `aurora_internal_messages`
             $parts[] = "[KÊNH TRAO ĐỔI NỘI BỘ EMS ↔ TMS] Đang đồng bộ chung aurora_db ({$chatCnt} tin nhắn).";
         } catch (Throwable $e) {}
 
         try {
-            $inc = $this->pdo->query("SELECT e.name, i.severity, i.description FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status <> 'resolved' LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+            $inc = $this->pdo->query("SELECT e.name, i.severity, i.description FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status <> 'resolved' LIMIT 5")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_equipment_incidents`
             if ($inc) {
                 $iList = implode('; ', array_map(fn($i) => "[{$i['severity']}] {$i['name']}: {$i['description']}", $inc));
                 $parts[] = "[THIẾT BỊ - SỰ CỐ ĐANG MỞ] {$iList}.";
@@ -530,7 +536,7 @@ class AIOrchestrator
                 }
 
                 // Nếu Quản lý nhắc tới tên hoặc mã/SĐT một nhân viên cụ thể trong câu hỏi -> lấy full profile nhân viên đó
-                $allStaff = $this->pdo->query("SELECT id, staff_code, phone, name, department, performance_score FROM ems_users WHERE role='staff' AND status='active'")->fetchAll(PDO::FETCH_ASSOC);
+                $allStaff = $this->pdo->query("SELECT id, staff_code, phone, name, department, performance_score FROM ems_users WHERE role='staff' AND status='active'")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
                 $msgLower = mb_strtolower($message);
                 $matchedStaff = null;
                 foreach ($allStaff as $st) {
@@ -551,13 +557,13 @@ class AIOrchestrator
                 }
                 if ($matchedStaff) {
                     $tid = (int)$matchedStaff['id'];
-                    $tAtt = $this->pdo->prepare("SELECT check_in, check_out, status, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1");
+                    $tAtt = $this->pdo->prepare("SELECT check_in, check_out, status, note FROM ems_attendances WHERE user_id=? AND date=? ORDER BY id DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
                     $tAtt->execute([$tid, $today]);
                     $ta = $tAtt->fetch(PDO::FETCH_ASSOC);
-                    $tSch = $this->pdo->prepare("SELECT sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date=? LIMIT 1");
+                    $tSch = $this->pdo->prepare("SELECT sh.name AS shift_name, w.location FROM ems_work_schedules w JOIN ems_shifts sh ON sh.id=w.shift_id WHERE w.user_id=? AND w.date=? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_work_schedules`
                     $tSch->execute([$tid, $today]);
                     $ts = $tSch->fetch(PDO::FETCH_ASSOC);
-                    $tMon = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?");
+                    $tMon = $this->pdo->prepare("SELECT COUNT(*) AS shifts, COALESCE(SUM(hours_worked), 0) AS hours, SUM(CASE WHEN status='late' THEN 1 ELSE 0 END) AS late_cnt FROM ems_attendances WHERE user_id=? AND DATE_FORMAT(date, '%Y-%m')=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
                     $tMon->execute([$tid, $month]);
                     $tm = $tMon->fetch(PDO::FETCH_ASSOC);
                     $tHrs = round((float)($tm['hours'] ?? 0), 1);
@@ -573,13 +579,13 @@ class AIOrchestrator
             } catch (Throwable $e) {}
 
             try {
-                $top = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role='staff' AND status='active' ORDER BY performance_score DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+                $top = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role='staff' AND status='active' ORDER BY performance_score DESC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
                 $tList = implode('; ', array_map(fn($t) => "{$t['name']} ({$t['department']}): {$t['performance_score']}/100", $top));
                 $parts[] = "Top 5 KPI nhân viên: {$tList}.";
             } catch (Throwable $e) {}
 
             try {
-                $prRows = $this->pdo->query("SELECT month_key, COUNT(*) AS cnt, COALESCE(SUM(net_wage),0) AS fund, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid FROM ems_monthly_payrolls GROUP BY month_key ORDER BY month_key DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC);
+                $prRows = $this->pdo->query("SELECT month_key, COUNT(*) AS cnt, COALESCE(SUM(net_wage),0) AS fund, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid FROM ems_monthly_payrolls GROUP BY month_key ORDER BY month_key DESC LIMIT 3")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
                 if ($prRows) {
                     $prStr = implode(' | ', array_map(fn($r) => "Kỳ {$r['month_key']}: {$r['cnt']} NV, tổng " . number_format((float)$r['fund'], 0, ',', '.') . "đ (chờ KT chi: {$r['approved']}, đã chi: {$r['paid']})", $prRows));
                     $parts[] = "[QUỸ LƯƠNG NHÂN SỰ EMS ↔ KẾ TOÁN TMS] {$prStr}.";
@@ -587,7 +593,7 @@ class AIOrchestrator
             } catch (Throwable $e) {}
 
             try {
-                $uRoles = $this->pdo->query("SELECT role, COUNT(*) AS cnt FROM users GROUP BY role ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC);
+                $uRoles = $this->pdo->query("SELECT role, COUNT(*) AS cnt FROM users GROUP BY role ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
                 if ($uRoles) {
                     $urStr = implode(', ', array_map(fn($r) => "{$r['role']}: {$r['cnt']}", $uRoles));
                     $parts[] = "[TÀI KHOẢN TOÀN HỆ THỐNG (bảng users)] {$urStr}.";
@@ -610,7 +616,7 @@ class AIOrchestrator
             . "- Khi người dùng hỏi bất kỳ thông tin nào về hệ thống (phim, suất chiếu, cụm rạp, phòng chiếu, giá vé, bắp nước, khuyến mãi, voucher, hạng thành viên, kế hoạch chiếu phim, ca POS, doanh thu, quỹ lương, nhân sự, chấm công, lịch làm việc, đổi ca, đào tạo, kênh trao đổi nội bộ...), hãy trả lời trực tiếp, chính xác từ DỮ LIỆU THỜI GIAN THỰC dưới đây (không bịa số liệu):\n"
             . ($snapshot !== '' ? $snapshot : '(Chưa có số liệu bổ sung)');
 
-        $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 10) x ORDER BY id");
+        $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 10) x ORDER BY id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_ai_messages`
         $h->execute([$cid]);
         $contents = [];
         foreach ($h->fetchAll(PDO::FETCH_ASSOC) as $m) {
@@ -641,7 +647,7 @@ class AIOrchestrator
         ]));
         foreach ($models as $model) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . urlencode($apiKey);
-            $ch = curl_init($url);
+            $ch = curl_init($url); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
@@ -650,7 +656,7 @@ class AIOrchestrator
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
             ]);
-            $res = curl_exec($ch);
+            $res = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
             if ($code === 200 && $res) {
@@ -676,7 +682,7 @@ class AIOrchestrator
             $defs[] = ['type' => 'function', 'function' => ['name' => $t->name(), 'description' => $t->description(), 'parameters' => $t->schema()]];
         }
 
-        $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 8) x ORDER BY id");
+        $h = $this->pdo->prepare("SELECT role, content FROM (SELECT id, role, content FROM ems_ai_messages WHERE conversation_id=? AND role IN ('user','assistant') ORDER BY id DESC LIMIT 8) x ORDER BY id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_ai_messages`
         $h->execute([$cid]);
         $messages = [['role' => 'system', 'content' => CinemaPrompt::system($user['role'], $this->ctx)]];
         foreach ($h->fetchAll(PDO::FETCH_ASSOC) as $m) $messages[] = ['role' => $m['role'], 'content' => $m['content']];
@@ -685,11 +691,11 @@ class AIOrchestrator
             $payload = ['model' => 'gpt-4o-mini', 'messages' => $messages, 'temperature' => 0.3];
             if ($defs) { $payload['tools'] = $defs; $payload['tool_choice'] = 'auto'; }
 
-            $ch = curl_init('https://api.openai.com/v1/chat/completions');
+            $ch = curl_init('https://api.openai.com/v1/chat/completions'); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 30,
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'Authorization: Bearer ' . $apiKey],
                 CURLOPT_POSTFIELDS => json_encode($payload)]);
-            $res = curl_exec($ch);
+            $res = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
             if ($code !== 200 || !$res) throw new \Exception("OpenAI HTTP {$code}");
@@ -883,13 +889,13 @@ class AIOrchestrator
     // =====================================================================
     protected function allMovies(): array
     {
-        if ($this->movies === null) $this->movies = $this->pdo->query("SELECT id, title, original_title FROM ems_movies")->fetchAll(PDO::FETCH_ASSOC);
+        if ($this->movies === null) $this->movies = $this->pdo->query("SELECT id, title, original_title FROM ems_movies")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_movies`
         return $this->movies;
     }
 
     protected function renderStaffSummary(): string
     {
-        $rows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role = 'staff' AND status = 'active' GROUP BY department ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->pdo->query("SELECT department, COUNT(*) AS cnt FROM ems_users WHERE role = 'staff' AND status = 'active' GROUP BY department ORDER BY cnt DESC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         $total = 0;
         $lines = [];
         foreach ($rows as $r) {
@@ -897,7 +903,7 @@ class AIOrchestrator
             $total += $c;
             $lines[] = "• **{$r['department']}**: {$c} nhân viên";
         }
-        $mgrs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_users WHERE role = 'manager' AND status = 'active'")->fetchColumn();
+        $mgrs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_users WHERE role = 'manager' AND status = 'active'")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         return "👥 **TỔNG QUAN NHÂN SỰ AURORA CINEMA**\n\n• Tổng nhân viên đang hoạt động: **{$total} nhân viên** (+ {$mgrs} Quản lý).\n" . implode("\n", $lines) . "\n\n💡 Tất cả tài khoản nhân viên EMS đều đã đồng bộ sang hệ thống bán vé POS (`pos_users`).";
     }
 
@@ -907,7 +913,7 @@ class AIOrchestrator
         $role = $user['role'] ?? 'staff';
         try {
             if ($role === 'manager') {
-                $stmt = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_wage), 0) AS total_fund, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_cnt, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_cnt FROM ems_monthly_payrolls WHERE month_key = ?");
+                $stmt = $this->pdo->prepare("SELECT COUNT(*) AS cnt, COALESCE(SUM(net_wage), 0) AS total_fund, SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END) AS paid_cnt, SUM(CASE WHEN status='approved' THEN 1 ELSE 0 END) AS approved_cnt FROM ems_monthly_payrolls WHERE month_key = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
                 $stmt->execute([$month]);
                 $s = $stmt->fetch(PDO::FETCH_ASSOC);
                 if (!$s || (int)$s['cnt'] === 0) {
@@ -916,7 +922,7 @@ class AIOrchestrator
                 return "💰 **TỔNG QUAN QUỸ LƯƠNG KỲ {$month}**\n\n• Số nhân sự đã chốt/đồng bộ: **{$s['cnt']} người**\n• Tổng quỹ thực lãnh: **" . $this->money((float)$s['total_fund']) . "**\n• Trạng thái: **{$s['paid_cnt']} đã chi trả** • **{$s['approved_cnt']} đã chốt chờ Kế toán TMS chi**.\n\n💡 Kế toán TMS có thể xác nhận giải ngân trực tiếp tại mục **Quỹ lương nhân sự**.";
             }
             $uid = 'usr-' . (int)($user['id'] ?? 0);
-            $stmt = $this->pdo->prepare("SELECT total_shifts, total_hours, net_wage, status, paid_at FROM ems_monthly_payrolls WHERE month_key = ? AND user_id = ? LIMIT 1");
+            $stmt = $this->pdo->prepare("SELECT total_shifts, total_hours, net_wage, status, paid_at FROM ems_monthly_payrolls WHERE month_key = ? AND user_id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
             $stmt->execute([$month, $uid]);
             $row = $stmt->fetch(PDO::FETCH_ASSOC);
             if (!$row) {
@@ -934,11 +940,11 @@ class AIOrchestrator
     {
         if (($user['role'] ?? 'staff') !== 'manager') {
             $uid = (int)($user['id'] ?? 0);
-            $score = (int)$this->pdo->query("SELECT COALESCE(performance_score, 90) FROM ems_users WHERE id = {$uid}")->fetchColumn();
-            $certs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_certificates WHERE user_id = {$uid}")->fetchColumn();
+            $score = (int)$this->pdo->query("SELECT COALESCE(performance_score, 90) FROM ems_users WHERE id = {$uid}")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
+            $certs = (int)$this->pdo->query("SELECT COUNT(*) FROM ems_certificates WHERE user_id = {$uid}")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_certificates`
             return "🏆 **HIỆU SUẤT CÁ NHÂN CỦA BẠN**\n\n• Điểm hiệu suất hiện tại: **{$score}/100**\n• Số chứng chỉ đào tạo đã đạt: **{$certs} chứng chỉ**\n\n💡 Để giữ hạng S (≥ 90đ), bạn hãy đi làm đúng giờ, hoàn thành các khóa học SOP/CTKM và giữ doanh số POS ổn định nhé!";
         }
-        $rows = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY performance_score DESC, name ASC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $this->pdo->query("SELECT name, department, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY performance_score DESC, name ASC LIMIT 5")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         $lines = [];
         foreach ($rows as $i => $r) {
             $medal = $i === 0 ? '🥇' : ($i === 1 ? '🥈' : ($i === 2 ? '🥉' : '#' . ($i + 1)));
@@ -950,7 +956,7 @@ class AIOrchestrator
     protected function renderLivePromotions(): string
     {
         try {
-            $rows = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value, start_date, end_date FROM marketing_promotions WHERE status = 'active' OR publication_status = 'published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC);
+            $rows = $this->pdo->query("SELECT promotion_code, name, discount_type, discount_value, start_date, end_date FROM marketing_promotions WHERE status = 'active' OR publication_status = 'published' ORDER BY id DESC LIMIT 6")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `marketing_promotions`
             if (!$rows) {
                 return "🎟️ **CHƯƠNG TRÌNH KHUYẾN MÃI (CTKM)**\n\n• Hiện chưa có CTKM nào đang mở trên hệ thống TMS / POS / Web Khách Hàng.";
             }
@@ -1054,7 +1060,7 @@ class AIOrchestrator
         }
 
         if (!empty($this->ctx['showtime_id'])) {
-            $q = $this->pdo->prepare("SELECT s.id, s.price, TIME_FORMAT(s.start_at,'%H:%i') t, r.name room, m.title FROM ems_showtimes s JOIN ems_rooms r ON r.id=s.room_id JOIN ems_movies m ON m.id=s.movie_id WHERE s.id=?");
+            $q = $this->pdo->prepare("SELECT s.id, s.price, TIME_FORMAT(s.start_at,'%H:%i') t, r.name room, m.title FROM ems_showtimes s JOIN ems_rooms r ON r.id=s.room_id JOIN ems_movies m ON m.id=s.movie_id WHERE s.id=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_showtimes`
             $q->execute([$this->ctx['showtime_id']]);
             if ($r = $q->fetch(PDO::FETCH_ASSOC)) return ['id' => (int)$r['id'], 'price' => (float)$r['price'], 'time' => $r['t'], 'room' => $r['room'], 'movie' => $r['title']];
         }

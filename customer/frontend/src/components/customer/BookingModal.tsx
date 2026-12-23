@@ -1,6 +1,12 @@
-import { Check, Clock, Film, MapPin, Star, Ticket, User, X, ChevronLeft } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/BookingModal.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, seats
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import { Check, Clock, Film, MapPin, Star, Ticket, User, X, ChevronLeft } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 const BOOKING_SECONDS = 600; // 10 phút
@@ -25,23 +31,23 @@ type Seat = {
 
 type Step = 'seats' | 'confirm' | 'success';
 
-export default function BookingModal({ movie, theater, showtime, user, language, onClose, onRequireLogin }: Props) {
-  const [seats, setSeats] = useState<Seat[]>([]);
-  const [selected, setSelected] = useState<number[]>([]);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+export default function BookingModal({ movie, theater, showtime, user, language, onClose, onRequireLogin }: Props) { // Hàm xử lý nghiệp vụ: BookingModal
+  const [seats, setSeats] = useState<Seat[]>([]); // State lưu trạng thái "seats" hiển thị và cập nhật trên giao diện
+  const [selected, setSelected] = useState<number[]>([]); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [success, setSuccess] = useState<any>(null); // State lưu trạng thái "success" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
   const [step, setStep] = useState<Step>('seats');
-  const [timeLeft, setTimeLeft] = useState(BOOKING_SECONDS);
-  const [submitting, setSubmitting] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'qr_vnpay' | 'qr_momo' | 'qr_zalopay'>('qr_vnpay');
-  const [voucher, setVoucher] = useState('');
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [timeLeft, setTimeLeft] = useState(BOOKING_SECONDS); // State lưu trạng thái "timeLeft" hiển thị và cập nhật trên giao diện
+  const [submitting, setSubmitting] = useState(false); // State lưu trạng thái "submitting" hiển thị và cập nhật trên giao diện
+  const [paymentMethod, setPaymentMethod] = useState<'qr_vnpay' | 'qr_momo' | 'qr_zalopay'>('qr_vnpay'); // State lưu trạng thái "paymentMethod" hiển thị và cập nhật trên giao diện
+  const [voucher, setVoucher] = useState(''); // State lưu trạng thái "voucher" hiển thị và cập nhật trên giao diện
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "timerRef" không gây render lại
 
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
 
   // Tải sơ đồ ghế
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!user) {
       onRequireLogin();
       return;
@@ -59,7 +65,7 @@ export default function BookingModal({ movie, theater, showtime, user, language,
   }, [showtime.id]);
 
   // Countdown timer
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (step === 'success') return;
     timerRef.current = setInterval(() => {
       setTimeLeft(prev => {
@@ -88,12 +94,12 @@ export default function BookingModal({ movie, theater, showtime, user, language,
   }, {});
   const sortedRows = Object.keys(seatRows).sort();
 
-  function toggleSeat(seat: Seat) {
+  function toggleSeat(seat: Seat) { // Hàm xử lý nghiệp vụ: toggleSeat
     if (!seat.is_available) return;
     setSelected(prev => prev.includes(seat.id) ? prev.filter(id => id !== seat.id) : [...prev, seat.id]);
   }
 
-  async function submitBooking() {
+  async function submitBooking() { // Hàm xử lý nghiệp vụ: submitBooking
     if (!user) { onRequireLogin(); return; }
     if (!selected.length) { setError(t('Vui lòng chọn ít nhất một ghế.', 'Please select at least one seat.')); return; }
     setSubmitting(true);
@@ -114,7 +120,7 @@ export default function BookingModal({ movie, theater, showtime, user, language,
     }
   }
 
-  const formatDatetime = (dt: string) => {
+  const formatDatetime = (dt: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatDatetime
     try {
       const d = new Date(dt.replace(' ', 'T'));
       return d.toLocaleString(language === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -458,7 +464,7 @@ export default function BookingModal({ movie, theater, showtime, user, language,
   );
 }
 
-function ratingColor(r: string) {
+function ratingColor(r: string) { // Hàm xử lý nghiệp vụ: ratingColor
   if (r === 'P') return '#16a34a';
   if (r === 'K') return '#d97706';
   if (r === 'T13') return '#ea580c';

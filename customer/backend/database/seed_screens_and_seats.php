@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/backend/database/seed_screens_and_seats.php
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, showtimes, movies, theaters, screens, seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 // seed_screens_and_seats.php
 header('Content-Type: text/plain; charset=utf-8');
 set_time_limit(300);
@@ -186,7 +192,7 @@ echo "Created " . ($screenIdCounter - 1) . " screens with $totalSeatsCount total
 
 // 2. Generate Showtimes for all movies across the screens
 // Get all movie IDs
-$resMovies = $db->query("SELECT id, title, duration_minutes FROM movies WHERE status != 'COMING_SOON' LIMIT 15");
+$resMovies = $db->query("SELECT id, title, duration_minutes FROM movies WHERE status != 'COMING_SOON' LIMIT 15"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
 $movies = array();
 while ($m = $resMovies->fetch_assoc()) {
     $movies[] = $m;
@@ -194,7 +200,7 @@ while ($m = $resMovies->fetch_assoc()) {
 
 if (count($movies) === 0) {
     // Fallback if no movies
-    $resMovies = $db->query("SELECT id, title, duration_minutes FROM movies LIMIT 15");
+    $resMovies = $db->query("SELECT id, title, duration_minutes FROM movies LIMIT 15"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
     while ($m = $resMovies->fetch_assoc()) {
         $movies[] = $m;
     }

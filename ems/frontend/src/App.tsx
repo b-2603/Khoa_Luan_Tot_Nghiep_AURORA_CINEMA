@@ -1,45 +1,51 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Home, Clock, Calendar, MessageSquare, Users } from 'lucide-react';
-import { User } from './types';
-import { getCurrentUser, logoutUser, getSessionBootTs, setSessionBootTs } from './services/storage';
-import { API_BASE_URL } from './services/apiClient';
-import { Navbar } from './components/Navbar';
-import { Sidebar, NavTab } from './components/Sidebar';
-import { OpenAiKeyModal } from './components/OpenAiKeyModal';
-import { MascotAssistantWidget } from './components/MascotAssistantWidget';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/App.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Home, Clock, Calendar, MessageSquare, Users } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User } from './types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getCurrentUser, logoutUser, getSessionBootTs, setSessionBootTs } from './services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { API_BASE_URL } from './services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { Navbar } from './components/Navbar'; // Nạp module/thành phần từ ./components/Navbar
+import { Sidebar, NavTab } from './components/Sidebar'; // Nạp module/thành phần từ ./components/Sidebar
+import { OpenAiKeyModal } from './components/OpenAiKeyModal'; // Nạp module/thành phần từ ./components/OpenAiKeyModal
+import { MascotAssistantWidget } from './components/MascotAssistantWidget'; // Nạp module/thành phần từ ./components/MascotAssistantWidget
 
 // Pages
-import { LoginPage } from './pages/LoginPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { EmployeesPage } from './pages/EmployeesPage';
-import { CreateEmployeePage } from './pages/CreateEmployeePage';
-import { CoursesPage } from './pages/CoursesPage';
-import { QuizzesPage } from './pages/QuizzesPage';
-import { CertificatesPage } from './pages/CertificatesPage';
-import { ManagerQuizCreatorPage } from './pages/ManagerQuizCreatorPage';
-import { StaffShiftRegisterPage } from './pages/StaffShiftRegisterPage';
-import { StaffShiftViewPage } from './pages/StaffShiftViewPage';
-import { ManagerShiftSchedulerPage } from './pages/ManagerShiftSchedulerPage';
-import { AttendancePage } from './pages/AttendancePage';
-import { AttendanceExceptionsPage } from './pages/AttendanceExceptionsPage';
-import { InternalChatPage } from './pages/InternalChatPage';
+import { LoginPage } from './pages/LoginPage'; // Nạp module/thành phần từ ./pages/LoginPage
+import { DashboardPage } from './pages/DashboardPage'; // Nạp module/thành phần từ ./pages/DashboardPage
+import { ProfilePage } from './pages/ProfilePage'; // Nạp module/thành phần từ ./pages/ProfilePage
+import { EmployeesPage } from './pages/EmployeesPage'; // Nạp module/thành phần từ ./pages/EmployeesPage
+import { CreateEmployeePage } from './pages/CreateEmployeePage'; // Nạp module/thành phần từ ./pages/CreateEmployeePage
+import { CoursesPage } from './pages/CoursesPage'; // Nạp module/thành phần từ ./pages/CoursesPage
+import { QuizzesPage } from './pages/QuizzesPage'; // Nạp module/thành phần từ ./pages/QuizzesPage
+import { CertificatesPage } from './pages/CertificatesPage'; // Nạp module/thành phần từ ./pages/CertificatesPage
+import { ManagerQuizCreatorPage } from './pages/ManagerQuizCreatorPage'; // Nạp module/thành phần từ ./pages/ManagerQuizCreatorPage
+import { StaffShiftRegisterPage } from './pages/StaffShiftRegisterPage'; // Nạp module/thành phần từ ./pages/StaffShiftRegisterPage
+import { StaffShiftViewPage } from './pages/StaffShiftViewPage'; // Nạp module/thành phần từ ./pages/StaffShiftViewPage
+import { ManagerShiftSchedulerPage } from './pages/ManagerShiftSchedulerPage'; // Nạp module/thành phần từ ./pages/ManagerShiftSchedulerPage
+import { AttendancePage } from './pages/AttendancePage'; // Nạp module/thành phần từ ./pages/AttendancePage
+import { AttendanceExceptionsPage } from './pages/AttendanceExceptionsPage'; // Nạp module/thành phần từ ./pages/AttendanceExceptionsPage
+import { InternalChatPage } from './pages/InternalChatPage'; // Nạp module/thành phần từ ./pages/InternalChatPage
 
-export function App() {
+export function App() { // Hàm xử lý nghiệp vụ: App
   const [currentUser, setCurrentUser] = useState<User | null>(getCurrentUser());
   const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
 
-  const [isOpenAiKeyModalOpen, setIsOpenAiKeyModalOpen] = useState(false);
-  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false);
-  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
+  const [isOpenAiKeyModalOpen, setIsOpenAiKeyModalOpen] = useState(false); // State lưu trạng thái "isOpenAiKeyModalOpen" hiển thị và cập nhật trên giao diện
+  const [isAiAssistantOpen, setIsAiAssistantOpen] = useState(false); // State lưu trạng thái "isAiAssistantOpen" hiển thị và cập nhật trên giao diện
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false); // State lưu trạng thái "isMobileSidebarOpen" hiển thị và cập nhật trên giao diện
   const emsMainRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     window.scrollTo({ top: 0, behavior: 'auto' });
     if (emsMainRef.current) emsMainRef.current.scrollTop = 0;
   }, [activeTab]);
 
-  const handleUserChange = (user: User | null) => {
+  const handleUserChange = (user: User | null) => { // Hàm xử lý sự kiện / nghiệp vụ: handleUserChange
     setCurrentUser(user);
     setActiveTab('dashboard');
     if (user) {
@@ -55,7 +61,7 @@ export function App() {
   };
 
   // Giữ phiên đăng nhập ổn định trên production hosting (chỉ đăng xuất khi người dùng bấm Đăng xuất)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!currentUser) return;
     fetch(`${API_BASE_URL}/health`).catch(() => { /* ignore transient network hiccup */ });
   }, [currentUser]);

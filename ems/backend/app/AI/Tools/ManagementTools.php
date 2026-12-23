@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/ManagementTools.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, refunds
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
@@ -29,7 +35,7 @@ trait DateRangeTrait
     }
 }
 
-class RevenueTool implements AITool
+class RevenueTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: RevenueTool
 {
     use DateRangeTrait;
 
@@ -53,21 +59,21 @@ class RevenueTool implements AITool
 
     public function dayStats(PDO $pdo, string $d): array
     {
-        $hasShow = $pdo->prepare("SELECT COUNT(*) FROM ems_showtimes WHERE DATE(start_at)=?");
+        $hasShow = $pdo->prepare("SELECT COUNT(*) FROM ems_showtimes WHERE DATE(start_at)=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_showtimes`
         $hasShow->execute([$d]);
         $hasShow = (int)$hasShow->fetchColumn() > 0;
 
         if ($hasShow) {
-            $q = $pdo->prepare("SELECT COALESCE(SUM(b.total_amount),0) amt, COUNT(DISTINCT b.id) bk FROM ems_bookings b JOIN ems_showtimes s ON s.id=b.showtime_id WHERE DATE(s.start_at)=? AND b.status IN ('confirmed','paid')");
+            $q = $pdo->prepare("SELECT COALESCE(SUM(b.total_amount),0) amt, COUNT(DISTINCT b.id) bk FROM ems_bookings b JOIN ems_showtimes s ON s.id=b.showtime_id WHERE DATE(s.start_at)=? AND b.status IN ('confirmed','paid')"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_bookings`
             $q->execute([$d]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
-            $s = $pdo->prepare("SELECT COUNT(*) FROM ems_booking_seats bs JOIN ems_bookings b ON b.id=bs.booking_id JOIN ems_showtimes s ON s.id=b.showtime_id WHERE DATE(s.start_at)=? AND b.status IN ('confirmed','paid')");
+            $s = $pdo->prepare("SELECT COUNT(*) FROM ems_booking_seats bs JOIN ems_bookings b ON b.id=bs.booking_id JOIN ems_showtimes s ON s.id=b.showtime_id WHERE DATE(s.start_at)=? AND b.status IN ('confirmed','paid')"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_booking_seats`
             $s->execute([$d]);
             $tickets = (int)$s->fetchColumn();
             $ticketRevenue = (float)$r['amt'];
             $bookings = (int)$r['bk'];
         } else {
-            $q = $pdo->prepare("SELECT COALESCE(SUM(amount),0) amt, COALESCE(SUM(quantity),0) qty, COUNT(*) c FROM ems_pos_transactions WHERE type='ticket' AND status='success' AND DATE(created_at)=?");
+            $q = $pdo->prepare("SELECT COALESCE(SUM(amount),0) amt, COALESCE(SUM(quantity),0) qty, COUNT(*) c FROM ems_pos_transactions WHERE type='ticket' AND status='success' AND DATE(created_at)=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
             $q->execute([$d]);
             $r = $q->fetch(PDO::FETCH_ASSOC);
             $ticketRevenue = (float)$r['amt'];
@@ -75,11 +81,11 @@ class RevenueTool implements AITool
             $bookings = (int)$r['c'];
         }
 
-        $c = $pdo->prepare("SELECT COALESCE(SUM(amount),0) amt, COALESCE(SUM(quantity),0) qty FROM ems_pos_transactions WHERE type='combo' AND status='success' AND DATE(created_at)=?");
+        $c = $pdo->prepare("SELECT COALESCE(SUM(amount),0) amt, COALESCE(SUM(quantity),0) qty FROM ems_pos_transactions WHERE type='combo' AND status='success' AND DATE(created_at)=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
         $c->execute([$d]);
         $combo = $c->fetch(PDO::FETCH_ASSOC);
 
-        $rf = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM ems_pos_transactions WHERE type='refund' AND DATE(created_at)=?");
+        $rf = $pdo->prepare("SELECT COALESCE(SUM(amount),0) FROM ems_pos_transactions WHERE type='refund' AND DATE(created_at)=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
         $rf->execute([$d]);
         $refund = (float)$rf->fetchColumn();
 
@@ -112,7 +118,7 @@ class RevenueTool implements AITool
     }
 }
 
-class OccupancyTool implements AITool
+class OccupancyTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: OccupancyTool
 {
     public function name(): string { return 'get_occupancy'; }
 
@@ -179,7 +185,7 @@ class OccupancyTool implements AITool
     }
 }
 
-class TopMoviesTool implements AITool
+class TopMoviesTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: TopMoviesTool
 {
     use DateRangeTrait;
 
@@ -227,7 +233,7 @@ class TopMoviesTool implements AITool
     }
 }
 
-class DailyReportTool implements AITool
+class DailyReportTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: DailyReportTool
 {
     public function name(): string { return 'generate_daily_report'; }
 
@@ -250,8 +256,8 @@ class DailyReportTool implements AITool
         $occ = (new OccupancyTool())->execute([], $user, $pdo);
         $top = (new TopMoviesTool())->execute(['period' => 'today', 'limit' => 3], $user, $pdo);
 
-        $inc = $pdo->query("SELECT i.severity, i.description, i.status, e.code, e.name FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status<>'resolved' ORDER BY FIELD(i.severity,'critical','high','medium','low')")->fetchAll(PDO::FETCH_ASSOC);
-        $posFail = (int)$pdo->query("SELECT COUNT(*) FROM ems_pos_transactions WHERE status IN ('failed','pending') AND DATE(created_at)=CURDATE()")->fetchColumn();
+        $inc = $pdo->query("SELECT i.severity, i.description, i.status, e.code, e.name FROM ems_equipment_incidents i JOIN ems_equipment e ON e.id=i.equipment_id WHERE i.status<>'resolved' ORDER BY FIELD(i.severity,'critical','high','medium','low')")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_equipment_incidents`
+        $posFail = (int)$pdo->query("SELECT COUNT(*) FROM ems_pos_transactions WHERE status IN ('failed','pending') AND DATE(created_at)=CURDATE()")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
 
         $t = $rev['total'];
         $insights = [];

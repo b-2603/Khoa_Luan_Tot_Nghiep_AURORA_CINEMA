@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/PayrollAccountingWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: payrolls
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   AlertTriangle,
   CheckCircle2,
@@ -68,12 +74,12 @@ interface PayrollAccountingWorkspaceProps {
 }
 
 const formatVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} đ`;
-const todayInputDate = () => {
+const todayInputDate = () => { // Hàm xử lý sự kiện / nghiệp vụ: todayInputDate
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 };
 
-const getInitials = (name: string) => {
+const getInitials = (name: string) => { // Hàm xử lý sự kiện / nghiệp vụ: getInitials
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'NV';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
@@ -86,18 +92,18 @@ const STATUS_LABEL: Record<EmsPayrollItem['status'], string> = {
   paid: 'Đã chi trả',
 };
 
-export default function PayrollAccountingWorkspace({
+export default function PayrollAccountingWorkspace({ // Hàm xử lý nghiệp vụ: PayrollAccountingWorkspace
   apiBase,
   canPay,
   notify,
 }: PayrollAccountingWorkspaceProps) {
   const now = new Date();
-  const [month, setMonth] = useState(
+  const [month, setMonth] = useState( // State lưu trạng thái "month" hiển thị và cập nhật trên giao diện
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   );
-  const [loading, setLoading] = useState(false);
-  const [payingKey, setPayingKey] = useState<string | null>(null);
-  const [items, setItems] = useState<EmsPayrollItem[]>([]);
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [payingKey, setPayingKey] = useState<string | null>(null); // State lưu trạng thái "payingKey" hiển thị và cập nhật trên giao diện
+  const [items, setItems] = useState<EmsPayrollItem[]>([]); // State lưu trạng thái "items" hiển thị và cập nhật trên giao diện
   const [summary, setSummary] = useState<EmsPayrollSummary>({
     totalEmployees: 0,
     totalFund: 0,
@@ -109,22 +115,22 @@ export default function PayrollAccountingWorkspace({
     paidCount: 0,
     missingBankCount: 0,
   });
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'paid' | 'draft' | 'missing_bank'>('all');
-  const [availableMonths, setAvailableMonths] = useState<string[]>([]);
+  const [search, setSearch] = useState(''); // State lưu trạng thái "search" hiển thị và cập nhật trên giao diện
+  const [statusFilter, setStatusFilter] = useState<'all' | 'approved' | 'paid' | 'draft' | 'missing_bank'>('all'); // State lưu trạng thái "statusFilter" hiển thị và cập nhật trên giao diện
+  const [availableMonths, setAvailableMonths] = useState<string[]>([]); // State lưu trạng thái "availableMonths" hiển thị và cập nhật trên giao diện
   const [qrTarget, setQrTarget] = useState<EmsPayrollItem | null>(null);
-  const [batchOpen, setBatchOpen] = useState(false);
-  const [batchExported, setBatchExported] = useState(false);
-  const [paymentReference, setPaymentReference] = useState('');
-  const [paymentTransferDate, setPaymentTransferDate] = useState(todayInputDate);
+  const [batchOpen, setBatchOpen] = useState(false); // State lưu trạng thái "batchOpen" hiển thị và cập nhật trên giao diện
+  const [batchExported, setBatchExported] = useState(false); // State lưu trạng thái "batchExported" hiển thị và cập nhật trên giao diện
+  const [paymentReference, setPaymentReference] = useState(''); // State lưu trạng thái "paymentReference" hiển thị và cập nhật trên giao diện
+  const [paymentTransferDate, setPaymentTransferDate] = useState(todayInputDate); // State lưu trạng thái "paymentTransferDate" hiển thị và cập nhật trên giao diện
   const [paymentEvidenceFile, setPaymentEvidenceFile] = useState<File | null>(null);
-  const [batchPaymentReference, setBatchPaymentReference] = useState('');
-  const [batchTransferDate, setBatchTransferDate] = useState(todayInputDate);
+  const [batchPaymentReference, setBatchPaymentReference] = useState(''); // State lưu trạng thái "batchPaymentReference" hiển thị và cập nhật trên giao diện
+  const [batchTransferDate, setBatchTransferDate] = useState(todayInputDate); // State lưu trạng thái "batchTransferDate" hiển thị và cập nhật trên giao diện
   const [batchEvidenceFile, setBatchEvidenceFile] = useState<File | null>(null);
-  const [batchManifest, setBatchManifest] = useState<Array<{ payrollId: number; employeeId: string; bankAccountNo: string; amount: number }>>([]);
-  const autoSwitchedRef = useRef(false);
+  const [batchManifest, setBatchManifest] = useState<Array<{ payrollId: number; employeeId: string; bankAccountNo: string; amount: number }>>([]); // State lưu trạng thái "batchManifest" hiển thị và cập nhật trên giao diện
+  const autoSwitchedRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "autoSwitchedRef" không gây render lại
 
-  const loadPayrolls = async (targetMonth = month) => {
+  const loadPayrolls = async (targetMonth = month) => { // Hàm xử lý sự kiện / nghiệp vụ: loadPayrolls
     setLoading(true);
     try {
       const res = await fetch(
@@ -155,17 +161,17 @@ export default function PayrollAccountingWorkspace({
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     loadPayrolls(month);
   }, [month]);
 
-  const changeMonth = (delta: number) => {
+  const changeMonth = (delta: number) => { // Hàm xử lý sự kiện / nghiệp vụ: changeMonth
     const [y, m] = month.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
     setMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  const handlePaySingle = async (item: EmsPayrollItem) => {
+  const handlePaySingle = async (item: EmsPayrollItem) => { // Hàm xử lý sự kiện / nghiệp vụ: handlePaySingle
     if (!canPay || item.status !== 'approved' || item.netPay <= 0) return;
     if (!item.bankAccountNo || !item.bankAccountNo.trim()) {
       notify(
@@ -211,7 +217,7 @@ export default function PayrollAccountingWorkspace({
     }
   };
 
-  const handlePayAllApproved = async () => {
+  const handlePayAllApproved = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handlePayAllApproved
     if (!canPay || summary.approvedCount === 0) return;
     if (!batchExported || batchManifest.length === 0 || !batchPaymentReference.trim() || !batchTransferDate || !batchEvidenceFile) {
       notify('Hãy xuất file chuyển khoản, nhập mã giao dịch/ngày chuyển và đính kèm biên lai ngân hàng.', 'error');
@@ -249,7 +255,7 @@ export default function PayrollAccountingWorkspace({
     }
   };
 
-  const missingBankCount = useMemo(
+  const missingBankCount = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "missingBankCount" để tối ưu tốc độ render
     () => items.filter((r) => !r.bankAccountNo?.trim()).length,
     [items]
   );
@@ -257,15 +263,15 @@ export default function PayrollAccountingWorkspace({
   const readyBankCount = items.length - missingBankCount;
 
   // Danh sách đủ điều kiện chi theo lô: đã chốt, có STK MB Bank, thực lãnh > 0
-  const batchEligible = useMemo(
+  const batchEligible = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "batchEligible" để tối ưu tốc độ render
     () => items.filter((r) => r.status === 'approved' && r.bankAccountNo?.trim() && r.netPay > 0),
     [items]
   );
-  const batchMissingBank = useMemo(
+  const batchMissingBank = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "batchMissingBank" để tối ưu tốc độ render
     () => items.filter((r) => r.status === 'approved' && !r.bankAccountNo?.trim()),
     [items]
   );
-  const batchZeroPay = useMemo(
+  const batchZeroPay = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "batchZeroPay" để tối ưu tốc độ render
     () => items.filter((r) => r.status === 'approved' && r.bankAccountNo?.trim() && r.netPay <= 0),
     [items]
   );
@@ -274,12 +280,12 @@ export default function PayrollAccountingWorkspace({
   const stripVN = (s: string) =>
     s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D');
 
-  const exportBatchFile = () => {
+  const exportBatchFile = () => { // Hàm xử lý sự kiện / nghiệp vụ: exportBatchFile
     if (batchEligible.length === 0) {
       notify('Không có nhân sự nào đủ điều kiện chi theo lô (đã chốt, có STK MB Bank, thực lãnh > 0).', 'error');
       return;
     }
-    const esc = (v: string | number) => {
+    const esc = (v: string | number) => { // Hàm xử lý sự kiện / nghiệp vụ: esc
       const s = String(v ?? '');
       return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };

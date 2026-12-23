@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/ReportController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, showtimes, movies, theaters, screens, promotions, products
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 /**
  * Operational and commercial reports backed by live Aurora DB sales data.
  * The controller intentionally stays compatible with the legacy PHP/MySQL
  * runtime used by the local WAMP installation.
  */
-class ReportController
+class ReportController // Lớp Controller/Service xử lý nghiệp vụ: ReportController
 {
     private $db;
 
@@ -21,7 +27,7 @@ class ReportController
         $catalog = $this->reportCatalog($role);
         $report = isset($_GET['report']) ? trim((string)$_GET['report']) : $this->firstAccessibleReport($catalog);
         if (!$this->reportIsAccessible($catalog, $report)) {
-            jsonResponse(array('success'=>false, 'message'=>'Bạn không có quyền truy cập báo cáo này.'), 403);
+            jsonResponse(array('success'=>false, 'message'=>'Bạn không có quyền truy cập báo cáo này.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $defaultTo = date('Y-m-d');
         $defaultFrom = date('Y-m-01');
@@ -29,17 +35,17 @@ class ReportController
         $to = isset($_GET['to']) ? trim((string)$_GET['to']) : $defaultTo;
 
         if (!$this->validDate($from) || !$this->validDate($to)) {
-            jsonResponse(array('success'=>false, 'message'=>'Khoảng ngày báo cáo không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Khoảng ngày báo cáo không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($from > $to) {
-            jsonResponse(array('success'=>false, 'message'=>'Ngày bắt đầu không được sau ngày kết thúc.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Ngày bắt đầu không được sau ngày kết thúc.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($to > date('Y-m-d')) {
-            jsonResponse(array('success'=>false, 'message'=>'Ngày kết thúc báo cáo không được vượt quá ngày hiện tại.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Ngày kết thúc báo cáo không được vượt quá ngày hiện tại.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $dayCount = (int)floor((strtotime($to) - strtotime($from)) / 86400) + 1;
         if ($dayCount > 366) {
-            jsonResponse(array('success'=>false, 'message'=>'Mỗi lần chỉ được xem tối đa 366 ngày dữ liệu.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Mỗi lần chỉ được xem tối đa 366 ngày dữ liệu.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $assignedTheaterId = !empty($user['theater_id']) ? (int)$user['theater_id'] : 0;
@@ -53,50 +59,50 @@ class ReportController
         $recordStatus = isset($_GET['record_status']) ? strtoupper(trim((string)$_GET['record_status'])) : 'ALL';
         $category = isset($_GET['category']) ? trim((string)$_GET['category']) : 'all';
         if (!in_array($channel, array('all','pos','website','web','app','ota'), true)) {
-            jsonResponse(array('success'=>false, 'message'=>'Kênh bán được chọn không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Kênh bán được chọn không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (!in_array($groupBy, array('day','week','month','quarter','year'), true)) {
-            jsonResponse(array('success'=>false, 'message'=>'Kiểu tổng hợp thời gian không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Kiểu tổng hợp thời gian không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($paymentMethod !== 'ALL' && !preg_match('/^[A-Z0-9_\-]{1,40}$/', $paymentMethod)) {
-            jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($recordStatus !== 'ALL' && !preg_match('/^[A-Z0-9_\-]{1,40}$/', $recordStatus)) {
-            jsonResponse(array('success'=>false, 'message'=>'Trạng thái báo cáo không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Trạng thái báo cáo không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($category !== 'all' && strlen($category) > 80) {
-            jsonResponse(array('success'=>false, 'message'=>'Danh mục sản phẩm không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Danh mục sản phẩm không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $isCinemaScoped = in_array($role, array('cinema_admin', 'supervisor'), true);
         if ($isCinemaScoped && $assignedTheaterId <= 0) {
-            jsonResponse(array('success'=>false, 'message'=>'Tài khoản chưa được gán rạp phụ trách trong aurora_db.'), 403);
+            jsonResponse(array('success'=>false, 'message'=>'Tài khoản chưa được gán rạp phụ trách trong aurora_db.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $theaterId = $isCinemaScoped ? $assignedTheaterId : $requestedTheaterId;
         if ($theaterId > 0 && !$this->one("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1")) {
-            jsonResponse(array('success'=>false, 'message'=>'Rạp được chọn không tồn tại trong aurora_db.'), 404);
+            jsonResponse(array('success'=>false, 'message'=>'Rạp được chọn không tồn tại trong aurora_db.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($movieId > 0 && !$this->one("SELECT id FROM movies WHERE id={$movieId} LIMIT 1")) {
-            jsonResponse(array('success'=>false, 'message'=>'Phim được chọn không tồn tại.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Phim được chọn không tồn tại.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($screenId > 0) {
             $screenCheck = $this->one("SELECT id,theater_id FROM screens WHERE id={$screenId} LIMIT 1");
-            if (!$screenCheck) jsonResponse(array('success'=>false, 'message'=>'Phòng chiếu được chọn không tồn tại.'), 422);
-            if ($theaterId > 0 && (int)$screenCheck['theater_id'] !== $theaterId) jsonResponse(array('success'=>false, 'message'=>'Phòng chiếu không thuộc phạm vi rạp được phép xem.'), 403);
+            if (!$screenCheck) jsonResponse(array('success'=>false, 'message'=>'Phòng chiếu được chọn không tồn tại.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ($theaterId > 0 && (int)$screenCheck['theater_id'] !== $theaterId) jsonResponse(array('success'=>false, 'message'=>'Phòng chiếu không thuộc phạm vi rạp được phép xem.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($employeeId > 0) {
             $employeeCheck = $this->one("SELECT id,theater_id FROM pos_users WHERE id={$employeeId} LIMIT 1");
-            if (!$employeeCheck) jsonResponse(array('success'=>false, 'message'=>'Nhân viên được chọn không tồn tại.'), 422);
-            if ($theaterId > 0 && (int)$employeeCheck['theater_id'] !== $theaterId) jsonResponse(array('success'=>false, 'message'=>'Nhân viên không thuộc phạm vi rạp được phép xem.'), 403);
+            if (!$employeeCheck) jsonResponse(array('success'=>false, 'message'=>'Nhân viên được chọn không tồn tại.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ($theaterId > 0 && (int)$employeeCheck['theater_id'] !== $theaterId) jsonResponse(array('success'=>false, 'message'=>'Nhân viên không thuộc phạm vi rạp được phép xem.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($category !== 'all') {
             $categoryCheckEsc = $this->db->real_escape_string($category);
-            if (!$this->one("SELECT id FROM products WHERE category='{$categoryCheckEsc}' LIMIT 1")) jsonResponse(array('success'=>false, 'message'=>'Danh mục hàng hóa được chọn không tồn tại.'), 422);
+            if (!$this->one("SELECT id FROM products WHERE category='{$categoryCheckEsc}' LIMIT 1")) jsonResponse(array('success'=>false, 'message'=>'Danh mục hàng hóa được chọn không tồn tại.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($paymentMethod !== 'ALL') {
             $methodCheckEsc = $this->db->real_escape_string($paymentMethod);
             if (!$this->one("SELECT id FROM orders WHERE UPPER(TRIM(payment_method))='{$methodCheckEsc}' LIMIT 1") &&
                 !$this->one("SELECT id FROM payments WHERE UPPER(TRIM(method))='{$methodCheckEsc}' LIMIT 1")) {
-                jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán chưa có trong hệ thống.'), 422);
+                jsonResponse(array('success'=>false, 'message'=>'Phương thức thanh toán chưa có trong hệ thống.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
         $statusByReport = array(
@@ -106,7 +112,7 @@ class ReportController
             'employees'=>array('ACTIVE','PAUSED','CLOSED')
         );
         if ($recordStatus !== 'ALL' && (!isset($statusByReport[$report]) || !in_array($recordStatus, $statusByReport[$report], true))) {
-            jsonResponse(array('success'=>false, 'message'=>'Trạng thái không áp dụng cho báo cáo đang chọn.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Trạng thái không áp dụng cho báo cáo đang chọn.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $fromEsc = $this->db->real_escape_string($from);
@@ -352,7 +358,7 @@ class ReportController
         $reconciliation = array();
         $hasReconciliation = false;
         if ($report === 'reconciliation') {
-            if ($channel !== 'all') jsonResponse(array('success'=>false,'message'=>'Bản đối soát được ghi theo ngày, rạp và phương thức thanh toán.'),422);
+            if ($channel !== 'all') jsonResponse(array('success'=>false,'message'=>'Bản đối soát được ghi theo ngày, rạp và phương thức thanh toán.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $hasReconciliation = (bool)$this->one("SHOW TABLES LIKE 'tms_payment_reconciliations'");
             $method = "UPPER(COALESCE(NULLIF(TRIM(p.method),''),'OTHER'))";
             $source = "SELECT DATE(p.created_at) business_date,{$orderTheater} theater_id,CONVERT({$method} USING utf8) COLLATE utf8_general_ci payment_method,
@@ -522,10 +528,10 @@ class ReportController
         $format = isset($payload['format']) ? strtolower(trim((string)$payload['format'])) : '';
         $catalog = $this->reportCatalog($role);
         if (!$this->reportIsAccessible($catalog, $report)) {
-            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xuất báo cáo này.'), 403);
+            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xuất báo cáo này.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (!in_array($format, array('pdf','excel'), true)) {
-            jsonResponse(array('success'=>false,'message'=>'Định dạng xuất báo cáo không hợp lệ.'), 422);
+            jsonResponse(array('success'=>false,'message'=>'Định dạng xuất báo cáo không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $from = isset($payload['from']) && is_string($payload['from']) ? $payload['from'] : '';
         $to = isset($payload['to']) && is_string($payload['to']) ? $payload['to'] : '';
@@ -536,14 +542,14 @@ class ReportController
             strtotime($to) - strtotime($from) > 365*86400 ||
             !in_array($channel,array('all','pos','website','web','app','ota'),true) ||
             !is_string($paymentMethod) || !preg_match('/^[A-Z0-9_-]{1,40}$/D',$paymentMethod)) {
-            jsonResponse(array('success'=>false,'message'=>'Bộ lọc xuất báo cáo không hợp lệ.'),422);
+            jsonResponse(array('success'=>false,'message'=>'Bộ lọc xuất báo cáo không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (in_array($role,array('cinema_admin','supervisor'),true) &&
             (empty($user['theater_id']) || (int)$user['theater_id'] !== $theaterId)) {
-            jsonResponse(array('success'=>false,'message'=>'Báo cáo xuất phải thuộc rạp được phân công.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Báo cáo xuất phải thuộc rạp được phân công.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($theaterId > 0 && !$this->one("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1")) {
-            jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại.'),404);
+            jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $safeMeta = array(
             'report'=>$report,
@@ -554,9 +560,9 @@ class ReportController
         if (!writeTmsAuditLog($this->db, 'report.export', 'Xuất báo cáo '.strtoupper($format).' từ dữ liệu aurora_db.', array(
             'module'=>'reports','entity_type'=>'report','entity_id'=>$report,'severity'=>'success','metadata'=>$safeMeta
         ))) {
-            jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhật ký xuất báo cáo.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhật ký xuất báo cáo.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>true,'message'=>'Đã ghi nhận lịch sử xuất báo cáo.'));
+        jsonResponse(array('success'=>true,'message'=>'Đã ghi nhận lịch sử xuất báo cáo.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function reportCatalog($role)
@@ -615,7 +621,7 @@ class ReportController
     private function one($sql)
     {
         $result = $this->db->query($sql);
-        if (!$result) jsonResponse(array('success'=>false, 'message'=>'Không thể tổng hợp báo cáo từ aurora_db: '.$this->db->error), 500);
+        if (!$result) jsonResponse(array('success'=>false, 'message'=>'Không thể tổng hợp báo cáo từ aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $row = $result->fetch_assoc();
         return $row ? $row : array();
     }
@@ -623,7 +629,7 @@ class ReportController
     private function all($sql)
     {
         $result = $this->db->query($sql);
-        if (!$result) jsonResponse(array('success'=>false, 'message'=>'Không thể tổng hợp báo cáo từ aurora_db: '.$this->db->error), 500);
+        if (!$result) jsonResponse(array('success'=>false, 'message'=>'Không thể tổng hợp báo cáo từ aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $rows = array();
         while ($row = $result->fetch_assoc()) $rows[] = $row;
         return $rows;

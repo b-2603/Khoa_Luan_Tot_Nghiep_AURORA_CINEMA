@@ -1,28 +1,34 @@
-import { useEffect, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/App.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, theaters, screens, promotions, vouchers, payments
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC), OAuth 2.0 (Google/Facebook)
+ */
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   MapPin, Search, Bell, Trophy, ChevronDown,
   PlayCircle, Gift, Ticket, Film, Smartphone, ChevronLeft, ChevronRight,
   CreditCard, Percent, Phone, Check, Menu, X, Home, Calendar, User as UserIcon
 } from 'lucide-react';
-import AuthModal from './components/customer/AuthModal';
-import MovieDetailPage from './components/customer/MovieDetailPage';
-import BookingPage from './components/customer/BookingPage';
-import BookingConfirmationModal from './components/customer/BookingConfirmationModal';
-import TrailerModal from './components/customer/TrailerModal';
-import AccountPage from './components/customer/AccountPage';
-import TheaterSchedulePage from './components/customer/TheaterSchedulePage';
-import TheaterDetailPage from './components/customer/TheaterDetailPage';
-import MoviesPage from './components/customer/MoviesPage';
-import TicketPricingPage from './components/customer/TicketPricingPage';
-import CustomerHome from './components/customer/CustomerHome';
-import PromotionsPage from './components/customer/PromotionsPage';
-import SafeAvatar from './components/customer/SafeAvatar';
-import MembershipPage from './components/customer/MembershipPage';
-import SupportPage from './components/customer/SupportPage';
-import VnpayResultPage from './components/customer/VnpayResultPage';
-import AuroraAssistant from './components/customer/AuroraAssistant';
-import PwaInstallBanner from './components/customer/PwaInstallBanner';
-import { CUSTOMER_API_URL } from './lib/apiConfig';
+import AuthModal from './components/customer/AuthModal'; // Nạp module/thành phần từ ./components/customer/AuthModal
+import MovieDetailPage from './components/customer/MovieDetailPage'; // Nạp module/thành phần từ ./components/customer/MovieDetailPage
+import BookingPage from './components/customer/BookingPage'; // Nạp module/thành phần từ ./components/customer/BookingPage
+import BookingConfirmationModal from './components/customer/BookingConfirmationModal'; // Nạp module/thành phần từ ./components/customer/BookingConfirmationModal
+import TrailerModal from './components/customer/TrailerModal'; // Nạp module/thành phần từ ./components/customer/TrailerModal
+import AccountPage from './components/customer/AccountPage'; // Nạp module/thành phần từ ./components/customer/AccountPage
+import TheaterSchedulePage from './components/customer/TheaterSchedulePage'; // Nạp module/thành phần từ ./components/customer/TheaterSchedulePage
+import TheaterDetailPage from './components/customer/TheaterDetailPage'; // Nạp module/thành phần từ ./components/customer/TheaterDetailPage
+import MoviesPage from './components/customer/MoviesPage'; // Nạp module/thành phần từ ./components/customer/MoviesPage
+import TicketPricingPage from './components/customer/TicketPricingPage'; // Nạp module/thành phần từ ./components/customer/TicketPricingPage
+import CustomerHome from './components/customer/CustomerHome'; // Nạp module/thành phần từ ./components/customer/CustomerHome
+import PromotionsPage from './components/customer/PromotionsPage'; // Nạp module/thành phần từ ./components/customer/PromotionsPage
+import SafeAvatar from './components/customer/SafeAvatar'; // Nạp module/thành phần từ ./components/customer/SafeAvatar
+import MembershipPage from './components/customer/MembershipPage'; // Nạp module/thành phần từ ./components/customer/MembershipPage
+import SupportPage from './components/customer/SupportPage'; // Nạp module/thành phần từ ./components/customer/SupportPage
+import VnpayResultPage from './components/customer/VnpayResultPage'; // Nạp module/thành phần từ ./components/customer/VnpayResultPage
+import AuroraAssistant from './components/customer/AuroraAssistant'; // Nạp module/thành phần từ ./components/customer/AuroraAssistant
+import PwaInstallBanner from './components/customer/PwaInstallBanner'; // Nạp module/thành phần từ ./components/customer/PwaInstallBanner
+import { CUSTOMER_API_URL } from './lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 
@@ -41,7 +47,7 @@ const COPY = {
 
 type Language = keyof typeof COPY;
 
-function LanguageSwitcher() {
+function LanguageSwitcher() { // Hàm xử lý nghiệp vụ: LanguageSwitcher
   return <span aria-label="Ngôn ngữ giao diện: Tiếng Việt" style={{ padding: '4px 2px', color: '#dce8f5', fontSize: 12, fontWeight: 700 }}>VN</span>;
 }
 
@@ -54,7 +60,7 @@ const BOTTOM_FEATURES = {
   ],
 };
 
-function ratingBg(r: string) {
+function ratingBg(r: string) { // Hàm xử lý nghiệp vụ: ratingBg
   if (r === 'P') return '#27ae60';
   if (r === 'K') return '#f4c04a';
   if (r === 'T13') return '#e67e22';
@@ -64,7 +70,7 @@ function ratingBg(r: string) {
   return '#555';
 }
 
-function normalizeAgeRating(value: unknown) {
+function normalizeAgeRating(value: unknown) { // Hàm xử lý nghiệp vụ: normalizeAgeRating
   const rating = String(value || '').trim().toUpperCase();
   const match = rating.match(/T(?:13|16|18)/);
   if (match) return match[0];
@@ -73,7 +79,7 @@ function normalizeAgeRating(value: unknown) {
   return 'P';
 }
 
-function getVietnamDate() {
+function getVietnamDate() { // Hàm xử lý nghiệp vụ: getVietnamDate
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
     year: 'numeric',
@@ -84,7 +90,7 @@ function getVietnamDate() {
   return `${value('year')}-${value('month')}-${value('day')}`;
 }
 
-function formatScheduleDate(date: string, language: Language) {
+function formatScheduleDate(date: string, language: Language) { // Hàm xử lý nghiệp vụ: formatScheduleDate
   return new Intl.DateTimeFormat(language === 'vi' ? 'vi-VN' : 'en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
     day: '2-digit',
@@ -95,7 +101,7 @@ function formatScheduleDate(date: string, language: Language) {
 
 // URL media do WAMP trả về có thể chứa khoảng trắng trong đường dẫn dự án.
 // Mã hóa URL trước khi dùng cho thẻ img, video hoặc CSS background-image.
-function normalizeMediaUrl(value: unknown) {
+function normalizeMediaUrl(value: unknown) { // Hàm xử lý nghiệp vụ: normalizeMediaUrl
   const raw = value ? String(value).trim() : '';
   if (!raw) return '';
   // API values can already contain %20. Decode once before encoding so the
@@ -106,59 +112,59 @@ function normalizeMediaUrl(value: unknown) {
 }
 
 /* ─── COMPONENT ─────────────────────────────────────────────── */
-export default function App() {
+export default function App() { // Hàm xử lý nghiệp vụ: App
   const contentRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [language, setLanguage] = useState<Language>('vi');
-  const [movieTab, setMovieTab] = useState<'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING'>('NOW_SHOWING');
-  const [heroSlide, setHeroSlide] = useState(0);
-  const [heroPaused, setHeroPaused] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
-  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
-  const [authUser, setAuthUser] = useState<{ id?: number; fullName: string; email: string; membershipLevel?: string; points?: number; avatarUrl?: string | null } | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [oauthError, setOauthError] = useState('');
-  const [oauthNotice, setOauthNotice] = useState('');
-  const [moviesList, setMoviesList] = useState<any[]>([]);
-  const [promotionsList, setPromotionsList] = useState<any[]>([]);
-  const [promotionsLoading, setPromotionsLoading] = useState(true);
-  const [promotionsError, setPromotionsError] = useState('');
-  const [theatersList, setTheatersList] = useState<any[]>([]);
-  const [selectedTheater, setSelectedTheater] = useState<string>('Aurora Q1');
-  const [selectedTheaterId, setSelectedTheaterId] = useState<number | null>(null);
-  const [showtimesList, setShowtimesList] = useState<any[]>([]);
-  const [detailMovie, setDetailMovie] = useState<any | null>(null);
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<any[]>([]);
-  const [searchLoading, setSearchLoading] = useState(false);
-  const [searchError, setSearchError] = useState('');
-  const [booking, setBooking] = useState<{ movie: any; showtime: any } | null>(null);
-  const [pendingBooking, setPendingBooking] = useState<{ movie: any; showtime: any; theater: string } | null>(null);
-  const [trailerMovie, setTrailerMovie] = useState<any | null>(null);
+  const [movieTab, setMovieTab] = useState<'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING'>('NOW_SHOWING'); // State lưu trạng thái "movieTab" hiển thị và cập nhật trên giao diện
+  const [heroSlide, setHeroSlide] = useState(0); // State lưu trạng thái "heroSlide" hiển thị và cập nhật trên giao diện
+  const [heroPaused, setHeroPaused] = useState(false); // State lưu trạng thái "heroPaused" hiển thị và cập nhật trên giao diện
+  const [assistantOpen, setAssistantOpen] = useState(false); // State lưu trạng thái "assistantOpen" hiển thị và cập nhật trên giao diện
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null); // State lưu trạng thái "authMode" hiển thị và cập nhật trên giao diện
+  const [authUser, setAuthUser] = useState<{ id?: number; fullName: string; email: string; membershipLevel?: string; points?: number; avatarUrl?: string | null } | null>(null); // State lưu trạng thái "authUser" hiển thị và cập nhật trên giao diện
+  const [authChecked, setAuthChecked] = useState(false); // State lưu trạng thái "authChecked" hiển thị và cập nhật trên giao diện
+  const [oauthError, setOauthError] = useState(''); // State lưu trạng thái "oauthError" hiển thị và cập nhật trên giao diện
+  const [oauthNotice, setOauthNotice] = useState(''); // State lưu trạng thái "oauthNotice" hiển thị và cập nhật trên giao diện
+  const [moviesList, setMoviesList] = useState<any[]>([]); // State lưu trạng thái "moviesList" hiển thị và cập nhật trên giao diện
+  const [promotionsList, setPromotionsList] = useState<any[]>([]); // State lưu trạng thái "promotionsList" hiển thị và cập nhật trên giao diện
+  const [promotionsLoading, setPromotionsLoading] = useState(true); // State lưu trạng thái "promotionsLoading" hiển thị và cập nhật trên giao diện
+  const [promotionsError, setPromotionsError] = useState(''); // State lưu trạng thái "promotionsError" hiển thị và cập nhật trên giao diện
+  const [theatersList, setTheatersList] = useState<any[]>([]); // State lưu trạng thái "theatersList" hiển thị và cập nhật trên giao diện
+  const [selectedTheater, setSelectedTheater] = useState<string>('Aurora Q1'); // State lưu trạng thái "selectedTheater" hiển thị và cập nhật trên giao diện
+  const [selectedTheaterId, setSelectedTheaterId] = useState<number | null>(null); // State lưu trạng thái "selectedTheaterId" hiển thị và cập nhật trên giao diện
+  const [showtimesList, setShowtimesList] = useState<any[]>([]); // State lưu trạng thái "showtimesList" hiển thị và cập nhật trên giao diện
+  const [detailMovie, setDetailMovie] = useState<any | null>(null); // State lưu trạng thái "detailMovie" hiển thị và cập nhật trên giao diện
+  const [isSearchOpen, setIsSearchOpen] = useState(false); // State lưu trạng thái "isSearchOpen" hiển thị và cập nhật trên giao diện
+  const [searchQuery, setSearchQuery] = useState(''); // State lưu trạng thái "searchQuery" hiển thị và cập nhật trên giao diện
+  const [searchResults, setSearchResults] = useState<any[]>([]); // State lưu trạng thái "searchResults" hiển thị và cập nhật trên giao diện
+  const [searchLoading, setSearchLoading] = useState(false); // State lưu trạng thái "searchLoading" hiển thị và cập nhật trên giao diện
+  const [searchError, setSearchError] = useState(''); // State lưu trạng thái "searchError" hiển thị và cập nhật trên giao diện
+  const [booking, setBooking] = useState<{ movie: any; showtime: any; aiPrefill?: { seatLabels?: string[]; combos?: Array<{ id: string; name: string; price: number; quantity: number }>; comboId?: string; comboName?: string; comboQty?: number; autoProceedToPayment?: boolean } } | null>(null); // State lưu trạng thái "booking" hiển thị và cập nhật trên giao diện
+  const [pendingBooking, setPendingBooking] = useState<{ movie: any; showtime: any; theater: string; aiPrefill?: { seatLabels?: string[]; combos?: Array<{ id: string; name: string; price: number; quantity: number }>; comboId?: string; comboName?: string; comboQty?: number; autoProceedToPayment?: boolean } } | null>(null); // State lưu trạng thái "pendingBooking" hiển thị và cập nhật trên giao diện
+  const [trailerMovie, setTrailerMovie] = useState<any | null>(null); // State lưu trạng thái "trailerMovie" hiển thị và cập nhật trên giao diện
   const scheduleDate = getVietnamDate();
-  const [showTheaterMenu, setShowTheaterMenu] = useState<boolean>(false);
-  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false);
-  const [showUserMenu, setShowUserMenu] = useState<boolean>(false);
-  const [showAccount, setShowAccount] = useState<boolean>(false);
-  const [accountTab, setAccountTab] = useState('info');
-  const [currentPage, setCurrentPage] = useState<'home' | 'schedule' | 'movies' | 'theaters' | 'ticket-prices' | 'offers' | 'membership' | 'support'>('home');
-  const [footerPage, setFooterPage] = useState<'faq' | 'booking-guide' | 'privacy' | 'terms' | null>(null);
+  const [showTheaterMenu, setShowTheaterMenu] = useState<boolean>(false); // State lưu trạng thái "showTheaterMenu" hiển thị và cập nhật trên giao diện
+  const [mobileDrawerOpen, setMobileDrawerOpen] = useState<boolean>(false); // State lưu trạng thái "mobileDrawerOpen" hiển thị và cập nhật trên giao diện
+  const [showUserMenu, setShowUserMenu] = useState<boolean>(false); // State lưu trạng thái "showUserMenu" hiển thị và cập nhật trên giao diện
+  const [showAccount, setShowAccount] = useState<boolean>(false); // State lưu trạng thái "showAccount" hiển thị và cập nhật trên giao diện
+  const [accountTab, setAccountTab] = useState('info'); // State lưu trạng thái "accountTab" hiển thị và cập nhật trên giao diện
+  const [currentPage, setCurrentPage] = useState<'home' | 'schedule' | 'movies' | 'theaters' | 'ticket-prices' | 'offers' | 'membership' | 'support'>('home'); // State lưu trạng thái "currentPage" hiển thị và cập nhật trên giao diện
+  const [footerPage, setFooterPage] = useState<'faq' | 'booking-guide' | 'privacy' | 'terms' | null>(null); // State lưu trạng thái "footerPage" hiển thị và cập nhật trên giao diện
   const copy = COPY[language];
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
 
-  function closeMovieSearch() {
+  function closeMovieSearch() { // Hàm xử lý nghiệp vụ: closeMovieSearch
     setIsSearchOpen(false);
     setSearchQuery('');
     setSearchResults([]);
     setSearchError('');
   }
 
-  async function loadPromotions() {
+  async function loadPromotions() { // Hàm xử lý nghiệp vụ: loadPromotions
     setPromotionsLoading(true);
     setPromotionsError('');
     try {
-      const response = await fetch(`${API_URL}?action=promotions&_=${Date.now()}`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_URL}?action=promotions&_=${Date.now()}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || t('Không thể tải danh sách ưu đãi.', 'Unable to load offers.'));
       setPromotionsList(Array.isArray(result.promotions) ? result.promotions : []);
@@ -170,7 +176,7 @@ export default function App() {
     }
   }
 
-  function mapApiMovie(movie: any) {
+  function mapApiMovie(movie: any) { // Hàm xử lý nghiệp vụ: mapApiMovie
     return {
       id: movie.id, title: movie.title, description: movie.description,
       rating: normalizeAgeRating(movie.ageRating), ageRating: normalizeAgeRating(movie.ageRating),
@@ -185,7 +191,7 @@ export default function App() {
     };
   }
 
-  function selectSearchMovie(movie: any) {
+  function selectSearchMovie(movie: any) { // Hàm xử lý nghiệp vụ: selectSearchMovie
     fetch(`${API_URL}?action=movie_search_event`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ movieId: movie.id, query: searchQuery.trim() })
@@ -196,36 +202,36 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function scrollContentToTop() {
+  function scrollContentToTop() { // Hàm xử lý nghiệp vụ: scrollContentToTop
     window.scrollTo({ top: 0, behavior: 'auto' });
     contentRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  function changeLanguage(nextLanguage: Language) {
+  function changeLanguage(nextLanguage: Language) { // Hàm xử lý nghiệp vụ: changeLanguage
     void nextLanguage;
     setLanguage('vi');
-    localStorage.setItem('aurora-language', 'vi');
+    localStorage.setItem('aurora-language', 'vi'); // Lưu dữ liệu tạm vào localStorage trình duyệt
   }
 
-  function requestBooking(movie: any, showtime: any, theater = selectedTheater) {
-    setPendingBooking({ movie, showtime, theater });
+  function requestBooking(movie: any, showtime: any, theater = selectedTheater, aiPrefill?: { seatLabels?: string[]; combos?: Array<{ id: string; name: string; price: number; quantity: number }>; comboId?: string; comboName?: string; comboQty?: number; autoProceedToPayment?: boolean }) { // Hàm xử lý nghiệp vụ: requestBooking
+    setPendingBooking({ movie, showtime, theater, aiPrefill });
   }
 
-  function openPendingBooking() {
+  function openPendingBooking() { // Hàm xử lý nghiệp vụ: openPendingBooking
     if (!pendingBooking) return;
     setSelectedTheater(pendingBooking.theater);
     setSelectedTheaterId(pendingBooking.showtime.theater_id);
-    setBooking({ movie: pendingBooking.movie, showtime: pendingBooking.showtime });
+    setBooking({ movie: pendingBooking.movie, showtime: pendingBooking.showtime, aiPrefill: pendingBooking.aiPrefill });
     setPendingBooking(null);
   }
 
-  async function confirmBooking() {
+  async function confirmBooking() { // Hàm xử lý nghiệp vụ: confirmBooking
     if (!pendingBooking) return;
 
     let currentUser = authUser;
     if (!authChecked) {
       try {
-        const response = await fetch(`${API_URL}?action=me`, { credentials: 'include', cache: 'no-store' });
+        const response = await fetch(`${API_URL}?action=me`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const result = await response.json();
         currentUser = result.user || null;
         setAuthUser(currentUser);
@@ -277,23 +283,23 @@ export default function App() {
     },
   ].filter(Boolean) as Array<any>;
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroSlides.length < 2 || heroPaused) return;
     const timer = window.setInterval(() => setHeroSlide(current => (current + 1) % heroSlides.length), 6000);
     return () => window.clearInterval(timer);
   }, [heroSlides.length, heroPaused]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroSlide >= heroSlides.length) setHeroSlide(0);
   }, [heroSlide, heroSlides.length]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isSearchOpen) return;
     const timeout = window.setTimeout(() => searchInputRef.current?.focus(), 50);
     return () => window.clearTimeout(timeout);
   }, [isSearchOpen]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const query = searchQuery.trim();
     if (!isSearchOpen || query.length < 2) {
       setSearchResults([]); setSearchLoading(false); setSearchError('');
@@ -311,7 +317,7 @@ export default function App() {
     return () => { controller.abort(); window.clearTimeout(timeout); };
   }, [searchQuery, isSearchOpen, language]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const params = new URLSearchParams(window.location.search);
     const oauthStatus = params.get('oauth');
     if (!oauthStatus) return;
@@ -331,7 +337,7 @@ export default function App() {
     window.history.replaceState({}, document.title, `${window.location.pathname}${cleanQuery ? `?${cleanQuery}` : ''}${window.location.hash}`);
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     fetch(`${API_URL}?action=me`, { credentials: 'include' })
       .then(response => response.json())
       .then(result => setAuthUser(result.user))
@@ -388,11 +394,11 @@ export default function App() {
     return () => window.clearInterval(moviesRefreshTimer);
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     document.documentElement.lang = language === 'vi' ? 'vi' : 'en';
   }, [language]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (selectedTheaterId === null) return;
     fetch(`${API_URL}?action=showtimes&theater_id=${selectedTheaterId}&date=${scheduleDate}`)
       .then(response => response.json())
@@ -400,12 +406,12 @@ export default function App() {
       .catch(() => setShowtimesList([]));
   }, [selectedTheaterId]);
 
-  async function handleLogout() {
-    await fetch(`${API_URL}?action=logout`, { method: 'POST', credentials: 'include' });
+  async function handleLogout() { // Hàm xử lý nghiệp vụ: handleLogout
+    await fetch(`${API_URL}?action=logout`, { method: 'POST', credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     setAuthUser(null);
   }
 
-  function handleGoHome() {
+  function handleGoHome() { // Hàm xử lý nghiệp vụ: handleGoHome
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -416,7 +422,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoSchedule() {
+  function handleGoSchedule() { // Hàm xử lý nghiệp vụ: handleGoSchedule
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -427,7 +433,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoMovies() {
+  function handleGoMovies() { // Hàm xử lý nghiệp vụ: handleGoMovies
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -438,7 +444,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoTheaters() {
+  function handleGoTheaters() { // Hàm xử lý nghiệp vụ: handleGoTheaters
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -449,7 +455,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoTicketPrices() {
+  function handleGoTicketPrices() { // Hàm xử lý nghiệp vụ: handleGoTicketPrices
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -460,7 +466,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoOffers() {
+  function handleGoOffers() { // Hàm xử lý nghiệp vụ: handleGoOffers
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -471,17 +477,17 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleGoMembership() {
+  function handleGoMembership() { // Hàm xử lý nghiệp vụ: handleGoMembership
     setAuthMode(null); setShowAccount(false); setDetailMovie(null); setShowTheaterMenu(false); setShowUserMenu(false);
     setCurrentPage('membership'); setFooterPage(null); scrollContentToTop();
   }
 
-  function handleGoSupport() {
+  function handleGoSupport() { // Hàm xử lý nghiệp vụ: handleGoSupport
     setAuthMode(null); setShowAccount(false); setDetailMovie(null); setShowTheaterMenu(false); setShowUserMenu(false);
     setCurrentPage('support'); setFooterPage(null); scrollContentToTop();
   }
 
-  function handleAssistantNavigate(destination: string) {
+  function handleAssistantNavigate(destination: string) { // Hàm xử lý nghiệp vụ: handleAssistantNavigate
     setBooking(null);
     if (destination === 'schedule') handleGoSchedule();
     else if (destination === 'theaters') handleGoTheaters();
@@ -493,7 +499,7 @@ export default function App() {
     else handleGoMovies();
   }
 
-  function handleAssistantMovie(movie: any) {
+  function handleAssistantMovie(movie: any) { // Hàm xử lý nghiệp vụ: handleAssistantMovie
     setBooking(null);
     setAuthMode(null);
     setShowAccount(false);
@@ -503,18 +509,26 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function handleAssistantShowtime(movie: any, showtime: { id: number; startsAt: string; price: number; theaterId: number; theaterName: string }) {
+  function handleAssistantShowtime(movie: any, showtime: { id: number; startsAt: string; price: number; theaterId: number; theaterName: string }, aiPrefill?: { seatLabels?: string[]; combos?: Array<{ id: string; name: string; price: number; quantity: number }>; comboId?: string; comboName?: string; comboQty?: number; autoProceedToPayment?: boolean }) { // Hàm xử lý nghiệp vụ: handleAssistantShowtime
     const catalogMovie = moviesList.find((item: any) => Number(item.id) === Number(movie.id));
     const bookingMovie = catalogMovie || mapApiMovie(movie);
-    requestBooking(bookingMovie, {
+    const stObj = {
       id: Number(showtime.id),
       theater_id: Number(showtime.theaterId),
       starts_at: showtime.startsAt,
       ticket_price: Number(showtime.price),
-    }, showtime.theaterName);
+    };
+    if (aiPrefill && authUser) {
+      setSelectedTheater(showtime.theaterName);
+      setSelectedTheaterId(Number(showtime.theaterId));
+      setBooking({ movie: bookingMovie, showtime: stObj, aiPrefill });
+      scrollContentToTop();
+      return;
+    }
+    requestBooking(bookingMovie, stObj, showtime.theaterName, aiPrefill);
   }
 
-  function openFooterPage(page: 'faq' | 'booking-guide' | 'privacy' | 'terms') {
+  function openFooterPage(page: 'faq' | 'booking-guide' | 'privacy' | 'terms') { // Hàm xử lý nghiệp vụ: openFooterPage
     setAuthMode(null);
     setShowAccount(false);
     setDetailMovie(null);
@@ -523,7 +537,7 @@ export default function App() {
     scrollContentToTop();
   }
 
-  function openAccountTab(tab: string) {
+  function openAccountTab(tab: string) { // Hàm xử lý nghiệp vụ: openAccountTab
     setShowUserMenu(false);
     setAccountTab(tab);
     setShowAccount(true);
@@ -543,6 +557,7 @@ export default function App() {
         <BookingPage
           movie={booking.movie}
           showtime={booking.showtime}
+          aiPrefill={booking.aiPrefill}
           theater={selectedTheater}
           user={authUser}
           language={language}
@@ -551,7 +566,7 @@ export default function App() {
             scrollContentToTop();
           }}
           onRequireLogin={() => {
-            setPendingBooking({ movie: booking.movie, showtime: booking.showtime, theater: selectedTheater });
+            setPendingBooking({ movie: booking.movie, showtime: booking.showtime, theater: selectedTheater, aiPrefill: booking.aiPrefill });
             setBooking(null);
             setAuthMode('login');
           }}
@@ -1775,7 +1790,7 @@ export default function App() {
   );
 }
 
-function SiteFooter({ language, onNavigate }: { language: Language; onNavigate: (page: 'faq' | 'booking-guide' | 'privacy' | 'terms') => void }) {
+function SiteFooter({ language, onNavigate }: { language: Language; onNavigate: (page: 'faq' | 'booking-guide' | 'privacy' | 'terms') => void }) { // Hàm xử lý nghiệp vụ: SiteFooter
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
   return (
     <footer className="aurora-site-footer" style={{ background: '#0d1b2e', color: '#e2e8f0', borderTop: '3px solid #f4c04a', padding: '16px 20px 10px' }}>
@@ -1812,7 +1827,7 @@ const footerLinkStyle: React.CSSProperties = {
   fontSize: 10.5,
 };
 
-function FooterInfoPage({ page, onBack }: { page: 'faq' | 'booking-guide' | 'privacy' | 'terms'; onBack: () => void }) {
+function FooterInfoPage({ page, onBack }: { page: 'faq' | 'booking-guide' | 'privacy' | 'terms'; onBack: () => void }) { // Hàm xử lý nghiệp vụ: FooterInfoPage
   const content = {
     faq: {
       eyebrow: 'HỖ TRỢ KHÁCH HÀNG', title: 'Câu hỏi thường gặp', intro: 'Giải đáp nhanh những câu hỏi phổ biến khi sử dụng Aurora Cinema.', sections: [

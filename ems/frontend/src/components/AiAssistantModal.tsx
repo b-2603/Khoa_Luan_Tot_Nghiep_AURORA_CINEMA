@@ -1,5 +1,11 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { createPortal } from 'react-dom';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/AiAssistantModal.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useRef, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { createPortal } from 'react-dom'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import { 
   X, Bot, Send, Sparkles, User, RefreshCw, Key, 
   Volume2, VolumeX, Copy, Check, ArrowRight,
@@ -14,8 +20,8 @@ import {
   fetchAiToolLogs,
   fetchAiRegisteredTools
 } from '../services/openai';
-import { AiMessageRenderer } from './AiMessageRenderer';
-import { emsAsset } from '../services/apiClient';
+import { AiMessageRenderer } from './AiMessageRenderer'; // Nạp module/thành phần từ ./AiMessageRenderer
+import { emsAsset } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 interface AiAssistantModalProps {
   isOpen: boolean;
@@ -53,19 +59,19 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   userName,
   onNavigateTab
 }) => {
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
   const [persona, setPersona] = useState<PersonaType>('general');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isSpeakingId, setIsSpeakingId] = useState<string | null>(null);
-  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null); // State lưu trạng thái "copiedId" hiển thị và cập nhật trên giao diện
+  const [isSpeakingId, setIsSpeakingId] = useState<string | null>(null); // State lưu trạng thái "isSpeakingId" hiển thị và cập nhật trên giao diện
+  const [conversationId, setConversationId] = useState<number | null>(null); // State lưu trạng thái "conversationId" hiển thị và cập nhật trên giao diện
 
   // Modal Audit Logs & Tools Inspector
-  const [showAuditModal, setShowAuditModal] = useState(false);
-  const [auditTab, setAuditTab] = useState<'logs' | 'tools'>('logs');
-  const [auditLogs, setAuditLogs] = useState<any[]>([]);
-  const [registeredTools, setRegisteredTools] = useState<any[]>([]);
-  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [showAuditModal, setShowAuditModal] = useState(false); // State lưu trạng thái "showAuditModal" hiển thị và cập nhật trên giao diện
+  const [auditTab, setAuditTab] = useState<'logs' | 'tools'>('logs'); // State lưu trạng thái "auditTab" hiển thị và cập nhật trên giao diện
+  const [auditLogs, setAuditLogs] = useState<any[]>([]); // State lưu trạng thái "auditLogs" hiển thị và cập nhật trên giao diện
+  const [registeredTools, setRegisteredTools] = useState<any[]>([]); // State lưu trạng thái "registeredTools" hiển thị và cập nhật trên giao diện
+  const [loadingAudit, setLoadingAudit] = useState(false); // State lưu trạng thái "loadingAudit" hiển thị và cập nhật trên giao diện
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -81,9 +87,9 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     ]
   };
 
-  const [messages, setMessages] = useState<ChatMessage[]>([initialWelcomeMessage]);
+  const [messages, setMessages] = useState<ChatMessage[]>([initialWelcomeMessage]); // State lưu trạng thái "messages" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isOpen) {
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -92,14 +98,14 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
   }, [isOpen, messages]);
 
   // Dừng đọc khi đóng modal
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isOpen && window.speechSynthesis) {
       window.speechSynthesis.cancel();
       setIsSpeakingId(null);
     }
   }, [isOpen]);
 
-  const loadAuditData = async () => {
+  const loadAuditData = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadAuditData
     setLoadingAudit(true);
     try {
       const [logs, tools] = await Promise.all([
@@ -115,7 +121,7 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
 
   if (!isOpen) return null;
 
-  const sendMessage = async (textToSend: string) => {
+  const sendMessage = async (textToSend: string) => { // Hàm xử lý sự kiện / nghiệp vụ: sendMessage
     if (!textToSend.trim() || loading) return;
 
     const userMsg: ChatMessage = {
@@ -162,18 +168,18 @@ export const AiAssistantModal: React.FC<AiAssistantModalProps> = ({
     }
   };
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSend
     e.preventDefault();
     sendMessage(query);
   };
 
-  const handleCopy = (id: string, text: string) => {
+  const handleCopy = (id: string, text: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCopy
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
-  const handleSpeak = (id: string, text: string) => {
+  const handleSpeak = (id: string, text: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSpeak
     if (!('speechSynthesis' in window)) {
       alert('Trình duyệt của bạn chưa hỗ trợ giọng đọc Text-to-Speech.');
       return;

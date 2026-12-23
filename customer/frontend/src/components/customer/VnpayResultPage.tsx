@@ -1,26 +1,32 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/VnpayResultPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: seats
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
 import {
   AlertTriangle, ArrowLeft, Building2, CalendarDays, CheckCircle2, Clock3,
   CreditCard, Film, Loader2, ReceiptText, RefreshCw, ShieldCheck, Ticket, XCircle,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './VnpayResultPage.css';
-import AutoPaymentTicketStep from './AutoPaymentTicketStep';
+import AutoPaymentTicketStep from './AutoPaymentTicketStep'; // Nạp module/thành phần từ ./AutoPaymentTicketStep
 
 type Props = { apiBase:string; result:string; txnRef:string; language:'vi'|'en'; onHome:()=>void };
 type PaymentStatus = 'PENDING'|'PAID'|'FAILED'|'EXPIRED'|'CANCELLED';
 const money = (value:unknown) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
 const dateTime = (value:unknown) => value ? new Date(String(value).replace(' ', 'T')).toLocaleString('vi-VN') : '—';
 
-export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Props) {
-  const [data, setData] = useState<any>(null);
-  const [loading, setLoading] = useState(Boolean(txnRef));
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
-  const stoppedRef = useRef(false);
-  const timerRef = useRef<number|null>(null);
-  const t = useCallback((vi:string, en:string) => language === 'en' ? en : vi, [language]);
+export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Props) { // Hàm xử lý nghiệp vụ: VnpayResultPage
+  const [data, setData] = useState<any>(null); // State lưu trạng thái "data" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(Boolean(txnRef)); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [refreshing, setRefreshing] = useState(false); // State lưu trạng thái "refreshing" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const stoppedRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "stoppedRef" không gây render lại
+  const timerRef = useRef<number|null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "timerRef" không gây render lại
+  const t = useCallback((vi:string, en:string) => language === 'en' ? en : vi, [language]); // Khai báo hàm xử lý "t" có cache tham chiếu
 
-  const loadStatus = useCallback(async (manual = false) => {
+  const loadStatus = useCallback(async (manual = false) => { // Khai báo hàm xử lý "loadStatus" có cache tham chiếu
     if (!txnRef) {
       setLoading(false);
       setError(t('Thông tin phản hồi VNPAY không hợp lệ.', 'Invalid VNPAY response.'));
@@ -50,10 +56,10 @@ export default function VnpayResultPage({ apiBase, txnRef, language, onHome }:Pr
     }
   }, [apiBase, txnRef, t]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     stoppedRef.current = false;
     let attempt = 0;
-    const poll = async () => {
+    const poll = async () => { // Hàm xử lý sự kiện / nghiệp vụ: poll
       const payload = await loadStatus();
       if (!stoppedRef.current && payload?.payment?.status === 'PENDING' && attempt < 19) {
         attempt += 1;

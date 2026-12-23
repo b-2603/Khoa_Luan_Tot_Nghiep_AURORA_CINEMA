@@ -1,5 +1,11 @@
-import type { FormEvent } from 'react';
-import { AlertCircle, Check, Eye, EyeOff, KeyRound, LoaderCircle, Mail, Phone, ShieldCheck, UserRound, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/UserAccountModal.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: theaters
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import type { FormEvent } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertCircle, Check, Eye, EyeOff, KeyRound, LoaderCircle, Mail, Phone, ShieldCheck, UserRound, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './UserAccountModal.css';
 
 export type UserRole = 'cinema_admin'|'supervisor'|'accounting'|'marketing_manager'|'manager';
@@ -10,7 +16,7 @@ type Props = { form:UserAccountForm; setForm:(value:UserAccountForm)=>void; role
 
 const FIELD_ICONS = { username:UserRound, full_name:UserRound, email:Mail, phone:Phone };
 
-export default function UserAccountModal({form,setForm,roles,theaters,saving,error,showPassword,onTogglePassword,onClose,onSubmit}:Props){
+export default function UserAccountModal({form,setForm,roles,theaters,saving,error,showPassword,onTogglePassword,onClose,onSubmit}:Props){ // Hàm xử lý nghiệp vụ: UserAccountModal
   const role=form.system==='ems'?{name:'Quản lý nhân sự',emoji:'🪪',color:'#b86600',bg:'#fff5df',borderColor:'#e9b85f',tagline:'Quản trị nhân sự, đào tạo và vận hành EMS',description:'Tài khoản quản lý nhân sự trong hệ thống EMS.'}:roles[form.role];
   const needsTheater=form.role==='cinema_admin'||form.role==='supervisor';
   const theater=theaters.find(item=>Number(item.id)===Number(form.theater_id));

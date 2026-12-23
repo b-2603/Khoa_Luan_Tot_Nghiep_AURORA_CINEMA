@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/seed_quizzes_30.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 // d:/EMS_AURORA/backend/seed_quizzes_30.php
 // Reads quizzes_240.json and seeds MySQL database with 8 courses, 8 quizzes, and 240 questions (30 per quiz)
 
@@ -49,13 +55,13 @@ $courseStmt->execute($c8);
 
 // Disable foreign key checks to safely refresh quizzes and questions
 $pdo->exec("SET FOREIGN_KEY_CHECKS = 0");
-$pdo->exec("DELETE FROM quiz_questions");
-$pdo->exec("DELETE FROM quizzes");
+$pdo->exec("DELETE FROM quiz_questions"); // Xóa bản ghi (DELETE) khỏi bảng `quiz_questions`
+$pdo->exec("DELETE FROM quizzes"); // Xóa bản ghi (DELETE) khỏi bảng `quizzes`
 $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
 
-$quizInsertStmt = $pdo->prepare("INSERT INTO quizzes (id, course_id, title, pass_score, duration_minutes, is_ctkm, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())");
+$quizInsertStmt = $pdo->prepare("INSERT INTO quizzes (id, course_id, title, pass_score, duration_minutes, is_ctkm, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, NOW(), NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `quizzes`
 
-$qQuestionStmt = $pdo->prepare("INSERT INTO quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())");
+$qQuestionStmt = $pdo->prepare("INSERT INTO quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation, created_at, updated_at) VALUES (?, ?, ?, ?, ?, NOW(), NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `quiz_questions`
 
 $totalQuestionsInserted = 0;
 
@@ -85,6 +91,6 @@ foreach ($data['quizzes'] as $q) {
 
 echo "=================================================\n";
 echo "SUCCESS: Seeded " . count($data['quizzes']) . " quizzes with $totalQuestionsInserted total questions into MySQL!\n";
-$quizCount = $pdo->query("SELECT count(*) FROM quizzes")->fetchColumn();
-$questionCount = $pdo->query("SELECT count(*) FROM quiz_questions")->fetchColumn();
+$quizCount = $pdo->query("SELECT count(*) FROM quizzes")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `quizzes`
+$questionCount = $pdo->query("SELECT count(*) FROM quiz_questions")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `quiz_questions`
 echo "Verification - MySQL DB contains: $quizCount quizzes and $questionCount quiz questions.\n";

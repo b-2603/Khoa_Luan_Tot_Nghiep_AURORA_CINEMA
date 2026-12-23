@@ -143,3 +143,51 @@
   .aurora-chat-panel>form input{min-height:38px!important;font-size:13px!important}
   .aurora-chat-panel>form button{width:38px!important;height:38px!important}
 }
+
+/* Interactive Mini Seat Map inside AI Chat (BookingPage cinema style) */
+.aurora-chat-seatmap{margin-top:8px;padding:11px 10px 10px;border:1px solid #d5e1ec;border-radius:16px;background:#fff;box-shadow:0 8px 22px rgba(13,27,46,.08);overflow:hidden}
+.aurora-chat-seatmap.is-locked{opacity:.72}
+.aurora-seatmap-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.aurora-seatmap-head>div{display:flex;flex-direction:column;min-width:0}
+.aurora-seatmap-head strong{color:#0d1b2e;font-size:12px;font-weight:800;line-height:1.2}
+.aurora-seatmap-head span{color:#6a7f95;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.aurora-seatmap-head em{flex:0 0 auto;padding:3px 8px;border-radius:99px;background:#eaf7f0;color:#1b8053;font-size:10px;font-style:normal;font-weight:800}
+.aurora-seatmap-screen{display:flex;flex-direction:column;align-items:center;margin:2px 8px 9px}
+.aurora-seatmap-screen-arc{width:100%;height:7px;border-top:3px solid #63a4f7;border-radius:50% 50% 0 0/10px 10px 0 0;background:linear-gradient(180deg,rgba(99,164,247,.26),rgba(99,164,247,0))}
+.aurora-seatmap-screen span{margin-top:2px;color:#274469;font-size:9.5px;font-weight:900;letter-spacing:.1em}
+.aurora-seatmap-screen small{color:#8a9bb0;font-size:8.5px;margin-top:1px}
+.aurora-seatmap-scroll{overflow-x:auto;overflow-y:auto;max-height:240px;padding:8px 4px;border:1px solid #edf2f7;border-radius:12px;background:#fbfdff;scrollbar-width:thin;scrollbar-color:#cbd6e1 transparent}
+.aurora-seatmap-grid{display:flex;flex-direction:column;align-items:center;gap:5px;width:max-content;min-width:100%;padding:0 4px;box-sizing:border-box}
+.aurora-seatmap-row{display:flex;align-items:center;justify-content:center;gap:6px;width:100%}
+.aurora-seatmap-row-label{width:15px;flex:0 0 15px;color:#62778d;font-size:9.5px;font-weight:800;text-align:center}
+.aurora-seatmap-row-label.is-left{position:sticky;left:0;z-index:2;background:#fbfdff}
+.aurora-seatmap-cells{display:flex;align-items:center;justify-content:center;gap:4px;flex:1}
+.aurora-seat-btn{min-width:25px;height:23px;padding:0 4px;border:1px solid #cfd9e4;border-bottom:2.5px solid #b8c6d6;border-radius:6px;background:linear-gradient(180deg,#ffffff,#f4f7fb);color:#1f344d;font-size:8.5px;font-weight:800;line-height:1;cursor:pointer;transition:transform .12s ease,background .12s ease,border-color .12s ease,box-shadow .12s ease}
+.aurora-seat-btn:hover:not(:disabled){transform:translateY(-1px);border-color:#0d1b2e;box-shadow:0 3px 8px rgba(13,27,46,.14)}
+.aurora-seat-btn.type-V{border-color:#ebc76d;border-bottom-color:#dca834;background:linear-gradient(180deg,#fffdf4,#fff2c6);color:#6e4b08}
+.aurora-seat-btn.type-C{min-width:52px;border-color:#f0a3bc;border-bottom-color:#e0789b;background:linear-gradient(180deg,#fff5f8,#ffdbe7);color:#8f2448}
+.aurora-seat-btn.is-taken{border-color:#dce2e8;border-bottom-color:#cfd7df;background:#e4e9ef;color:#99a8b8;cursor:not-allowed;text-decoration:line-through}
+.aurora-seat-btn.is-selected{border-color:#0d1b2e!important;border-bottom-color:#060e19!important;background:#0d1b2e!important;color:#fff!important;box-shadow:0 0 0 2px rgba(244,192,74,.55)}
+.aurora-seatmap-legend{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:9px;padding:6px 8px;border:1px solid #e7eef5;border-radius:99px;background:#f8fafc;color:#4f647a;font-size:9px;font-weight:600}
+.aurora-seatmap-legend span{display:inline-flex;align-items:center;gap:4px}
+.aurora-seatmap-legend .swatch{display:inline-block;width:11px;height:11px;border:1px solid #cbd7e3;border-radius:3px;background:#fff}
+.aurora-seatmap-legend .swatch.type-V{border-color:#e5b038;background:#fff3c9}
+.aurora-seatmap-legend .swatch.type-C{border-color:#e87a9b;background:#ffe0ea}
+.aurora-seatmap-legend .swatch.is-taken{border-color:#dce2e8;background:#e4e9ef}
+.aurora-seatmap-legend .swatch.is-selected{border-color:#0d1b2e;background:#0d1b2e}
+.aurora-seatmap-error{margin-top:7px;padding:6px 8px;border:1px solid #f2b8b8;border-radius:8px;background:#fff1f1;color:#b42318;font-size:10px;font-weight:700;line-height:1.35}
+.aurora-seatmap-foot{display:flex;flex-direction:column;gap:7px;margin-top:9px;padding-top:8px;border-top:1px solid #e7eef5}
+.aurora-seatmap-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11px}
+.aurora-seatmap-summary b{color:#0d1b2e;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aurora-seatmap-summary span{flex:0 0 auto;color:#1b8053;font-weight:900}
+.aurora-seatmap-summary small{color:#788da1;font-size:10.5px}
+.aurora-seatmap-confirm{width:100%;display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 12px;border:0;border-radius:10px;background:linear-gradient(135deg,#0d1b2e,#183659);color:#f4c04a;font-size:11.5px;font-weight:800;cursor:pointer;transition:transform .14s ease,opacity .14s ease}
+.aurora-seatmap-confirm:hover:not(:disabled){transform:translateY(-1px)}
+.aurora-seatmap-confirm:disabled{opacity:.42;cursor:not-allowed;transform:none}
+
+/* Draggable mascot positioning & left-edge bubble flip */
+.aurora-assistant.is-positioned{right:auto!important;bottom:auto!important}
+.aurora-assistant.is-left-side .aurora-pose-status{right:auto!important;left:90px!important}
+.aurora-assistant.is-left-side .aurora-pose-status:after{right:auto;left:-5px;transform:translateY(-50%) rotate(-135deg)}
+.aurora-assistant.is-left-side .aurora-assistant-teaser{right:auto!important;left:94px!important;border-radius:15px 15px 15px 3px}
+.aurora-assistant.is-left-side .aurora-assistant-teaser:after{right:auto;left:-8px;transform:rotate(135deg)}

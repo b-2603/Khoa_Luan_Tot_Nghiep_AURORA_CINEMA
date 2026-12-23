@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/backend/app/Http/Controllers/CustomerController.php
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, showtimes, movies, theaters, screens, seats, users
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
 
 namespace App\Http\Controllers;
 
@@ -10,7 +16,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
-class CustomerController extends Controller
+class CustomerController extends Controller // Lớp Controller/Service xử lý nghiệp vụ: CustomerController
 {
     public function me(Request $request): JsonResponse
     {
@@ -196,7 +202,7 @@ class CustomerController extends Controller
         $user = DB::table('users')->where('email', $data['email'])
             ->where('role', 'customer')->where('status', 'active')->first();
 
-        if (!$user || !Hash::check($data['password'], $user->password_hash)) {
+        if (!$user || !Hash::check($data['password'], $user->password_hash)) { // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             return response()->json(['message' => 'Email hoặc mật khẩu không đúng.'], 401);
         }
 

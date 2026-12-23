@@ -1,25 +1,31 @@
-import React, { useState, useEffect } from 'react';
-import { User, WorkSchedule, ShiftRegistration } from '../types';
-import { getWorkSchedules, getShiftRegistrations, syncApprovedRegistrationsToSchedules } from '../services/storage';
-import { fetchWorkSchedules, fetchShiftRegistrations } from '../services/apiClient';
-import { Calendar, MapPin, Clock, CheckCircle2, Sparkles, ThumbsUp } from 'lucide-react';
-import { formatFriendlyDate, getWeekDaysByOffset } from '../utils/dateUtils';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/StaffShiftViewPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, WorkSchedule, ShiftRegistration } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getWorkSchedules, getShiftRegistrations, syncApprovedRegistrationsToSchedules } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchWorkSchedules, fetchShiftRegistrations } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { Calendar, MapPin, Clock, CheckCircle2, Sparkles, ThumbsUp } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { formatFriendlyDate, getWeekDaysByOffset } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 interface StaffShiftViewPageProps {
   currentUser: User;
 }
 
 export const StaffShiftViewPage: React.FC<StaffShiftViewPageProps> = ({ currentUser }) => {
-  const [schedules, setSchedules] = useState<WorkSchedule[]>([]);
-  const [registrations, setRegistrations] = useState<ShiftRegistration[]>([]);
-  const [weekFilter, setWeekFilter] = useState<'all' | 'current' | 'next'>('all');
+  const [schedules, setSchedules] = useState<WorkSchedule[]>([]); // State lưu trạng thái "schedules" hiển thị và cập nhật trên giao diện
+  const [registrations, setRegistrations] = useState<ShiftRegistration[]>([]); // State lưu trạng thái "registrations" hiển thị và cập nhật trên giao diện
+  const [weekFilter, setWeekFilter] = useState<'all' | 'current' | 'next'>('all'); // State lưu trạng thái "weekFilter" hiển thị và cập nhật trên giao diện
 
   const currentWeekDays = getWeekDaysByOffset(0);
   const nextWeekDays = getWeekDaysByOffset(1);
   const currentWeekSet = new Set(currentWeekDays.map(d => d.date));
   const nextWeekSet = new Set(nextWeekDays.map(d => d.date));
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     Promise.all([
       fetchWorkSchedules(),
       fetchShiftRegistrations(currentUser.id)

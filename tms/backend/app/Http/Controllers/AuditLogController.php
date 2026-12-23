@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AuditLogController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: movies, audit_logs, users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
-class AuditLogController
+class AuditLogController // Lớp Controller/Service xử lý nghiệp vụ: AuditLogController
 {
     private $db;
 
@@ -46,10 +52,10 @@ class AuditLogController
     {
         $user = requireAdmin();
         if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được phép tra cứu nhật ký hệ thống.'), 403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được phép tra cứu nhật ký hệ thống.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (!ensureTmsAuditLogSchema($this->db)) {
-            jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo cấu trúc Audit Log trong aurora_db: '.$this->db->error), 500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo cấu trúc Audit Log trong aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $page = isset($_GET['page']) ? max(1, (int)$_GET['page']) : 1;
@@ -63,9 +69,9 @@ class AuditLogController
         $dateFrom = isset($_GET['date_from']) ? trim((string)$_GET['date_from']) : '';
         $dateTo = isset($_GET['date_to']) ? trim((string)$_GET['date_to']) : '';
 
-        if ($dateFrom !== '' && !$this->validDate($dateFrom)) jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu không hợp lệ.'), 422);
-        if ($dateTo !== '' && !$this->validDate($dateTo)) jsonResponse(array('success'=>false,'message'=>'Ngày kết thúc không hợp lệ.'), 422);
-        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu không được sau ngày kết thúc.'), 422);
+        if ($dateFrom !== '' && !$this->validDate($dateFrom)) jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($dateTo !== '' && !$this->validDate($dateTo)) jsonResponse(array('success'=>false,'message'=>'Ngày kết thúc không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($dateFrom !== '' && $dateTo !== '' && $dateFrom > $dateTo) jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu không được sau ngày kết thúc.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         if ($q !== '') {
             $qEsc = $this->db->real_escape_string(substr($q, 0, 120));
@@ -87,7 +93,7 @@ class AuditLogController
         $rows = $this->rows("SELECT al.*,COALESCE(NULLIF(al.role,''),NULLIF(u.role,''),'system') resolved_role,
             COALESCE(NULLIF(u.full_name,''),al.username) actor_name
             {$join} WHERE {$whereSql} GROUP BY al.id ORDER BY al.created_at DESC,al.id DESC LIMIT {$offset},{$perPage}");
-        if ($rows === false) jsonResponse(array('success'=>false,'message'=>'Không thể đọc Audit Log từ aurora_db: '.$this->db->error), 500);
+        if ($rows === false) jsonResponse(array('success'=>false,'message'=>'Không thể đọc Audit Log từ aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         foreach ($rows as &$row) {
             $row['id'] = (int)$row['id'];
@@ -106,9 +112,9 @@ class AuditLogController
         $last24h = (int)$this->scalar("SELECT COUNT(*) FROM audit_logs WHERE created_at>=DATE_SUB(NOW(),INTERVAL 24 HOUR)");
         $failed = (int)$this->scalar("SELECT COUNT(*) FROM audit_logs WHERE severity='error' OR status_code>=400 OR action LIKE '%FAILED%'");
         $uniqueUsers = (int)$this->scalar("SELECT COUNT(DISTINCT username) FROM audit_logs WHERE username<>''");
-        $actions = $this->rows("SELECT action,COUNT(*) total FROM audit_logs GROUP BY action ORDER BY total DESC,action ASC LIMIT 100");
-        $roles = $this->rows("SELECT COALESCE(NULLIF(al.role,''),NULLIF(u.role,''),'system') value,COUNT(DISTINCT al.id) total {$join} GROUP BY value ORDER BY total DESC");
-        $modules = $this->rows("SELECT module value,COUNT(*) total FROM audit_logs WHERE module IS NOT NULL AND module<>'' GROUP BY module ORDER BY total DESC");
+        $actions = $this->rows("SELECT action,COUNT(*) total FROM audit_logs GROUP BY action ORDER BY total DESC,action ASC LIMIT 100"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `audit_logs`
+        $roles = $this->rows("SELECT COALESCE(NULLIF(al.role,''),NULLIF(u.role,''),'system') value,COUNT(DISTINCT al.id) total {$join} GROUP BY value ORDER BY total DESC"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
+        $modules = $this->rows("SELECT module value,COUNT(*) total FROM audit_logs WHERE module IS NOT NULL AND module<>'' GROUP BY module ORDER BY total DESC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `audit_logs`
 
         jsonResponse(array(
             'success'=>true,

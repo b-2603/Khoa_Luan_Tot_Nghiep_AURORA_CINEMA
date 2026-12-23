@@ -1,6 +1,12 @@
-import { QuizQuestion } from '../types';
-import { API_BASE_URL, EMS_ORIGIN, fetchWorkSchedules } from './apiClient';
-import type { WorkSchedule } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/openai.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import { QuizQuestion } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { API_BASE_URL, EMS_ORIGIN, fetchWorkSchedules } from './apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import type { WorkSchedule } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 
 export interface AiShiftScheduleResult {
   userId: string;
@@ -13,18 +19,18 @@ export interface AiShiftScheduleResult {
 
 const OPENAI_API_KEY_STORAGE_KEY = 'aurora_ems_openai_key';
 
-export const getStoredApiKey = (): string => {
-  return localStorage.getItem(OPENAI_API_KEY_STORAGE_KEY) || '';
+export const getStoredApiKey = (): string => { // Hàm xử lý sự kiện / nghiệp vụ: getStoredApiKey
+  return localStorage.getItem(OPENAI_API_KEY_STORAGE_KEY) || ''; // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
 };
 
-export const setStoredApiKey = (key: string): void => {
-  localStorage.setItem(OPENAI_API_KEY_STORAGE_KEY, key.trim());
+export const setStoredApiKey = (key: string): void => { // Hàm xử lý sự kiện / nghiệp vụ: setStoredApiKey
+  localStorage.setItem(OPENAI_API_KEY_STORAGE_KEY, key.trim()); // Lưu dữ liệu tạm vào localStorage trình duyệt
 };
 
 /**
  * Smart AI Quiz Generator (UC08 - Tạo bài kiểm tra / khóa học CTKM bằng AI)
  */
-export async function generateAiQuizFromTopic(topic: string, questionCount: number = 3): Promise<QuizQuestion[]> {
+export async function generateAiQuizFromTopic(topic: string, questionCount: number = 3): Promise<QuizQuestion[]> { // Hàm xử lý nghiệp vụ: generateAiQuizFromTopic
   const requestedCount = Math.max(1, Math.min(100, Math.trunc(questionCount) || 3));
   const response = await fetch(`${API_BASE_URL}/quizzes/generate-ai`, {
     method: 'POST',
@@ -207,9 +213,9 @@ export interface AiAssistantResponse {
 /**
  * Lấy nhật ký thực thi AI Tools (Audit logs) từ MySQL backend
  */
-export async function fetchAiToolLogs(limit: number = 30): Promise<any[]> {
+export async function fetchAiToolLogs(limit: number = 30): Promise<any[]> { // Hàm xử lý nghiệp vụ: fetchAiToolLogs
   try {
-    const res = await fetch(`${EMS_ORIGIN}/api/ai/tool-logs?limit=${limit}`);
+    const res = await fetch(`${EMS_ORIGIN}/api/ai/tool-logs?limit=${limit}`); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       return json.data || [];
@@ -223,9 +229,9 @@ export async function fetchAiToolLogs(limit: number = 30): Promise<any[]> {
 /**
  * Lấy danh sách 16 AI Tools đã đăng ký trong hệ thống
  */
-export async function fetchAiRegisteredTools(): Promise<any[]> {
+export async function fetchAiRegisteredTools(): Promise<any[]> { // Hàm xử lý nghiệp vụ: fetchAiRegisteredTools
   try {
-    const res = await fetch(`${EMS_ORIGIN}/api/ai/tools`);
+    const res = await fetch(`${EMS_ORIGIN}/api/ai/tools`); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       return json.data || [];
@@ -287,7 +293,7 @@ export async function askCinemaAiAssistant(
           period = 'ngày kia';
         }
 
-        const toIsoDate = (date: Date) => {
+        const toIsoDate = (date: Date) => { // Hàm xử lý sự kiện / nghiệp vụ: toIsoDate
           const year = date.getFullYear();
           const month = String(date.getMonth() + 1).padStart(2, '0');
           const day = String(date.getDate()).padStart(2, '0');

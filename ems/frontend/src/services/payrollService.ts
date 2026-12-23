@@ -1,3 +1,9 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/payrollService.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * PAYROLL & ATTENDANCE ENGINE (HỆ THỐNG TÍNH LƯƠNG TỰ ĐỘNG CHUẨN AURORA CINEMA)
  * Tuân thủ Bộ Luật Lao Động 2019 (Điều 98):
@@ -8,7 +14,7 @@
  * - Hỗ trợ điều chỉnh thưởng/khấu trừ thủ công, duyệt & chốt trạng thái chi trả theo tháng
  */
 
-import { Attendance, AttendanceException, User, Shift } from '../types';
+import { Attendance, AttendanceException, User, Shift } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 
 export const BASE_HOURLY_RATE = 25000;
 export const STANDARD_SHIFT_HOURS = 8;
@@ -63,9 +69,9 @@ export const DEFAULT_PAYROLL_CONFIG: PayrollConfig = {
   },
 };
 
-export function getPayrollConfig(): PayrollConfig {
+export function getPayrollConfig(): PayrollConfig { // Hàm xử lý nghiệp vụ: getPayrollConfig
   try {
-    const raw = localStorage.getItem(PAYROLL_CONFIG_KEY);
+    const raw = localStorage.getItem(PAYROLL_CONFIG_KEY); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (!raw) return DEFAULT_PAYROLL_CONFIG;
     const parsed = JSON.parse(raw);
     return {
@@ -85,16 +91,16 @@ export function getPayrollConfig(): PayrollConfig {
   }
 }
 
-export function savePayrollConfig(config: PayrollConfig): void {
-  localStorage.setItem(PAYROLL_CONFIG_KEY, JSON.stringify(config));
+export function savePayrollConfig(config: PayrollConfig): void { // Hàm xử lý nghiệp vụ: savePayrollConfig
+  localStorage.setItem(PAYROLL_CONFIG_KEY, JSON.stringify(config)); // Lưu dữ liệu tạm vào localStorage trình duyệt
 }
 
-export function resetPayrollConfig(): PayrollConfig {
-  localStorage.removeItem(PAYROLL_CONFIG_KEY);
+export function resetPayrollConfig(): PayrollConfig { // Hàm xử lý nghiệp vụ: resetPayrollConfig
+  localStorage.removeItem(PAYROLL_CONFIG_KEY); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
   return DEFAULT_PAYROLL_CONFIG;
 }
 
-export function resolveHourlyRate(department?: string, config: PayrollConfig = getPayrollConfig()): number {
+export function resolveHourlyRate(department?: string, config: PayrollConfig = getPayrollConfig()): number { // Hàm xử lý nghiệp vụ: resolveHourlyRate
   if (!department) return config.defaultHourlyRate;
   if (config.departmentRates[department] !== undefined) {
     return config.departmentRates[department];
@@ -121,54 +127,54 @@ export interface PayrollAdjustment {
 
 export type PayrollStatus = 'draft' | 'approved' | 'paid';
 
-export function getMonthlyAdjustments(monthStr: string): Record<string, PayrollAdjustment> {
+export function getMonthlyAdjustments(monthStr: string): Record<string, PayrollAdjustment> { // Hàm xử lý nghiệp vụ: getMonthlyAdjustments
   try {
-    const all = JSON.parse(localStorage.getItem(PAYROLL_ADJUSTMENTS_KEY) || '{}');
+    const all = JSON.parse(localStorage.getItem(PAYROLL_ADJUSTMENTS_KEY) || '{}'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     return all[monthStr] || {};
   } catch {
     return {};
   }
 }
 
-export function saveEmployeeAdjustment(monthStr: string, userId: string, adj: PayrollAdjustment): void {
+export function saveEmployeeAdjustment(monthStr: string, userId: string, adj: PayrollAdjustment): void { // Hàm xử lý nghiệp vụ: saveEmployeeAdjustment
   try {
-    const all = JSON.parse(localStorage.getItem(PAYROLL_ADJUSTMENTS_KEY) || '{}');
+    const all = JSON.parse(localStorage.getItem(PAYROLL_ADJUSTMENTS_KEY) || '{}'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (!all[monthStr]) all[monthStr] = {};
     all[monthStr][userId] = adj;
-    localStorage.setItem(PAYROLL_ADJUSTMENTS_KEY, JSON.stringify(all));
+    localStorage.setItem(PAYROLL_ADJUSTMENTS_KEY, JSON.stringify(all)); // Lưu dữ liệu tạm vào localStorage trình duyệt
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function getMonthlyStatuses(monthStr: string): Record<string, PayrollStatus> {
+export function getMonthlyStatuses(monthStr: string): Record<string, PayrollStatus> { // Hàm xử lý nghiệp vụ: getMonthlyStatuses
   try {
-    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}');
+    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     return all[monthStr] || {};
   } catch {
     return {};
   }
 }
 
-export function saveEmployeePayrollStatus(monthStr: string, userId: string, status: PayrollStatus): void {
+export function saveEmployeePayrollStatus(monthStr: string, userId: string, status: PayrollStatus): void { // Hàm xử lý nghiệp vụ: saveEmployeePayrollStatus
   try {
-    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}');
+    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (!all[monthStr]) all[monthStr] = {};
     all[monthStr][userId] = status;
-    localStorage.setItem(PAYROLL_STATUS_KEY, JSON.stringify(all));
+    localStorage.setItem(PAYROLL_STATUS_KEY, JSON.stringify(all)); // Lưu dữ liệu tạm vào localStorage trình duyệt
   } catch {
     // ignore
   }
 }
 
-export function saveAllEmployeePayrollStatuses(monthStr: string, userIds: string[], status: PayrollStatus): void {
+export function saveAllEmployeePayrollStatuses(monthStr: string, userIds: string[], status: PayrollStatus): void { // Hàm xử lý nghiệp vụ: saveAllEmployeePayrollStatuses
   try {
-    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}');
+    const all = JSON.parse(localStorage.getItem(PAYROLL_STATUS_KEY) || '{}'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (!all[monthStr]) all[monthStr] = {};
     userIds.forEach(id => {
       all[monthStr][id] = status;
     });
-    localStorage.setItem(PAYROLL_STATUS_KEY, JSON.stringify(all));
+    localStorage.setItem(PAYROLL_STATUS_KEY, JSON.stringify(all)); // Lưu dữ liệu tạm vào localStorage trình duyệt
   } catch {
     // ignore
   }
@@ -211,7 +217,7 @@ export const SPECIAL_HOLIDAYS_2026: Record<string, string> = {
   '2026-09-03': 'Nghỉ Lễ Quốc Khánh',
 };
 
-export function checkIsWeekend(dateStr?: string): boolean {
+export function checkIsWeekend(dateStr?: string): boolean { // Hàm xử lý nghiệp vụ: checkIsWeekend
   if (!dateStr) return false;
   const parts = dateStr.split('-').map(Number);
   if (parts.length !== 3 || parts.some(isNaN)) return false;
@@ -220,7 +226,7 @@ export function checkIsWeekend(dateStr?: string): boolean {
   return day === 0 || day === 6; // CN hoặc T7
 }
 
-export function checkIsHoliday(dateStr?: string, config?: PayrollConfig): HolidayInfo {
+export function checkIsHoliday(dateStr?: string, config?: PayrollConfig): HolidayInfo { // Hàm xử lý nghiệp vụ: checkIsHoliday
   if (!dateStr) return { isHoliday: false, isWeekend: false, dayType: 'normal', multiplier: 1.0 };
 
   const cfg = config || getPayrollConfig();
@@ -264,7 +270,7 @@ export function checkIsHoliday(dateStr?: string, config?: PayrollConfig): Holida
 // =========================================================================
 // TIME & DURATION CALCULATIONS
 // =========================================================================
-export function formatLateDuration(minutes: number): string {
+export function formatLateDuration(minutes: number): string { // Hàm xử lý nghiệp vụ: formatLateDuration
   if (minutes <= 0) return '0 phút';
   const hours = Math.floor(minutes / 60);
   const remainingMins = minutes % 60;
@@ -274,14 +280,14 @@ export function formatLateDuration(minutes: number): string {
   return `${minutes} phút`;
 }
 
-function parseTimeToMinutes(timeStr?: string): number | null {
+function parseTimeToMinutes(timeStr?: string): number | null { // Hàm xử lý nghiệp vụ: parseTimeToMinutes
   if (!timeStr) return null;
   const [h, m] = timeStr.split(':').map(Number);
   if (isNaN(h) || isNaN(m)) return null;
   return h * 60 + m;
 }
 
-export function calculateShiftHours(startTime?: string, endTime?: string): number {
+export function calculateShiftHours(startTime?: string, endTime?: string): number { // Hàm xử lý nghiệp vụ: calculateShiftHours
   const s = parseTimeToMinutes(startTime);
   const e = parseTimeToMinutes(endTime);
   if (s === null || e === null) return STANDARD_SHIFT_HOURS;
@@ -293,7 +299,7 @@ export function calculateShiftHours(startTime?: string, endTime?: string): numbe
 /**
  * Tính số giờ làm việc nằm trong khung giờ Đêm (22:00 - 06:00) theo Điều 106 BLLĐ 2019
  */
-export function calculateNightHours(startTime?: string, endTime?: string): number {
+export function calculateNightHours(startTime?: string, endTime?: string): number { // Hàm xử lý nghiệp vụ: calculateNightHours
   const s = parseTimeToMinutes(startTime);
   const e = parseTimeToMinutes(endTime);
   if (s === null || e === null) return 0;
@@ -476,7 +482,7 @@ export interface ShiftWageDetail {
   isInProgress?: boolean;     // Đang trong ca (chưa check-out, đang tích lũy lương theo giờ thực tế)
 }
 
-function getTodayDateString(): string {
+function getTodayDateString(): string { // Hàm xử lý nghiệp vụ: getTodayDateString
   const now = new Date();
   const y = now.getFullYear();
   const m = String(now.getMonth() + 1).padStart(2, '0');
@@ -484,7 +490,7 @@ function getTodayDateString(): string {
   return `${y}-${m}-${d}`;
 }
 
-function getCurrentTimeString(): string {
+function getCurrentTimeString(): string { // Hàm xử lý nghiệp vụ: getCurrentTimeString
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }
@@ -524,7 +530,7 @@ function calculateElapsedShiftHours(
   return { hours, effectiveEndTime };
 }
 
-export function calculateShiftWage(params: {
+export function calculateShiftWage(params: { // Hàm xử lý nghiệp vụ: calculateShiftWage
   date: string;
   checkIn?: string;
   checkOut?: string;
@@ -712,7 +718,7 @@ export interface MonthlyPayrollSummary {
   employees: EmployeeMonthlyPayroll[];
 }
 
-function resolveShiftWindow(att: Attendance, shiftMap: Map<string, Shift>): { startTime: string; endTime: string } {
+function resolveShiftWindow(att: Attendance, shiftMap: Map<string, Shift>): { startTime: string; endTime: string } { // Hàm xử lý nghiệp vụ: resolveShiftWindow
   const shiftObj = att.shiftId ? shiftMap.get(att.shiftId) : undefined;
   if (shiftObj) {
     return { startTime: shiftObj.startTime, endTime: shiftObj.endTime };
@@ -953,11 +959,11 @@ export function generateMonthlyPayroll(
 // =========================================================================
 // FORMATTING & EXPORTS (EXCEL CSV + PRINTABLE PAYSLIP)
 // =========================================================================
-export function formatCurrencyVND(amount: number): string {
+export function formatCurrencyVND(amount: number): string { // Hàm xử lý nghiệp vụ: formatCurrencyVND
   return new Intl.NumberFormat('vi-VN', { style: 'currency', currency: 'VND' }).format(Math.round(amount));
 }
 
-export function exportPayrollCSV(summary: MonthlyPayrollSummary): void {
+export function exportPayrollCSV(summary: MonthlyPayrollSummary): void { // Hàm xử lý nghiệp vụ: exportPayrollCSV
   const headers = [
     'STT',
     'Mã NV',
@@ -1038,7 +1044,7 @@ export function exportPayrollCSV(summary: MonthlyPayrollSummary): void {
   URL.revokeObjectURL(url);
 }
 
-export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: string): void {
+export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: string): void { // Hàm xử lý nghiệp vụ: printEmployeePayslip
   const esc = (s?: string) =>
     String(s || '')
       .replace(/&/g, '&amp;')
@@ -1181,7 +1187,7 @@ export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: str
   iframe.style.border = '0';
   iframe.style.visibility = 'hidden';
 
-  const cleanup = () => {
+  const cleanup = () => { // Hàm xử lý sự kiện / nghiệp vụ: cleanup
     setTimeout(() => {
       if (iframe.parentNode) iframe.parentNode.removeChild(iframe);
     }, 300);
@@ -1211,7 +1217,7 @@ export function printEmployeePayslip(emp: EmployeeMonthlyPayroll, monthName: str
 // =========================================================================
 // EXCEL EXPORT (SpreadsheetML - mở thẳng bằng Excel, đúng cột, không dính chữ)
 // =========================================================================
-export function exportPayrollExcel(summary: MonthlyPayrollSummary): void {
+export function exportPayrollExcel(summary: MonthlyPayrollSummary): void { // Hàm xử lý nghiệp vụ: exportPayrollExcel
   const x = (s: string | number) =>
     String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const statusLabel = (s: PayrollStatus) =>

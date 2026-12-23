@@ -1,6 +1,19 @@
-import { User, WorkSchedule } from '../types';
-import { getWorkSchedules, saveWorkSchedules, mergeWorkSchedules, saveAttendanceException } from './storage';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/shiftPlanner.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { User, WorkSchedule } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getWorkSchedules, saveWorkSchedules, mergeWorkSchedules, saveAttendanceException } from './storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
 
+// =========================================================================
+// [BẢO VỆ] CẤU HÌNH 3 CA LÀM VIỆC & CÁC RÀNG BUỘC NGHIỆP VỤ PHÂN CA EMS
+// - Ca Sáng (08:00–16:00), Ca Chiều (15:30–23:00), Ca Đêm (22:00–02:00)
+// - MIN_SHIFTS_PER_WEEK = 4: Nhân viên phải đăng ký rảnh tối thiểu 4 ngày/tuần
+// - MAX_SHIFTS_PER_WEEK = 6: Tối đa 6 ca/tuần (đảm bảo ít nhất 1 ngày nghỉ/tuần)
+// - SWAP_MIN_NOTICE_HOURS = 24: Báo bận/đổi ca phải gửi trước giờ vào ca tối thiểu 24 tiếng
+// =========================================================================
 export const SHIFT_DEFS = [
   { id: 'shift-1', name: 'Ca Sáng (08:00–16:00)', short: 'Ca Sáng', startHour: 8, startMinute: 0, weekday: 5, weekend: 7 },
   { id: 'shift-2', name: 'Ca Chiều (15:30–23:00)', short: 'Ca Chiều', startHour: 15, startMinute: 30, weekday: 7, weekend: 9 },
@@ -65,30 +78,30 @@ const cleanId = (id?: string) => String(id || '').replace('usr-', '').trim();
 const sameUser = (a?: string, b?: string) => Boolean(a && b) && cleanId(a) === cleanId(b);
 
 export const toDateStr = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const parseDate = (s: string) => {
+export const parseDate = (s: string) => { // Hàm xử lý sự kiện / nghiệp vụ: parseDate
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d);
 };
 export const getMonthKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
-export const shiftMonth = (key: string, delta: number) => {
+export const shiftMonth = (key: string, delta: number) => { // Hàm xử lý sự kiện / nghiệp vụ: shiftMonth
   const [y, m] = key.split('-').map(Number);
   return getMonthKey(new Date(y, m - 1 + delta, 1));
 };
-export const getMonthDates = (key: string): string[] => {
+export const getMonthDates = (key: string): string[] => { // Hàm xử lý sự kiện / nghiệp vụ: getMonthDates
   const [y, m] = key.split('-').map(Number);
   const count = new Date(y, m, 0).getDate();
   return Array.from({ length: count }, (_, i) => `${y}-${pad(m)}-${pad(i + 1)}`);
 };
-export const monthLabel = (key: string) => {
+export const monthLabel = (key: string) => { // Hàm xử lý sự kiện / nghiệp vụ: monthLabel
   const [y, m] = key.split('-');
   return `Tháng ${Number(m)}/${y}`;
 };
-export const weekKeyOf = (dateStr: string) => {
+export const weekKeyOf = (dateStr: string) => { // Hàm xử lý sự kiện / nghiệp vụ: weekKeyOf
   const d = parseDate(dateStr);
   d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
   return toDateStr(d);
 };
-export const isWeekendDate = (dateStr: string) => {
+export const isWeekendDate = (dateStr: string) => { // Hàm xử lý sự kiện / nghiệp vụ: isWeekendDate
   const g = parseDate(dateStr).getDay();
   return g === 0 || g === 6;
 };
@@ -96,19 +109,19 @@ export const monthOfDate = (dateStr: string) => dateStr.slice(0, 7);
 
 const readJson = <T,>(key: string, fallback: T): T => {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = localStorage.getItem(key); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     return raw ? (JSON.parse(raw) as T) : fallback;
   } catch {
     return fallback;
   }
 };
-const writeJson = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value));
+const writeJson = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value)); // Lưu dữ liệu tạm vào localStorage trình duyệt
 
-export function getAllAvailabilities(): Availability[] {
+export function getAllAvailabilities(): Availability[] { // Hàm xử lý nghiệp vụ: getAllAvailabilities
   return readJson<Availability[]>(AV_KEY, []);
 }
 
-export function hydrateAvailabilitiesFromServer(serverList: Availability[]): void {
+export function hydrateAvailabilitiesFromServer(serverList: Availability[]): void { // Hàm xử lý nghiệp vụ: hydrateAvailabilitiesFromServer
   const local = getAllAvailabilities();
   const map = new Map<string, Availability>();
   local.forEach(a => map.set(`${cleanId(a.userId)}|${a.month}`, a));
@@ -122,7 +135,15 @@ export function hydrateAvailabilitiesFromServer(serverList: Availability[]): voi
   writeJson(AV_KEY, Array.from(map.values()));
 }
 
-export function getAvailability(user: Pick<User, 'id' | 'name'>, month: string): {
+// =========================================================================
+// [BẢO VỆ] LẤY LỊCH RẢNH CỦA NHÂN VIÊN (DÙNG CHO StaffShiftRegisterPage.tsx)
+// - Kết nối: đọc từ bộ nhớ đã đồng bộ với API Backend (fetchAvailabilitiesApi -> bảng CSDL ems_availabilities)
+// - Cơ chế thông minh:
+//   (1) Nếu tháng này đã lưu rồi -> trả về đúng lịch đã lưu (saved = true)
+//   (2) Nếu tháng mới chưa lưu -> TỰ ĐỘNG KẾ THỪA lịch rảnh lặp lại của tháng trước (inherited = true)
+//       để nhân viên không phải tick lại từ đầu (chỉ xóa trắng ngày bận đột xuất blockedDates = []).
+// =========================================================================
+export function getAvailability(user: Pick<User, 'id' | 'name'>, month: string): { // Hàm xử lý nghiệp vụ: getAvailability
   availability: Availability;
   saved: boolean;
   inherited: boolean;
@@ -145,23 +166,23 @@ export function getAvailability(user: Pick<User, 'id' | 'name'>, month: string):
   };
 }
 
-export function saveAvailability(av: Availability): void {
+export function saveAvailability(av: Availability): void { // Hàm xử lý nghiệp vụ: saveAvailability
   const all = getAllAvailabilities().filter(a => !(sameUser(a.userId, av.userId) && a.month === av.month));
   all.push({ ...av, updatedAt: new Date().toISOString() });
   writeJson(AV_KEY, all);
 }
 
-export function isAvailableOn(av: Availability, date: string, shiftId: string): boolean {
+export function isAvailableOn(av: Availability, date: string, shiftId: string): boolean { // Hàm xử lý nghiệp vụ: isAvailableOn
   if (av.blockedDates.includes(date)) return false;
   const dow = parseDate(date).getDay();
   return (av.weekly[dow] || []).includes(shiftId);
 }
 
-export function availableDaysPerWeek(av: Availability): number {
+export function availableDaysPerWeek(av: Availability): number { // Hàm xử lý nghiệp vụ: availableDaysPerWeek
   return Object.values(av.weekly).filter(list => list && list.length > 0).length;
 }
 
-function defaultLocationFor(staff: User, offset: number): string {
+function defaultLocationFor(staff: User, offset: number): string { // Hàm xử lý nghiệp vụ: defaultLocationFor
   const dept = (staff.department || '').toLowerCase();
   if (dept.includes('bắp') || dept.includes('concession') || dept.includes('nước')) {
     return offset % 2 === 0 ? 'Cụm Rạp 1 - Quầy Bắp Nước Concession' : 'Sảnh Chính & Kiểm Soát Vé';
@@ -178,7 +199,7 @@ export interface ShiftCapacityConfig {
 
 const CAP_KEY = 'aurora_ems_shift_capacity_v2';
 
-export function getShiftCapacityConfig(): ShiftCapacityConfig {
+export function getShiftCapacityConfig(): ShiftCapacityConfig { // Hàm xử lý nghiệp vụ: getShiftCapacityConfig
   const defaults: ShiftCapacityConfig = {};
   SHIFT_DEFS.forEach(s => {
     defaults[s.id] = { weekday: s.weekday, weekend: s.weekend };
@@ -187,7 +208,7 @@ export function getShiftCapacityConfig(): ShiftCapacityConfig {
   return saved ? { ...defaults, ...saved } : defaults;
 }
 
-export function saveShiftCapacityConfig(cfg: ShiftCapacityConfig): void {
+export function saveShiftCapacityConfig(cfg: ShiftCapacityConfig): void { // Hàm xử lý nghiệp vụ: saveShiftCapacityConfig
   writeJson(CAP_KEY, cfg);
 }
 
@@ -307,34 +328,34 @@ export function generateMonthlyPlan(
   return { month, schedules, shortages, backupCount, backupNames, generatedAt: new Date().toISOString() };
 }
 
-export function getMonthlyDraft(month: string): MonthlyDraft | null {
+export function getMonthlyDraft(month: string): MonthlyDraft | null { // Hàm xử lý nghiệp vụ: getMonthlyDraft
   const draft = readJson<MonthlyDraft | null>(DRAFT_KEY, null);
   return draft && draft.month === month ? draft : null;
 }
-export function saveMonthlyDraft(draft: MonthlyDraft): void {
+export function saveMonthlyDraft(draft: MonthlyDraft): void { // Hàm xử lý nghiệp vụ: saveMonthlyDraft
   writeJson(DRAFT_KEY, draft);
 }
 
-export function publishMonthlyDraft(draft: MonthlyDraft, todayStr: string): number {
+export function publishMonthlyDraft(draft: MonthlyDraft, todayStr: string): number { // Hàm xử lý nghiệp vụ: publishMonthlyDraft
   const dates = getMonthDates(draft.month).filter(d => d >= todayStr);
   const items = draft.schedules.filter(s => s.date >= todayStr);
   mergeWorkSchedules(items, dates);
   return items.length;
 }
 
-export function hoursUntilShift(date: string, shiftId: string): number {
+export function hoursUntilShift(date: string, shiftId: string): number { // Hàm xử lý nghiệp vụ: hoursUntilShift
   const def = SHIFT_DEFS.find(s => s.id === shiftId) || SHIFT_DEFS[0];
   const d = parseDate(date);
   d.setHours(def.startHour, def.startMinute, 0, 0);
   return (d.getTime() - Date.now()) / 3600000;
 }
 
-export function getSwapRequests(): SwapRequest[] {
+export function getSwapRequests(): SwapRequest[] { // Hàm xử lý nghiệp vụ: getSwapRequests
   return readJson<SwapRequest[]>(SWAP_KEY, []);
 }
 const saveSwapRequests = (list: SwapRequest[]) => writeJson(SWAP_KEY, list);
 
-export function hydrateSwapRequestsFromServer(serverList: SwapRequest[]): void {
+export function hydrateSwapRequestsFromServer(serverList: SwapRequest[]): void { // Hàm xử lý nghiệp vụ: hydrateSwapRequestsFromServer
   const local = getSwapRequests();
   const map = new Map<string, SwapRequest>();
   local.forEach(r => map.set(r.id, r));
@@ -428,7 +449,7 @@ export function findSwapCandidates(
     .sort((a, b) => count(a) - count(b) || a.name.localeCompare(b.name));
 }
 
-function escalate(request: SwapRequest, requester: User, why: string): SwapRequest {
+function escalate(request: SwapRequest, requester: User, why: string): SwapRequest { // Hàm xử lý nghiệp vụ: escalate
   saveAttendanceException({
     userId: requester.id,
     userName: requester.name,
@@ -483,7 +504,7 @@ export function createSwapRequest(
   return result;
 }
 
-export function getInvitationsFor(userId: string): SwapRequest[] {
+export function getInvitationsFor(userId: string): SwapRequest[] { // Hàm xử lý nghiệp vụ: getInvitationsFor
   return getSwapRequests().filter(
     r =>
       r.status === 'waiting' &&
@@ -492,7 +513,7 @@ export function getInvitationsFor(userId: string): SwapRequest[] {
   );
 }
 
-export function acceptSwap(requestId: string, user: User, staff: User[]): { ok: boolean; message: string } {
+export function acceptSwap(requestId: string, user: User, staff: User[]): { ok: boolean; message: string } { // Hàm xử lý nghiệp vụ: acceptSwap
   const all = getSwapRequests();
   const req = all.find(r => r.id === requestId);
   if (!req || req.status !== 'waiting') {
@@ -530,7 +551,7 @@ export function acceptSwap(requestId: string, user: User, staff: User[]): { ok: 
   return { ok: true, message: `Bạn đã nhận ca ${req.shiftName} ngày ${req.date} thay cho ${req.fromUserName}.` };
 }
 
-export function declineSwap(requestId: string, user: User, staff: User[]): void {
+export function declineSwap(requestId: string, user: User, staff: User[]): void { // Hàm xử lý nghiệp vụ: declineSwap
   const all = getSwapRequests();
   const updated = all.map(r => {
     if (r.id !== requestId || r.status !== 'waiting') return r;
@@ -546,7 +567,7 @@ export function declineSwap(requestId: string, user: User, staff: User[]): void 
   saveSwapRequests(updated);
 }
 
-export function cancelSwap(requestId: string): void {
+export function cancelSwap(requestId: string): void { // Hàm xử lý nghiệp vụ: cancelSwap
   saveSwapRequests(
     getSwapRequests().map(r => (r.id === requestId && r.status === 'waiting' ? { ...r, status: 'cancelled' as const } : r))
   );

@@ -1,43 +1,49 @@
-import { useState, useEffect, FormEvent, useRef } from 'react';
-import { TMS_API_BASE } from './lib/apiConfig';
-import * as XLSX from 'xlsx';
-import AccountManagementPage, { type IdentityAccount, type IdentitySystem, type IdentitySystemSummary, type IdentitySummary } from './components/AccountManagementPage';
-import CustomerWorkspace, { CustomerProfileDrawer } from './components/CustomerWorkspace';
-import BookingHistoryWorkspace from './components/BookingHistoryWorkspace';
-import MarketingWorkspace, { MarketingPlanApproval } from './components/MarketingWorkspace';
-import { PromotionApprovalWorkspace, PromotionManagementWorkspace } from './components/PromotionWorkspace';
-import VoucherPlanWorkspace from './components/VoucherPlanWorkspace';
-import TheaterPromotionWorkspace from './components/TheaterPromotionWorkspace';
-import NotificationCenter from './components/NotificationCenter';
-import ProductCatalogManagement from './components/ProductCatalogManagement';
-import AuditLogManagement from './components/AuditLogManagement';
-import ReportsWorkspace, { type ReportKey } from './components/ReportsWorkspace';
-import PayrollAccountingWorkspace from './components/PayrollAccountingWorkspace';
-import PosDeviceManagement from './components/PosDeviceManagement';
-import UserAccountModal, { type UserAccountForm } from './components/UserAccountModal';
-import RbacManagement, { type PermissionAction, type PermissionActions, type RbacAccount, type RbacGrant, type RbacModule } from './components/RbacManagement';
-import CinemaMoviePlanWorkspace, { type CinemaPlanView } from './components/CinemaMoviePlanWorkspace';
-import MovieManagementWorkspace from './components/MovieManagementWorkspace';
-import AccountProfileModal, { type AccountProfile } from './components/AccountProfileModal';
-import UserPreferencesPage, { DEFAULT_TMS_PREFERENCES, type TmsPreferences } from './components/UserPreferencesPage';
-import CommunicationWorkspace from './components/CommunicationWorkspace';
-import CommunicationErrorBoundary from './components/CommunicationErrorBoundary';
-import EmsAttendanceWorkspace from './components/EmsAttendanceWorkspace';
-import TransactionApprovalCenter from './components/TransactionApprovalCenter';
-import AccountingInvoices from './components/AccountingInvoices';
-import AccountingRefunds from './components/AccountingRefunds';
-import AccountingDashboard from './components/AccountingDashboard';
-import AccountingReconciliation from './components/AccountingReconciliation';
-import CinemaCreateModal from './components/CinemaCreateModal';
-import ScreenCreateModal from './components/ScreenCreateModal';
-import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/App.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, movies, cinemas, theaters, rooms, screens, seats, promotions
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
+import { useState, useEffect, FormEvent, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { TMS_API_BASE } from './lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import * as XLSX from 'xlsx'; // Nạp module/thành phần từ xlsx
+import AccountManagementPage, { type IdentityAccount, type IdentitySystem, type IdentitySystemSummary, type IdentitySummary } from './components/AccountManagementPage'; // Nạp module/thành phần từ ./components/AccountManagementPage
+import CustomerWorkspace, { CustomerProfileDrawer } from './components/CustomerWorkspace'; // Nạp module/thành phần từ ./components/CustomerWorkspace
+import BookingHistoryWorkspace from './components/BookingHistoryWorkspace'; // Nạp module/thành phần từ ./components/BookingHistoryWorkspace
+import MarketingWorkspace, { MarketingPlanApproval } from './components/MarketingWorkspace'; // Nạp module/thành phần từ ./components/MarketingWorkspace
+import { PromotionApprovalWorkspace, PromotionManagementWorkspace } from './components/PromotionWorkspace'; // Nạp module/thành phần từ ./components/PromotionWorkspace
+import VoucherPlanWorkspace from './components/VoucherPlanWorkspace'; // Nạp module/thành phần từ ./components/VoucherPlanWorkspace
+import TheaterPromotionWorkspace from './components/TheaterPromotionWorkspace'; // Nạp module/thành phần từ ./components/TheaterPromotionWorkspace
+import NotificationCenter from './components/NotificationCenter'; // Nạp module/thành phần từ ./components/NotificationCenter
+import ProductCatalogManagement from './components/ProductCatalogManagement'; // Nạp module/thành phần từ ./components/ProductCatalogManagement
+import AuditLogManagement from './components/AuditLogManagement'; // Nạp module/thành phần từ ./components/AuditLogManagement
+import ReportsWorkspace, { type ReportKey } from './components/ReportsWorkspace'; // Nạp module/thành phần từ ./components/ReportsWorkspace
+import PayrollAccountingWorkspace from './components/PayrollAccountingWorkspace'; // Nạp module/thành phần từ ./components/PayrollAccountingWorkspace
+import PosDeviceManagement from './components/PosDeviceManagement'; // Nạp module/thành phần từ ./components/PosDeviceManagement
+import UserAccountModal, { type UserAccountForm } from './components/UserAccountModal'; // Nạp module/thành phần từ ./components/UserAccountModal
+import RbacManagement, { type PermissionAction, type PermissionActions, type RbacAccount, type RbacGrant, type RbacModule } from './components/RbacManagement'; // Nạp module/thành phần từ ./components/RbacManagement
+import CinemaMoviePlanWorkspace, { type CinemaPlanView } from './components/CinemaMoviePlanWorkspace'; // Nạp module/thành phần từ ./components/CinemaMoviePlanWorkspace
+import MovieManagementWorkspace from './components/MovieManagementWorkspace'; // Nạp module/thành phần từ ./components/MovieManagementWorkspace
+import AccountProfileModal, { type AccountProfile } from './components/AccountProfileModal'; // Nạp module/thành phần từ ./components/AccountProfileModal
+import UserPreferencesPage, { DEFAULT_TMS_PREFERENCES, type TmsPreferences } from './components/UserPreferencesPage'; // Nạp module/thành phần từ ./components/UserPreferencesPage
+import CommunicationWorkspace from './components/CommunicationWorkspace'; // Nạp module/thành phần từ ./components/CommunicationWorkspace
+import CommunicationErrorBoundary from './components/CommunicationErrorBoundary'; // Nạp module/thành phần từ ./components/CommunicationErrorBoundary
+import EmsAttendanceWorkspace from './components/EmsAttendanceWorkspace'; // Nạp module/thành phần từ ./components/EmsAttendanceWorkspace
+import TransactionApprovalCenter from './components/TransactionApprovalCenter'; // Nạp module/thành phần từ ./components/TransactionApprovalCenter
+import AccountingInvoices from './components/AccountingInvoices'; // Nạp module/thành phần từ ./components/AccountingInvoices
+import AccountingRefunds from './components/AccountingRefunds'; // Nạp module/thành phần từ ./components/AccountingRefunds
+import AccountingDashboard from './components/AccountingDashboard'; // Nạp module/thành phần từ ./components/AccountingDashboard
+import AccountingReconciliation from './components/AccountingReconciliation'; // Nạp module/thành phần từ ./components/AccountingReconciliation
+import CinemaCreateModal from './components/CinemaCreateModal'; // Nạp module/thành phần từ ./components/CinemaCreateModal
+import ScreenCreateModal from './components/ScreenCreateModal'; // Nạp module/thành phần từ ./components/ScreenCreateModal
+import { downloadPosSessionReportPdf } from './lib/posSessionReportPdf'; // Nạp module/thành phần từ ./lib/posSessionReportPdf
 import './components/PosSessionReport.css';
 import './components/MarketingWorkspace.css';
 import './components/MarketingReviewHierarchy.css';
 import './components/MarketingWorkspace.layout.css';
-import { formatVietnameseDate, VietnameseDateInput } from './components/VietnameseDateInput';
+import { formatVietnameseDate, VietnameseDateInput } from './components/VietnameseDateInput'; // Nạp module/thành phần từ ./components/VietnameseDateInput
 import {
-  User, Lock, Eye, EyeOff, ChevronDown, Clapperboard,
+  User, Lock, Unlock, Eye, EyeOff, ChevronDown, Clapperboard,
   ShieldCheck, TrendingUp, Users, LogOut, Bell, BarChart3,
   Building2, CalendarDays, Film, Home, Menu, Package,
   Receipt, Settings, Tag, Ticket, UserRound, X, FileText,
@@ -140,7 +146,7 @@ const PAGE_TITLES: Record<string, string> = {
   , marketing_approvals:'Duyệt kế hoạch rạp'
 };
 
-function pageTitleFor(active: string, role?: TMSRole) {
+function pageTitleFor(active: string, role?: TMSRole) { // Hàm xử lý nghiệp vụ: pageTitleFor
   if (active === 'reports' && role === 'accounting') return 'Báo cáo rạp';
   if (active === 'invoices') return 'Hóa đơn';
   if (active === 'reconciliation') return 'Đối soát';
@@ -148,13 +154,13 @@ function pageTitleFor(active: string, role?: TMSRole) {
   return PAGE_TITLES[active] || active;
 }
 
-function screenDisplayName(name: string | undefined, id?: number) {
+function screenDisplayName(name: string | undefined, id?: number) { // Hàm xử lý nghiệp vụ: screenDisplayName
   const match = String(name || '').match(/phòng\s*0*(\d+)/i);
   if (match) return `Phòng ${String(Number(match[1])).padStart(2, '0')}`;
   return id ? `Phòng ${String(id).padStart(2, '0')}` : 'Phòng chiếu';
 }
 
-function getRoleNavItems(role: TMSRole): NavItem[] {
+function getRoleNavItems(role: TMSRole): NavItem[] { // Hàm xử lý nghiệp vụ: getRoleNavItems
   switch (role) {
     case 'super_admin':
       return [
@@ -357,13 +363,13 @@ const allowedTmsViews = (role: TMSRole) => {
   operationalViews[role].forEach(view => allowed.add(view));
   return allowed;
 };
-const restoredTmsView = (user: Pick<TMSUser, 'id' | 'username' | 'role'>) => {
+const restoredTmsView = (user: Pick<TMSUser, 'id' | 'username' | 'role'>) => { // Hàm xử lý sự kiện / nghiệp vụ: restoredTmsView
   const urlView = new URLSearchParams(window.location.search).get(TMS_VIEW_PARAM);
   const storedView = window.sessionStorage.getItem(tmsViewStorageKey(user));
   const candidate = urlView || storedView || 'dashboard';
   return allowedTmsViews(user.role).has(candidate) ? visibleTmsView(candidate) : 'dashboard';
 };
-const replaceTmsViewInUrl = (view?: string) => {
+const replaceTmsViewInUrl = (view?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: replaceTmsViewInUrl
   const url = new URL(window.location.href);
   if (view && view !== 'dashboard') url.searchParams.set(TMS_VIEW_PARAM, view);
   else url.searchParams.delete(TMS_VIEW_PARAM);
@@ -475,7 +481,7 @@ const AGE_RATING_META: Record<string, { label: string; color: string; background
   T16: { label: 'T16 · Từ 16 tuổi trở lên', color: '#c2410c', background: '#ffedd5' },
   T18: { label: 'T18 · Từ 18 tuổi trở lên', color: '#be123c', background: '#ffe4e6' }
 };
-const getAgeRating = (value: string) => {
+const getAgeRating = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: getAgeRating
   const normalized = String(value || '').toUpperCase();
   const code = ['T18', 'T16', 'T13', 'K', 'P'].find(item => normalized === item || normalized.startsWith(`${item} `) || normalized.startsWith(`${item}-`) || normalized.startsWith(`${item} -`)) || normalized;
   return { code: code || '—', ...(AGE_RATING_META[code] || { label: String(value || 'Chưa phân loại'), color: '#64748b', background: '#f1f5f9' }) };
@@ -485,13 +491,13 @@ const MOVIE_STATUS_META: Record<MovieStatus, { label: string; color: string; bac
   coming_soon: { label: 'Sắp chiếu', color: '#1d4ed8', background: '#dbeafe' },
   now_showing: { label: 'Đang chiếu', color: '#047857', background: '#d1fae5' },
   special_showing: { label: 'Đặc biệt', color: '#a16207', background: '#fef3c7' },
-  ended: { label: 'Đã kết thúc', color: '#64748b', background: '#eef2f6' },
+  ended: { label: 'Đã khóa / Ẩn', color: '#b91c1c', background: '#fee2e2' },
 };
-const normalizeMovieStatus = (value: unknown): MovieStatus | null => {
+const normalizeMovieStatus = (value: unknown): MovieStatus | null => { // Hàm xử lý sự kiện / nghiệp vụ: normalizeMovieStatus
   const normalized = String(value || '').trim().toLowerCase();
   return normalized in MOVIE_STATUS_META ? normalized as MovieStatus : null;
 };
-const getMovieStatus = (value: unknown) => {
+const getMovieStatus = (value: unknown) => { // Hàm xử lý sự kiện / nghiệp vụ: getMovieStatus
   const normalized = normalizeMovieStatus(value);
   return normalized ? { code: normalized, ...MOVIE_STATUS_META[normalized] } : { code: 'unknown', label: 'Chưa xác định', color: '#64748b', background: '#f1f5f9' };
 };
@@ -502,7 +508,7 @@ const MOVIE_IMPORT_REQUIRED_FIELDS: Record<string, string> = {
   release_date: 'Ngày khởi chiếu', expected_end_date: 'Ngày kết thúc dự kiến', distributor: 'Nhà phát hành', poster_url: 'Poster URL', banner_url: 'Banner URL', trailer_url: 'Trailer URL', status: 'Trạng thái'
 };
 
-const movieImportSuggestion = (field?: string) => {
+const movieImportSuggestion = (field?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: movieImportSuggestion
   const suggestions: Record<string, string> = {
     movie_code: 'Điền mã phim duy nhất, ví dụ AUR-2026-001.', title: 'Điền tên phim hiển thị trên hệ thống.', original_title: 'Điền tên phim gốc, không để trống.', genre: 'Điền thể loại phim, có thể dùng nhiều thể loại phân cách bằng dấu phẩy.',
     duration_minutes: 'Nhập số nguyên từ 1 đến 600 (đơn vị phút).', age_rating: 'Nhập nhãn độ tuổi như T13, T16 hoặc T18.', director: 'Điền tên đạo diễn.', cast: 'Điền danh sách diễn viên.', writer: 'Điền biên kịch.', producer: 'Điền nhà sản xuất.', production_country: 'Điền quốc gia sản xuất.', production_year: 'Nhập năm từ 1888 đến 2100.',
@@ -654,7 +660,7 @@ interface DashboardData {
   screens_status: ScreenData[];
 }
 
-function localIsoDate(offsetDays = 0) {
+function localIsoDate(offsetDays = 0) { // Hàm xử lý nghiệp vụ: localIsoDate
   const value = new Date();
   value.setHours(12, 0, 0, 0);
   value.setDate(value.getDate() + offsetDays);
@@ -666,7 +672,7 @@ function localIsoDate(offsetDays = 0) {
 
 const SAME_DAY_SCHEDULE_LEAD_MINUTES = 120;
 
-function minimumScheduleStart(showDate: string) {
+function minimumScheduleStart(showDate: string) { // Hàm xử lý nghiệp vụ: minimumScheduleStart
   if (showDate !== localIsoDate()) return '09:00';
   const now = new Date();
   const minuteOfDay = now.getHours() * 60 + now.getMinutes() + SAME_DAY_SCHEDULE_LEAD_MINUTES;
@@ -674,11 +680,11 @@ function minimumScheduleStart(showDate: string) {
   return `${String(Math.floor(rounded / 60)).padStart(2, '0')}:${String(rounded % 60).padStart(2, '0')}`;
 }
 
-function defaultOperationalTicket(tickets: TicketType[]) {
+function defaultOperationalTicket(tickets: TicketType[]) { // Hàm xử lý nghiệp vụ: defaultOperationalTicket
   return tickets.find(ticket => !/TEST|DEMO|SAMPLE/i.test(`${ticket.code || ''} ${ticket.name || ''}`)) || tickets[0];
 }
 
-function shiftLocalIsoDate(isoDate: string, offsetDays: number) {
+function shiftLocalIsoDate(isoDate: string, offsetDays: number) { // Hàm xử lý nghiệp vụ: shiftLocalIsoDate
   const [year, month, day] = String(isoDate).split('-').map(Number);
   if (!year || !month || !day) return localIsoDate(offsetDays);
   const value = new Date(year, month - 1, day, 12, 0, 0, 0);
@@ -687,7 +693,7 @@ function shiftLocalIsoDate(isoDate: string, offsetDays: number) {
 }
 
 const formatMoney = (value: number) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
-const formatPosDateTime = (value?: string|null) => {
+const formatPosDateTime = (value?: string|null) => { // Hàm xử lý sự kiện / nghiệp vụ: formatPosDateTime
   if (!value) return '—';
   const parsed = new Date(String(value).replace(' ', 'T'));
   return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString('vi-VN', { hour:'2-digit', minute:'2-digit', day:'2-digit', month:'2-digit', year:'numeric' });
@@ -696,188 +702,188 @@ const formatPosDateTime = (value?: string|null) => {
 // ============================================================
 // APP COMPONENT
 // ============================================================
-export default function App() {
+export default function App() { // Hàm xử lý nghiệp vụ: App
   // AUTH STATE
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
-  const [isRestoringSession, setIsRestoringSession] = useState(true);
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false); // State lưu trạng thái "isLoggedIn" hiển thị và cập nhật trên giao diện
+  const [isRestoringSession, setIsRestoringSession] = useState(true); // State lưu trạng thái "isRestoringSession" hiển thị và cập nhật trên giao diện
+  const [username, setUsername] = useState(''); // State lưu trạng thái "username" hiển thị và cập nhật trên giao diện
+  const [password, setPassword] = useState(''); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [showPassword, setShowPassword] = useState(false); // State lưu trạng thái "showPassword" hiển thị và cập nhật trên giao diện
+  const [errorMsg, setErrorMsg] = useState(''); // State lưu trạng thái "errorMsg" hiển thị và cập nhật trên giao diện
+  const [isLoading, setIsLoading] = useState(false); // State lưu trạng thái "isLoading" hiển thị và cập nhật trên giao diện
   const [currentUser, setCurrentUser] = useState<TMSUser | null>(null);
 
   // NAVIGATION
-  const [active, setActive] = useState('dashboard');
-  const [expanded, setExpanded] = useState('');
-  const [voucherApprovalFocus, setVoucherApprovalFocus] = useState<number>();
-  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760);
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false);
-  const [showAccountProfile, setShowAccountProfile] = useState(false);
+  const [active, setActive] = useState('dashboard'); // State lưu trạng thái "active" hiển thị và cập nhật trên giao diện
+  const [expanded, setExpanded] = useState(''); // State lưu trạng thái "expanded" hiển thị và cập nhật trên giao diện
+  const [voucherApprovalFocus, setVoucherApprovalFocus] = useState<number>(); // State lưu trạng thái "voucherApprovalFocus" hiển thị và cập nhật trên giao diện
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth > 760); // State lưu trạng thái "sidebarOpen" hiển thị và cập nhật trên giao diện
+  const [userDropdownOpen, setUserDropdownOpen] = useState(false); // State lưu trạng thái "userDropdownOpen" hiển thị và cập nhật trên giao diện
+  const [showAccountProfile, setShowAccountProfile] = useState(false); // State lưu trạng thái "showAccountProfile" hiển thị và cập nhật trên giao diện
   const [preferences, setPreferences] = useState<TmsPreferences>(DEFAULT_TMS_PREFERENCES);
-  const [reportDate, setReportDate] = useState(() => localIsoDate());
-  const [accountingReconciliationDate, setAccountingReconciliationDate] = useState<string>();
+  const [reportDate, setReportDate] = useState(() => localIsoDate()); // State lưu trạng thái "reportDate" hiển thị và cập nhật trên giao diện
+  const [accountingReconciliationDate, setAccountingReconciliationDate] = useState<string>(); // State lưu trạng thái "accountingReconciliationDate" hiển thị và cập nhật trên giao diện
 
   // DATA
-  const [tmsUsers, setTmsUsers] = useState<TMSUser[]>([]);
-  const [accountsLoading, setAccountsLoading] = useState(false);
+  const [tmsUsers, setTmsUsers] = useState<TMSUser[]>([]); // State lưu trạng thái "tmsUsers" hiển thị và cập nhật trên giao diện
+  const [accountsLoading, setAccountsLoading] = useState(false); // State lưu trạng thái "accountsLoading" hiển thị và cập nhật trên giao diện
   const emptyIdentitySystem: IdentitySystemSummary = { label:'', total:0, active:0, restricted:0, role_count:0 };
-  const [identityAccounts, setIdentityAccounts] = useState<IdentityAccount[]>([]);
-  const [identitySystems, setIdentitySystems] = useState<Record<IdentitySystem, IdentitySystemSummary>>({ tms:{...emptyIdentitySystem,label:'TMS'}, pos:{...emptyIdentitySystem,label:'POS'}, ems:{...emptyIdentitySystem,label:'EMS'}, customer:{...emptyIdentitySystem,label:'Customer'} });
+  const [identityAccounts, setIdentityAccounts] = useState<IdentityAccount[]>([]); // State lưu trạng thái "identityAccounts" hiển thị và cập nhật trên giao diện
+  const [identitySystems, setIdentitySystems] = useState<Record<IdentitySystem, IdentitySystemSummary>>({ tms:{...emptyIdentitySystem,label:'TMS'}, pos:{...emptyIdentitySystem,label:'POS'}, ems:{...emptyIdentitySystem,label:'EMS'}, customer:{...emptyIdentitySystem,label:'Customer'} }); // State lưu trạng thái "identitySystems" hiển thị và cập nhật trên giao diện
   const [identitySummary, setIdentitySummary] = useState<IdentitySummary>({ total:0, active:0, restricted:0, system_count:4, role_count:0, open_pos_shifts:0 });
-  const [accountCustomerId, setAccountCustomerId] = useState<number | null>(null);
+  const [accountCustomerId, setAccountCustomerId] = useState<number | null>(null); // State lưu trạng thái "accountCustomerId" hiển thị và cập nhật trên giao diện
   const [dashboardData, setDashboardData] = useState<DashboardData | null>(null);
-  const [dashboardLoading, setDashboardLoading] = useState(false);
-  const [dashboardError, setDashboardError] = useState('');
-  const dashboardLoadSequence = useRef(0);
-  const [cinemaScheduleBoard, setCinemaScheduleBoard] = useState<any>(null);
-  const [cinemaScheduleBoardLoading, setCinemaScheduleBoardLoading] = useState(false);
-  const [cinemaScheduleBoardError, setCinemaScheduleBoardError] = useState('');
-  const cinemaBoardLoadSequence = useRef(0);
+  const [dashboardLoading, setDashboardLoading] = useState(false); // State lưu trạng thái "dashboardLoading" hiển thị và cập nhật trên giao diện
+  const [dashboardError, setDashboardError] = useState(''); // State lưu trạng thái "dashboardError" hiển thị và cập nhật trên giao diện
+  const dashboardLoadSequence = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "dashboardLoadSequence" không gây render lại
+  const [cinemaScheduleBoard, setCinemaScheduleBoard] = useState<any>(null); // State lưu trạng thái "cinemaScheduleBoard" hiển thị và cập nhật trên giao diện
+  const [cinemaScheduleBoardLoading, setCinemaScheduleBoardLoading] = useState(false); // State lưu trạng thái "cinemaScheduleBoardLoading" hiển thị và cập nhật trên giao diện
+  const [cinemaScheduleBoardError, setCinemaScheduleBoardError] = useState(''); // State lưu trạng thái "cinemaScheduleBoardError" hiển thị và cập nhật trên giao diện
+  const cinemaBoardLoadSequence = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "cinemaBoardLoadSequence" không gây render lại
   // Never use demo rooms here. Room visibility must come exclusively from
   // the scoped API response for the signed-in cinema administrator.
-  const [screensList, setScreensList] = useState<ScreenData[]>([]);
-  const [roomScreenId, setRoomScreenId] = useState(0);
-  const [roomScheduleDate, setRoomScheduleDate] = useState(localIsoDate());
-  const [roomShowtimeId, setRoomShowtimeId] = useState(0);
+  const [screensList, setScreensList] = useState<ScreenData[]>([]); // State lưu trạng thái "screensList" hiển thị và cập nhật trên giao diện
+  const [roomScreenId, setRoomScreenId] = useState(0); // State lưu trạng thái "roomScreenId" hiển thị và cập nhật trên giao diện
+  const [roomScheduleDate, setRoomScheduleDate] = useState(localIsoDate()); // State lưu trạng thái "roomScheduleDate" hiển thị và cập nhật trên giao diện
+  const [roomShowtimeId, setRoomShowtimeId] = useState(0); // State lưu trạng thái "roomShowtimeId" hiển thị và cập nhật trên giao diện
   const [roomSeatMap, setRoomSeatMap] = useState<RoomSeatMapData | null>(null);
-  const [roomSeatMapLoading, setRoomSeatMapLoading] = useState(false);
-  const [selectedRoomSeatIds, setSelectedRoomSeatIds] = useState<number[]>([]);
-  const [seatLockReason, setSeatLockReason] = useState('');
-  const [seatLockSaving, setSeatLockSaving] = useState(false);
-  const [cinemaSystemDate, setCinemaSystemDate] = useState(localIsoDate());
-  const [selectedCinemaId, setSelectedCinemaId] = useState(0);
+  const [roomSeatMapLoading, setRoomSeatMapLoading] = useState(false); // State lưu trạng thái "roomSeatMapLoading" hiển thị và cập nhật trên giao diện
+  const [selectedRoomSeatIds, setSelectedRoomSeatIds] = useState<number[]>([]); // State lưu trạng thái "selectedRoomSeatIds" hiển thị và cập nhật trên giao diện
+  const [seatLockReason, setSeatLockReason] = useState(''); // State lưu trạng thái "seatLockReason" hiển thị và cập nhật trên giao diện
+  const [seatLockSaving, setSeatLockSaving] = useState(false); // State lưu trạng thái "seatLockSaving" hiển thị và cập nhật trên giao diện
+  const [cinemaSystemDate, setCinemaSystemDate] = useState(localIsoDate()); // State lưu trạng thái "cinemaSystemDate" hiển thị và cập nhật trên giao diện
+  const [selectedCinemaId, setSelectedCinemaId] = useState(0); // State lưu trạng thái "selectedCinemaId" hiển thị và cập nhật trên giao diện
   const [cinemaSystemData, setCinemaSystemData] = useState<CinemaSystemOverview | null>(null);
-  const [cinemaSystemLoading, setCinemaSystemLoading] = useState(false);
-  const [cinemaSystemError, setCinemaSystemError] = useState('');
-  const [showCinemaCreate, setShowCinemaCreate] = useState(false);
-  const [showScreenCreate, setShowScreenCreate] = useState(false);
-  const [screenPreparation, setScreenPreparation] = useState<any | null>(null);
-  const [screenPreparationLoading, setScreenPreparationLoading] = useState(false);
-  const [screenPreparationSaving, setScreenPreparationSaving] = useState(false);
-  const [screenPreparationNote, setScreenPreparationNote] = useState('');
+  const [cinemaSystemLoading, setCinemaSystemLoading] = useState(false); // State lưu trạng thái "cinemaSystemLoading" hiển thị và cập nhật trên giao diện
+  const [cinemaSystemError, setCinemaSystemError] = useState(''); // State lưu trạng thái "cinemaSystemError" hiển thị và cập nhật trên giao diện
+  const [showCinemaCreate, setShowCinemaCreate] = useState(false); // State lưu trạng thái "showCinemaCreate" hiển thị và cập nhật trên giao diện
+  const [showScreenCreate, setShowScreenCreate] = useState(false); // State lưu trạng thái "showScreenCreate" hiển thị và cập nhật trên giao diện
+  const [screenPreparation, setScreenPreparation] = useState<any | null>(null); // State lưu trạng thái "screenPreparation" hiển thị và cập nhật trên giao diện
+  const [screenPreparationLoading, setScreenPreparationLoading] = useState(false); // State lưu trạng thái "screenPreparationLoading" hiển thị và cập nhật trên giao diện
+  const [screenPreparationSaving, setScreenPreparationSaving] = useState(false); // State lưu trạng thái "screenPreparationSaving" hiển thị và cập nhật trên giao diện
+  const [screenPreparationNote, setScreenPreparationNote] = useState(''); // State lưu trạng thái "screenPreparationNote" hiển thị và cập nhật trên giao diện
   const [screenReadinessForm, setScreenReadinessForm] = useState<ScreenReadinessForm>({ ...EMPTY_SCREEN_READINESS });
-  const [posStaff, setPosStaff] = useState<PosStaffItem[]>([]);
-  const [posStaffSummary, setPosStaffSummary] = useState({ total:0, active:0, working:0, locked:0, inactive:0, cashiers:0, supervisors:0, today_orders:0, today_revenue:0 });
-  const [posStaffLoading, setPosStaffLoading] = useState(false);
-  const [posStaffSearch, setPosStaffSearch] = useState('');
-  const [posStaffStatus, setPosStaffStatus] = useState('all');
-  const [selectedPosStaffId, setSelectedPosStaffId] = useState(0);
-  const [posStaffDetail, setPosStaffDetail] = useState<PosStaffDetail|null>(null);
-  const [posStaffDetailLoading, setPosStaffDetailLoading] = useState(false);
-  const [showPosStaffDetail, setShowPosStaffDetail] = useState(false);
-  const [showPosStaffModal, setShowPosStaffModal] = useState(false);
-  const [posStaffSaving, setPosStaffSaving] = useState(false);
-  const [posStaffForm, setPosStaffForm] = useState({ id:0, theater_id:0, full_name:'', phone:'', role:'cashier' as 'cashier'|'supervisor', status:'active' as 'active'|'inactive'|'locked', password:'' });
-  const [showPosStaffPassword, setShowPosStaffPassword] = useState(false);
-  const [posSessions, setPosSessions] = useState<PosSessionItem[]>([]);
-  const [posCounters, setPosCounters] = useState<PosCounterItem[]>([]);
-  const [posSessionSummary, setPosSessionSummary] = useState({ total:0, active:0, paused:0, closed:0, order_count:0, total_revenue:0, cash_difference:0 });
-  const [posSessionsLoading, setPosSessionsLoading] = useState(false);
-  const [posReportSession, setPosReportSession] = useState<PosSessionItem|null>(null);
-  const [posSessionReport, setPosSessionReport] = useState<any>(null);
-  const [posSessionReportLoading, setPosSessionReportLoading] = useState(false);
-  const [posSessionReportExporting, setPosSessionReportExporting] = useState(false);
-  const [posSessionDate, setPosSessionDate] = useState(localIsoDate());
-  const [posSessionStatus, setPosSessionStatus] = useState('all');
-  const [posSessionView, setPosSessionView] = useState<'today'|'history'>('today');
+  const [posStaff, setPosStaff] = useState<PosStaffItem[]>([]); // State lưu trạng thái "posStaff" hiển thị và cập nhật trên giao diện
+  const [posStaffSummary, setPosStaffSummary] = useState({ total:0, active:0, working:0, locked:0, inactive:0, cashiers:0, supervisors:0, today_orders:0, today_revenue:0 }); // State lưu trạng thái "posStaffSummary" hiển thị và cập nhật trên giao diện
+  const [posStaffLoading, setPosStaffLoading] = useState(false); // State lưu trạng thái "posStaffLoading" hiển thị và cập nhật trên giao diện
+  const [posStaffSearch, setPosStaffSearch] = useState(''); // State lưu trạng thái "posStaffSearch" hiển thị và cập nhật trên giao diện
+  const [posStaffStatus, setPosStaffStatus] = useState('all'); // State lưu trạng thái "posStaffStatus" hiển thị và cập nhật trên giao diện
+  const [selectedPosStaffId, setSelectedPosStaffId] = useState(0); // State lưu trạng thái "selectedPosStaffId" hiển thị và cập nhật trên giao diện
+  const [posStaffDetail, setPosStaffDetail] = useState<PosStaffDetail|null>(null); // State lưu trạng thái "posStaffDetail" hiển thị và cập nhật trên giao diện
+  const [posStaffDetailLoading, setPosStaffDetailLoading] = useState(false); // State lưu trạng thái "posStaffDetailLoading" hiển thị và cập nhật trên giao diện
+  const [showPosStaffDetail, setShowPosStaffDetail] = useState(false); // State lưu trạng thái "showPosStaffDetail" hiển thị và cập nhật trên giao diện
+  const [showPosStaffModal, setShowPosStaffModal] = useState(false); // State lưu trạng thái "showPosStaffModal" hiển thị và cập nhật trên giao diện
+  const [posStaffSaving, setPosStaffSaving] = useState(false); // State lưu trạng thái "posStaffSaving" hiển thị và cập nhật trên giao diện
+  const [posStaffForm, setPosStaffForm] = useState({ id:0, theater_id:0, full_name:'', phone:'', role:'cashier' as 'cashier'|'supervisor', status:'active' as 'active'|'inactive'|'locked', password:'' }); // State lưu trạng thái "posStaffForm" hiển thị và cập nhật trên giao diện
+  const [showPosStaffPassword, setShowPosStaffPassword] = useState(false); // State lưu trạng thái "showPosStaffPassword" hiển thị và cập nhật trên giao diện
+  const [posSessions, setPosSessions] = useState<PosSessionItem[]>([]); // State lưu trạng thái "posSessions" hiển thị và cập nhật trên giao diện
+  const [posCounters, setPosCounters] = useState<PosCounterItem[]>([]); // State lưu trạng thái "posCounters" hiển thị và cập nhật trên giao diện
+  const [posSessionSummary, setPosSessionSummary] = useState({ total:0, active:0, paused:0, closed:0, order_count:0, total_revenue:0, cash_difference:0 }); // State lưu trạng thái "posSessionSummary" hiển thị và cập nhật trên giao diện
+  const [posSessionsLoading, setPosSessionsLoading] = useState(false); // State lưu trạng thái "posSessionsLoading" hiển thị và cập nhật trên giao diện
+  const [posReportSession, setPosReportSession] = useState<PosSessionItem|null>(null); // State lưu trạng thái "posReportSession" hiển thị và cập nhật trên giao diện
+  const [posSessionReport, setPosSessionReport] = useState<any>(null); // State lưu trạng thái "posSessionReport" hiển thị và cập nhật trên giao diện
+  const [posSessionReportLoading, setPosSessionReportLoading] = useState(false); // State lưu trạng thái "posSessionReportLoading" hiển thị và cập nhật trên giao diện
+  const [posSessionReportExporting, setPosSessionReportExporting] = useState(false); // State lưu trạng thái "posSessionReportExporting" hiển thị và cập nhật trên giao diện
+  const [posSessionDate, setPosSessionDate] = useState(localIsoDate()); // State lưu trạng thái "posSessionDate" hiển thị và cập nhật trên giao diện
+  const [posSessionStatus, setPosSessionStatus] = useState('all'); // State lưu trạng thái "posSessionStatus" hiển thị và cập nhật trên giao diện
+  const [posSessionView, setPosSessionView] = useState<'today'|'history'>('today'); // State lưu trạng thái "posSessionView" hiển thị và cập nhật trên giao diện
   const [posSessionPolicy, setPosSessionPolicy] = useState<PosSessionPolicy>({ timezone:'Asia/Ho_Chi_Minh', server_now:'', business_date:localIsoDate(), force_close_time:'00:00', reopen_time:'00:01', can_open:true, message:'Có thể cấp và mở phiên cho ngày nghiệp vụ hiện tại.' });
-  const [showPosSessionModal, setShowPosSessionModal] = useState(false);
-  const [posSessionSaving, setPosSessionSaving] = useState(false);
-  const [posSessionForm, setPosSessionForm] = useState({ work_schedule_id:0, user_id:0, theater_id:0, initial_cash:500000, counter:'', sales_areas:['box_ticket'] as string[], notes:'' });
-  const [closingPosSession, setClosingPosSession] = useState<PosSessionItem|null>(null);
-  const [posCloseForm, setPosCloseForm] = useState({ cash_at_close:0, close_note:'' });
+  const [showPosSessionModal, setShowPosSessionModal] = useState(false); // State lưu trạng thái "showPosSessionModal" hiển thị và cập nhật trên giao diện
+  const [posSessionSaving, setPosSessionSaving] = useState(false); // State lưu trạng thái "posSessionSaving" hiển thị và cập nhật trên giao diện
+  const [posSessionForm, setPosSessionForm] = useState({ work_schedule_id:0, user_id:0, theater_id:0, initial_cash:500000, counter:'', sales_areas:['box_ticket'] as string[], notes:'' }); // State lưu trạng thái "posSessionForm" hiển thị và cập nhật trên giao diện
+  const [closingPosSession, setClosingPosSession] = useState<PosSessionItem|null>(null); // State lưu trạng thái "closingPosSession" hiển thị và cập nhật trên giao diện
+  const [posCloseForm, setPosCloseForm] = useState({ cash_at_close:0, close_note:'' }); // State lưu trạng thái "posCloseForm" hiển thị và cập nhật trên giao diện
 
   // MOVIE PLANNING & ALLOCATION DATA (MYSQL AURORA_DB)
-  const [movieAllocations, setMovieAllocations] = useState<MovieAllocation[]>([]);
-  const [moviesList, setMoviesList] = useState<MovieItem[]>([]);
-  const [movieCatalogSearch, setMovieCatalogSearch] = useState('');
-  const [movieCatalogStatus, setMovieCatalogStatus] = useState('all');
-  const [movieCatalogSyncing, setMovieCatalogSyncing] = useState(false);
+  const [movieAllocations, setMovieAllocations] = useState<MovieAllocation[]>([]); // State lưu trạng thái "movieAllocations" hiển thị và cập nhật trên giao diện
+  const [moviesList, setMoviesList] = useState<MovieItem[]>([]); // State lưu trạng thái "moviesList" hiển thị và cập nhật trên giao diện
+  const [movieCatalogSearch, setMovieCatalogSearch] = useState(''); // State lưu trạng thái "movieCatalogSearch" hiển thị và cập nhật trên giao diện
+  const [movieCatalogStatus, setMovieCatalogStatus] = useState('all'); // State lưu trạng thái "movieCatalogStatus" hiển thị và cập nhật trên giao diện
+  const [movieCatalogSyncing, setMovieCatalogSyncing] = useState(false); // State lưu trạng thái "movieCatalogSyncing" hiển thị và cập nhật trên giao diện
   const [movieSyncMeta, setMovieSyncMeta] = useState<MovieSyncMeta | null>(null);
-  const movieLoadSequence = useRef(0);
-  const movieManualSyncInFlight = useRef(false);
-  const [scheduleMoviesList, setScheduleMoviesList] = useState<ScheduleMovieItem[]>([]);
-  const [scheduleTheatersList, setScheduleTheatersList] = useState<ScheduleTheaterItem[]>([]);
-  const [scheduleTheatersLoading, setScheduleTheatersLoading] = useState(false);
-  const [theatersList, setTheatersList] = useState<TheaterItem[]>([]);
-  const [systemNotice, setSystemNotice] = useState<{ message: string; type: 'success' | 'error' | 'warning' } | null>(null);
-  const [systemConfirm, setSystemConfirm] = useState<{ title?: string; message: string; actionLabel: string; onConfirm: () => void | Promise<void> } | null>(null);
+  const movieLoadSequence = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "movieLoadSequence" không gây render lại
+  const movieManualSyncInFlight = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "movieManualSyncInFlight" không gây render lại
+  const [scheduleMoviesList, setScheduleMoviesList] = useState<ScheduleMovieItem[]>([]); // State lưu trạng thái "scheduleMoviesList" hiển thị và cập nhật trên giao diện
+  const [scheduleTheatersList, setScheduleTheatersList] = useState<ScheduleTheaterItem[]>([]); // State lưu trạng thái "scheduleTheatersList" hiển thị và cập nhật trên giao diện
+  const [scheduleTheatersLoading, setScheduleTheatersLoading] = useState(false); // State lưu trạng thái "scheduleTheatersLoading" hiển thị và cập nhật trên giao diện
+  const [theatersList, setTheatersList] = useState<TheaterItem[]>([]); // State lưu trạng thái "theatersList" hiển thị và cập nhật trên giao diện
+  const [systemNotice, setSystemNotice] = useState<{ message: string; type: 'success' | 'error' | 'warning' } | null>(null); // State lưu trạng thái "systemNotice" hiển thị và cập nhật trên giao diện
+  const [systemConfirm, setSystemConfirm] = useState<{ title?: string; message: string; actionLabel: string; onConfirm: () => void | Promise<void> } | null>(null); // State lưu trạng thái "systemConfirm" hiển thị và cập nhật trên giao diện
 
   // MODALS
-  const [showUserModal, setShowUserModal] = useState(false);
+  const [showUserModal, setShowUserModal] = useState(false); // State lưu trạng thái "showUserModal" hiển thị và cập nhật trên giao diện
   const [userForm, setUserForm] = useState<UserAccountForm>({ id:0, system:'tms', username:'', full_name:'', phone:'', email:'', theater_id:0, department:'', role:'cinema_admin', password:'', status:'active' });
-  const [showUserPassword, setShowUserPassword] = useState(false);
-  const [userSaving, setUserSaving] = useState(false);
-  const [userModalError, setUserModalError] = useState('');
-  const [accountSearch, setAccountSearch] = useState('');
-  const [accountRoleFilter, setAccountRoleFilter] = useState<'all' | TMSRole>('all');
-  const [accountStatusFilter, setAccountStatusFilter] = useState<'all' | 'active' | 'locked'>('all');
-  const [rbacMatrix, setRbacMatrix] = useState<RbacModule[]>([]);
-  const [rbacAccounts, setRbacAccounts] = useState<RbacAccount[]>([]);
-  const [rbacLoading, setRbacLoading] = useState(false);
-  const [rbacSaving, setRbacSaving] = useState(false);
-  const [rbacEditing, setRbacEditing] = useState(false);
-  const [currentPermissions, setCurrentPermissions] = useState<Record<string, CurrentPermission>>({});
-  const [permissionsLoaded, setPermissionsLoaded] = useState(false);
+  const [showUserPassword, setShowUserPassword] = useState(false); // State lưu trạng thái "showUserPassword" hiển thị và cập nhật trên giao diện
+  const [userSaving, setUserSaving] = useState(false); // State lưu trạng thái "userSaving" hiển thị và cập nhật trên giao diện
+  const [userModalError, setUserModalError] = useState(''); // State lưu trạng thái "userModalError" hiển thị và cập nhật trên giao diện
+  const [accountSearch, setAccountSearch] = useState(''); // State lưu trạng thái "accountSearch" hiển thị và cập nhật trên giao diện
+  const [accountRoleFilter, setAccountRoleFilter] = useState<'all' | TMSRole>('all'); // State lưu trạng thái "accountRoleFilter" hiển thị và cập nhật trên giao diện
+  const [accountStatusFilter, setAccountStatusFilter] = useState<'all' | 'active' | 'locked'>('all'); // State lưu trạng thái "accountStatusFilter" hiển thị và cập nhật trên giao diện
+  const [rbacMatrix, setRbacMatrix] = useState<RbacModule[]>([]); // State lưu trạng thái "rbacMatrix" hiển thị và cập nhật trên giao diện
+  const [rbacAccounts, setRbacAccounts] = useState<RbacAccount[]>([]); // State lưu trạng thái "rbacAccounts" hiển thị và cập nhật trên giao diện
+  const [rbacLoading, setRbacLoading] = useState(false); // State lưu trạng thái "rbacLoading" hiển thị và cập nhật trên giao diện
+  const [rbacSaving, setRbacSaving] = useState(false); // State lưu trạng thái "rbacSaving" hiển thị và cập nhật trên giao diện
+  const [rbacEditing, setRbacEditing] = useState(false); // State lưu trạng thái "rbacEditing" hiển thị và cập nhật trên giao diện
+  const [currentPermissions, setCurrentPermissions] = useState<Record<string, CurrentPermission>>({}); // State lưu trạng thái "currentPermissions" hiển thị và cập nhật trên giao diện
+  const [permissionsLoaded, setPermissionsLoaded] = useState(false); // State lưu trạng thái "permissionsLoaded" hiển thị và cập nhật trên giao diện
 
   // MOVIE PLAN MODAL
 
   // MOVIE MODAL
-  const [showMovieModal, setShowMovieModal] = useState(false);
+  const [showMovieModal, setShowMovieModal] = useState(false); // State lưu trạng thái "showMovieModal" hiển thị và cập nhật trên giao diện
   const [movieForm, setMovieForm] = useState<MovieForm>({ ...EMPTY_MOVIE_FORM });
-  const [movieFiles, setMovieFiles] = useState<{ poster: File | null; banner: File | null; trailer: File | null }>({ poster: null, banner: null, trailer: null });
-  const [movieMediaPreviews, setMovieMediaPreviews] = useState<{ poster: string; banner: string; trailer: string }>({ poster: '', banner: '', trailer: '' });
+  const [movieFiles, setMovieFiles] = useState<{ poster: File | null; banner: File | null; trailer: File | null }>({ poster: null, banner: null, trailer: null }); // State lưu trạng thái "movieFiles" hiển thị và cập nhật trên giao diện
+  const [movieMediaPreviews, setMovieMediaPreviews] = useState<{ poster: string; banner: string; trailer: string }>({ poster: '', banner: '', trailer: '' }); // State lưu trạng thái "movieMediaPreviews" hiển thị và cập nhật trên giao diện
   const movieImportRef = useRef<HTMLInputElement>(null);
-  const [showMovieImportModal, setShowMovieImportModal] = useState(false);
-  const [movieImportFileName, setMovieImportFileName] = useState('');
-  const [movieImportRows, setMovieImportRows] = useState<MovieImportRow[]>([]);
-  const [movieImportColumns, setMovieImportColumns] = useState<string[]>([]);
-  const [movieImportErrors, setMovieImportErrors] = useState<MovieImportError[]>([]);
+  const [showMovieImportModal, setShowMovieImportModal] = useState(false); // State lưu trạng thái "showMovieImportModal" hiển thị và cập nhật trên giao diện
+  const [movieImportFileName, setMovieImportFileName] = useState(''); // State lưu trạng thái "movieImportFileName" hiển thị và cập nhật trên giao diện
+  const [movieImportRows, setMovieImportRows] = useState<MovieImportRow[]>([]); // State lưu trạng thái "movieImportRows" hiển thị và cập nhật trên giao diện
+  const [movieImportColumns, setMovieImportColumns] = useState<string[]>([]); // State lưu trạng thái "movieImportColumns" hiển thị và cập nhật trên giao diện
+  const [movieImportErrors, setMovieImportErrors] = useState<MovieImportError[]>([]); // State lưu trạng thái "movieImportErrors" hiển thị và cập nhật trên giao diện
   const [movieImportSummary, setMovieImportSummary] = useState<MovieImportSummary>({ total: 0, valid: 0, errors: 0 });
-  const [movieImportStatus, setMovieImportStatus] = useState<'preview' | 'validated' | 'errors' | 'importing' | 'completed'>('preview');
-  const [movieImportInfoCell, setMovieImportInfoCell] = useState<string | null>(null);
-  const [movieFormError, setMovieFormError] = useState('');
-  const [schedulesList, setSchedulesList] = useState<ScheduleItem[]>([]);
-  const [ticketTypesList, setTicketTypesList] = useState<TicketType[]>([]);
-  const [pricingTypes, setPricingTypes] = useState<TicketType[]>([]);
-  const [pricingLoading, setPricingLoading] = useState(false);
+  const [movieImportStatus, setMovieImportStatus] = useState<'preview' | 'validated' | 'errors' | 'importing' | 'completed'>('preview'); // State lưu trạng thái "movieImportStatus" hiển thị và cập nhật trên giao diện
+  const [movieImportInfoCell, setMovieImportInfoCell] = useState<string | null>(null); // State lưu trạng thái "movieImportInfoCell" hiển thị và cập nhật trên giao diện
+  const [movieFormError, setMovieFormError] = useState(''); // State lưu trạng thái "movieFormError" hiển thị và cập nhật trên giao diện
+  const [schedulesList, setSchedulesList] = useState<ScheduleItem[]>([]); // State lưu trạng thái "schedulesList" hiển thị và cập nhật trên giao diện
+  const [ticketTypesList, setTicketTypesList] = useState<TicketType[]>([]); // State lưu trạng thái "ticketTypesList" hiển thị và cập nhật trên giao diện
+  const [pricingTypes, setPricingTypes] = useState<TicketType[]>([]); // State lưu trạng thái "pricingTypes" hiển thị và cập nhật trên giao diện
+  const [pricingLoading, setPricingLoading] = useState(false); // State lưu trạng thái "pricingLoading" hiển thị và cập nhật trên giao diện
   const [pricingEditor, setPricingEditor] = useState<TicketType | null>(null);
-  const [pricingDraft, setPricingDraft] = useState<Record<string, Record<string, number>>>({});
-  const [pricingSaving, setPricingSaving] = useState(false);
-  const [showPricingCreate, setShowPricingCreate] = useState(false);
-  const [pricingCreateError, setPricingCreateError] = useState('');
-  const [pricingCreateForm, setPricingCreateForm] = useState({ name:'', code:'TICKET_', description:'', category:'standard', eligibility_note:'', purchase_limit:'', prices:{ weekday:{morning:0,standard:0,evening:0}, weekend:{morning:0,standard:0,evening:0}, holiday:{morning:0,standard:0,evening:0} } });
-  const [scheduleDateFilter, setScheduleDateFilter] = useState('');
-  const [scheduleStatusFilter, setScheduleStatusFilter] = useState<'all' | ScheduleItem['status']>('all');
-  const [scheduleTheaterFilter, setScheduleTheaterFilter] = useState(0);
-  const [scheduleSearch, setScheduleSearch] = useState('');
-  const [scheduleMovieId, setScheduleMovieId] = useState(0);
+  const [pricingDraft, setPricingDraft] = useState<Record<string, Record<string, number>>>({}); // State lưu trạng thái "pricingDraft" hiển thị và cập nhật trên giao diện
+  const [pricingSaving, setPricingSaving] = useState(false); // State lưu trạng thái "pricingSaving" hiển thị và cập nhật trên giao diện
+  const [showPricingCreate, setShowPricingCreate] = useState(false); // State lưu trạng thái "showPricingCreate" hiển thị và cập nhật trên giao diện
+  const [pricingCreateError, setPricingCreateError] = useState(''); // State lưu trạng thái "pricingCreateError" hiển thị và cập nhật trên giao diện
+  const [pricingCreateForm, setPricingCreateForm] = useState({ name:'', code:'TICKET_', description:'', category:'standard', eligibility_note:'', purchase_limit:'', prices:{ weekday:{morning:0,standard:0,evening:0}, weekend:{morning:0,standard:0,evening:0}, holiday:{morning:0,standard:0,evening:0} } }); // State lưu trạng thái "pricingCreateForm" hiển thị và cập nhật trên giao diện
+  const [scheduleDateFilter, setScheduleDateFilter] = useState(''); // State lưu trạng thái "scheduleDateFilter" hiển thị và cập nhật trên giao diện
+  const [scheduleStatusFilter, setScheduleStatusFilter] = useState<'all' | ScheduleItem['status']>('all'); // State lưu trạng thái "scheduleStatusFilter" hiển thị và cập nhật trên giao diện
+  const [scheduleTheaterFilter, setScheduleTheaterFilter] = useState(0); // State lưu trạng thái "scheduleTheaterFilter" hiển thị và cập nhật trên giao diện
+  const [scheduleSearch, setScheduleSearch] = useState(''); // State lưu trạng thái "scheduleSearch" hiển thị và cập nhật trên giao diện
+  const [scheduleMovieId, setScheduleMovieId] = useState(0); // State lưu trạng thái "scheduleMovieId" hiển thị và cập nhật trên giao diện
   const [scheduleView, setScheduleView] = useState<ScheduleView>('active');
-  const [schedulePage, setSchedulePage] = useState(1);
+  const [schedulePage, setSchedulePage] = useState(1); // State lưu trạng thái "schedulePage" hiển thị và cập nhật trên giao diện
   const [scheduleMeta, setScheduleMeta] = useState<ScheduleMeta>({ page:1, per_page:20, total:0, total_pages:1, view:'active', theater_id:0, summary:{ scheduled:0, running:0, finished:0, active_rooms:0, booked_seats:0, theaters:0 } });
-  const [selectedScheduleIds, setSelectedScheduleIds] = useState<number[]>([]);
-  const [scheduleBulkDeleting, setScheduleBulkDeleting] = useState(false);
-  const [scheduleAutoGenerating, setScheduleAutoGenerating] = useState(false);
-  const [scheduleAutoRequest, setScheduleAutoRequest] = useState<{allocation_id:number;movie_id:number;movie_title:string;plan_code:string;plan_name:string;minimum_count:number;existing_count:number;minimum_additional_count:number;maximum_additional_count:number;additional_count:number}|null>(null);
-  const [scheduleAutoPlan, setScheduleAutoPlan] = useState<{allocation_id:number;movie_id:number;show_date:string;plan_code:string;existing_count:number;expected_new_count:number;target_count:number}|null>(null);
-  const [scheduleSlotAvailability, setScheduleSlotAvailability] = useState<Record<string, ScheduleSlotAvailability>>({});
+  const [selectedScheduleIds, setSelectedScheduleIds] = useState<number[]>([]); // State lưu trạng thái "selectedScheduleIds" hiển thị và cập nhật trên giao diện
+  const [scheduleBulkDeleting, setScheduleBulkDeleting] = useState(false); // State lưu trạng thái "scheduleBulkDeleting" hiển thị và cập nhật trên giao diện
+  const [scheduleAutoGenerating, setScheduleAutoGenerating] = useState(false); // State lưu trạng thái "scheduleAutoGenerating" hiển thị và cập nhật trên giao diện
+  const [scheduleAutoRequest, setScheduleAutoRequest] = useState<{allocation_id:number;movie_id:number;movie_title:string;plan_code:string;plan_name:string;minimum_count:number;existing_count:number;minimum_additional_count:number;maximum_additional_count:number;additional_count:number}|null>(null); // State lưu trạng thái "scheduleAutoRequest" hiển thị và cập nhật trên giao diện
+  const [scheduleAutoPlan, setScheduleAutoPlan] = useState<{allocation_id:number;movie_id:number;show_date:string;plan_code:string;existing_count:number;expected_new_count:number;target_count:number}|null>(null); // State lưu trạng thái "scheduleAutoPlan" hiển thị và cập nhật trên giao diện
+  const [scheduleSlotAvailability, setScheduleSlotAvailability] = useState<Record<string, ScheduleSlotAvailability>>({}); // State lưu trạng thái "scheduleSlotAvailability" hiển thị và cập nhật trên giao diện
   // Only a time explicitly changed by the operator is protected from automatic
   // suggestions. A server suggestion must never mark a conflicting default as
   // manually accepted.
-  const scheduleSlotManuallyEdited = useRef<Record<string, boolean>>({});
-  const scheduleAvailabilitySequence = useRef<Record<string, number>>({});
-  const [schedulesLoading, setSchedulesLoading] = useState(false);
-  const scheduleLoadSequence = useRef(0);
-  const [showScheduleModal, setShowScheduleModalState] = useState(false);
-  const setShowScheduleModal = (open:boolean) => {
+  const scheduleSlotManuallyEdited = useRef<Record<string, boolean>>({}); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "scheduleSlotManuallyEdited" không gây render lại
+  const scheduleAvailabilitySequence = useRef<Record<string, number>>({}); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "scheduleAvailabilitySequence" không gây render lại
+  const [schedulesLoading, setSchedulesLoading] = useState(false); // State lưu trạng thái "schedulesLoading" hiển thị và cập nhật trên giao diện
+  const scheduleLoadSequence = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "scheduleLoadSequence" không gây render lại
+  const [showScheduleModal, setShowScheduleModalState] = useState(false); // State lưu trạng thái "showScheduleModal" hiển thị và cập nhật trên giao diện
+  const setShowScheduleModal = (open:boolean) => { // Hàm xử lý sự kiện / nghiệp vụ: setShowScheduleModal
     if (open && currentUser?.role === 'supervisor') { setActive('showtimes'); return; }
     setShowScheduleModalState(open);
   };
-  const [scheduleForm, setScheduleForm] = useState({ id: 0, movie_id: 0, screen_ids: [] as number[], ticket_type_ids: [] as number[], show_date: localIsoDate(), start_time: '09:00', end_time: '11:00', time_slots: [{ key: 'slot-1', screen_id: 0, start_time: '09:00', end_time: '11:00' }], ticket_price: 0, operational_note: '', status: 'scheduled' });
-  const [showDeploymentDetailModal, setShowDeploymentDetailModal] = useState(false);
-  const [deploymentDetail, setDeploymentDetail] = useState<any>(null);
-  const [deploymentDetailLoading, setDeploymentDetailLoading] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState({ id: 0, movie_id: 0, screen_ids: [] as number[], ticket_type_ids: [] as number[], show_date: localIsoDate(), start_time: '09:00', end_time: '11:00', time_slots: [{ key: 'slot-1', screen_id: 0, start_time: '09:00', end_time: '11:00' }], ticket_price: 0, operational_note: '', status: 'scheduled' }); // State lưu trạng thái "scheduleForm" hiển thị và cập nhật trên giao diện
+  const [showDeploymentDetailModal, setShowDeploymentDetailModal] = useState(false); // State lưu trạng thái "showDeploymentDetailModal" hiển thị và cập nhật trên giao diện
+  const [deploymentDetail, setDeploymentDetail] = useState<any>(null); // State lưu trạng thái "deploymentDetail" hiển thị và cập nhật trên giao diện
+  const [deploymentDetailLoading, setDeploymentDetailLoading] = useState(false); // State lưu trạng thái "deploymentDetailLoading" hiển thị và cập nhật trên giao diện
 
   const API_BASE = TMS_API_BASE;
 
@@ -887,18 +893,18 @@ export default function App() {
         : role === 'accounting' ? 'accounting' : role === 'marketing_manager' ? 'marketing_manager' : 'cinema_admin'
   );
 
-  const generateMovieCode = () => {
+  const generateMovieCode = () => { // Hàm xử lý sự kiện / nghiệp vụ: generateMovieCode
     const random = Math.random().toString(36).slice(2, 8).toUpperCase();
     return `AUR-${new Date().getFullYear()}-${random}`;
   };
 
-  const toggleMovieMultiValue = (field: 'genre' | 'format', value: string) => {
+  const toggleMovieMultiValue = (field: 'genre' | 'format', value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleMovieMultiValue
     const selected = movieForm[field].split(',').map(item => item.trim()).filter(Boolean);
     const next = selected.includes(value) ? selected.filter(item => item !== value) : [...selected, value];
     setMovieForm({ ...movieForm, [field]: next.join(', ') });
   };
 
-  const clearMovieMedia = () => {
+  const clearMovieMedia = () => { // Hàm xử lý sự kiện / nghiệp vụ: clearMovieMedia
     setMovieFiles({ poster: null, banner: null, trailer: null });
     setMovieMediaPreviews(previous => {
       Object.values(previous).filter(Boolean).forEach(url => URL.revokeObjectURL(url));
@@ -908,13 +914,13 @@ export default function App() {
 
   // React state is cleared by F5; restore the valid PHP session before
   // deciding whether to render the login screen.
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let isMounted = true;
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), 8000);
-    const restoreSession = async () => {
+    const restoreSession = async () => { // Hàm xử lý sự kiện / nghiệp vụ: restoreSession
       try {
-        const response = await fetch(`${API_BASE}?action=me`, { credentials: 'include', signal: controller.signal });
+        const response = await fetch(`${API_BASE}?action=me`, { credentials: 'include', signal: controller.signal }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const result = await response.json();
         const user = result?.data;
         if (isMounted && response.ok && result.success && user?.username) {
@@ -945,7 +951,7 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !currentUser) return;
     const allowed = allowedTmsViews(currentUser.role);
     if (!allowed.has(active)) {
@@ -964,9 +970,9 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [active, isLoggedIn, currentUser?.id, currentUser?.role, preferences.remember_last_view]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !currentUser) return;
-    const handleHistoryNavigation = () => {
+    const handleHistoryNavigation = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleHistoryNavigation
       const requested = new URLSearchParams(window.location.search).get(TMS_VIEW_PARAM) || 'dashboard';
       setActive(allowedTmsViews(currentUser.role).has(requested) ? visibleTmsView(requested) : 'dashboard');
     };
@@ -974,7 +980,7 @@ export default function App() {
     return () => window.removeEventListener('popstate', handleHistoryNavigation);
   }, [isLoggedIn, currentUser?.id, currentUser?.role]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !currentUser) return;
     let activeRequest = true;
     fetch(`${API_BASE}?action=user-preferences`, { credentials:'include' })
@@ -989,11 +995,11 @@ export default function App() {
     return () => { activeRequest = false; };
   }, [isLoggedIn, currentUser?.id]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     document.documentElement.style.fontSize = preferences.font_scale === 'small' ? '15px' : preferences.font_scale === 'large' ? '17px' : '16px';
   }, [preferences.font_scale]);
 
-  const showSystemNotice = (message: string) => {
+  const showSystemNotice = (message: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showSystemNotice
     const text = String(message || 'Đã hoàn tất thao tác.');
     const type = /lỗi|không thể|không có quyền|vui lòng|thất bại|từ chối/i.test(text) ? 'error' : /chưa|chờ|cảnh báo/i.test(text) ? 'warning' : 'success';
     setSystemNotice({ message: text, type });
@@ -1004,20 +1010,20 @@ export default function App() {
   };
 
   // Chuyển mọi alert cũ sang thông báo nội bộ Aurora trong khi TMS đang mở.
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const nativeAlert = window.alert;
     window.alert = (message?: any) => showSystemNotice(String(message || ''));
     return () => { window.alert = nativeAlert; };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!systemNotice || systemNotice.type !== 'success') return;
     const timer = window.setTimeout(() => setSystemNotice(null), 4500);
     return () => window.clearTimeout(timer);
   }, [systemNotice]);
 
   // -------- DATA LOADERS (DIRECT MYSQL PERSISTENCE) --------
-  const loadUsers = async () => {
+  const loadUsers = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadUsers
     // Danh sách tài khoản (đặc biệt là customer) chỉ thuộc không gian
     // quản trị của Quản lý tổng. Không gửi request trái quyền từ các màn hình
     // vận hành rạp để tránh tạo cảnh báo 403 không liên quan.
@@ -1030,7 +1036,7 @@ export default function App() {
 
     setAccountsLoading(true);
     try {
-      const response = await fetch(`${API_BASE}?action=identity-directory`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?action=identity-directory`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.data?.accounts)) throw new Error(result.message || 'Không thể tải danh bạ tài khoản toàn hệ thống.');
       const allAccounts = result.data.accounts as IdentityAccount[];
@@ -1043,11 +1049,11 @@ export default function App() {
     finally { setAccountsLoading(false); }
   };
 
-  const loadRbacMatrix = async (notifyAfterSync = false) => {
+  const loadRbacMatrix = async (notifyAfterSync = false) => { // Hàm xử lý sự kiện / nghiệp vụ: loadRbacMatrix
     if (currentUser?.role !== 'super_admin') return;
     setRbacLoading(true);
     try {
-      const response = await fetch(`${API_BASE}?action=permissions`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}?action=permissions`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await response.json();
       if (!response.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải ma trận phân quyền từ Aurora DB.');
       setRbacMatrix(data.data);
@@ -1058,11 +1064,11 @@ export default function App() {
     } finally { setRbacLoading(false); }
   };
 
-  const loadCurrentPermissions = async () => {
+  const loadCurrentPermissions = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadCurrentPermissions
     if (!currentUser) return;
     setPermissionsLoaded(false);
     try {
-      const response = await fetch(`${API_BASE}?action=my-permissions`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?action=my-permissions`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !result.data?.permissions) throw new Error(result.message || 'Không thể tải quyền hiện tại.');
       setCurrentPermissions(result.data.permissions as Record<string, CurrentPermission>);
@@ -1080,16 +1086,16 @@ export default function App() {
     }));
   };
 
-  const updateRbacActions = (moduleKey: string, roleCode: TMSRole, actions: PermissionActions) => {
+  const updateRbacActions = (moduleKey: string, roleCode: TMSRole, actions: PermissionActions) => { // Hàm xử lý sự kiện / nghiệp vụ: updateRbacActions
     const level:PermissionLevel = !actions.view ? 'none' : Object.values(actions).every(Boolean) ? 'full' : (actions.create || actions.update || actions.delete || actions.approve) ? 'manage' : 'view';
     updateRbacGrant(moduleKey, roleCode, { actions, level });
   };
 
-  const saveRbacMatrix = async () => {
+  const saveRbacMatrix = async () => { // Hàm xử lý sự kiện / nghiệp vụ: saveRbacMatrix
     if (currentUser?.role !== 'super_admin') return;
     setRbacSaving(true);
     try {
-      const response = await fetch(`${API_BASE}?action=permissions`, { method:'PUT', credentials:'include', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ items: rbacMatrix }) });
+      const response = await fetch(`${API_BASE}?action=permissions`, { method:'PUT', credentials:'include', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify({ items: rbacMatrix }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || 'Không thể lưu ma trận phân quyền.');
       setRbacEditing(false);
@@ -1100,12 +1106,12 @@ export default function App() {
     finally { setRbacSaving(false); }
   };
 
-  const loadDashboard = async (date = reportDate) => {
+  const loadDashboard = async (date = reportDate) => { // Hàm xử lý sự kiện / nghiệp vụ: loadDashboard
     const requestId = ++dashboardLoadSequence.current;
     setDashboardLoading(true);
     setDashboardError('');
     try {
-      const res = await fetch(`${API_BASE}?action=dashboard&date=${encodeURIComponent(date)}`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_BASE}?action=dashboard&date=${encodeURIComponent(date)}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success || !data.data) throw new Error(data.message || 'Không thể tải dữ liệu tổng quan.');
       if (requestId !== dashboardLoadSequence.current) return;
@@ -1120,12 +1126,12 @@ export default function App() {
     }
   };
 
-  const loadCinemaScheduleBoard = async (date = reportDate) => {
+  const loadCinemaScheduleBoard = async (date = reportDate) => { // Hàm xử lý sự kiện / nghiệp vụ: loadCinemaScheduleBoard
     const requestId = ++cinemaBoardLoadSequence.current;
     setCinemaScheduleBoardLoading(true);
     setCinemaScheduleBoardError('');
     try {
-      const response = await fetch(`${API_BASE}?action=cinema-schedule-board&date=${encodeURIComponent(date)}`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}?action=cinema-schedule-board&date=${encodeURIComponent(date)}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải bảng điều phối lịch chiếu.');
       if (requestId !== cinemaBoardLoadSequence.current) return;
@@ -1140,10 +1146,10 @@ export default function App() {
     }
   };
 
-  const loadMovieAllocations = async (theaterId = 0) => {
+  const loadMovieAllocations = async (theaterId = 0) => { // Hàm xử lý sự kiện / nghiệp vụ: loadMovieAllocations
     try {
       const url = theaterId > 0 ? `${API_BASE}?action=movie-allocations&theater_id=${theaterId}` : `${API_BASE}?action=movie-allocations`;
-      const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(url, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải dữ liệu phân bổ từ Aurora DB.');
       setMovieAllocations(data.data);
@@ -1162,11 +1168,11 @@ export default function App() {
     if (meta?.source && meta?.version) setMovieSyncMeta(meta as MovieSyncMeta);
   };
 
-  const loadMovies = async (options: { silent?: boolean } = {}) => {
+  const loadMovies = async (options: { silent?: boolean } = {}) => { // Hàm xử lý sự kiện / nghiệp vụ: loadMovies
     if (movieManualSyncInFlight.current) return;
     const requestId = ++movieLoadSequence.current;
     try {
-      const res = await fetch(`${API_BASE}?action=movies`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_BASE}?action=movies`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải kho phim từ aurora_db.');
       if (requestId !== movieLoadSequence.current) return;
@@ -1178,13 +1184,13 @@ export default function App() {
     }
   };
 
-  const syncMovieCatalog = async () => {
+  const syncMovieCatalog = async () => { // Hàm xử lý sự kiện / nghiệp vụ: syncMovieCatalog
     if (movieManualSyncInFlight.current) return;
     movieManualSyncInFlight.current = true;
     const requestId = ++movieLoadSequence.current;
     setMovieCatalogSyncing(true);
     try {
-      const response = await fetch(`${API_BASE}?action=movies-sync`, { method:'POST', credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?action=movies-sync`, { method:'POST', credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.data)) throw new Error(result.message || 'Không thể đồng bộ danh sách phim từ aurora_db.');
       if (requestId !== movieLoadSequence.current) return;
@@ -1199,10 +1205,10 @@ export default function App() {
     }
   };
 
-  const loadScheduleTheaters = async () => {
+  const loadScheduleTheaters = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadScheduleTheaters
     setScheduleTheatersLoading(true);
     try {
-      const res = await fetch(`${API_BASE}?action=schedule-theaters`, { credentials:'include', cache:'no-store' });
+      const res = await fetch(`${API_BASE}?action=schedule-theaters`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tải danh sách rạp.');
       setScheduleTheatersList(Array.isArray(data.data) ? data.data.map((item: ScheduleTheaterItem) => ({ ...item, screen_count:Number(item.screen_count || 0), allocated_movie_count:Number(item.allocated_movie_count || 0), active_showtime_count:Number(item.active_showtime_count || 0) })) : []);
@@ -1212,7 +1218,7 @@ export default function App() {
     } finally { setScheduleTheatersLoading(false); }
   };
 
-  const loadScheduleMovies = async (theaterId = scheduleTheaterFilter) => {
+  const loadScheduleMovies = async (theaterId = scheduleTheaterFilter) => { // Hàm xử lý sự kiện / nghiệp vụ: loadScheduleMovies
     // Kho phim lập lịch là nghiệp vụ vận hành. Không gọi API này từ
     // các phiên Kế toán/Tiếp thị vì backend phải tiếp tục bảo vệ RBAC.
     if (!['super_admin', 'cinema_admin', 'supervisor'].includes(currentUser?.role || '')) {
@@ -1223,7 +1229,7 @@ export default function App() {
     try {
       const params = new URLSearchParams({ action:'schedule-movies' });
       if (currentUser?.role === 'super_admin') params.set('theater_id', String(theaterId));
-      const res = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tải phim đã phân bổ.');
       const plannedMovies = Array.isArray(data.data) ? data.data : [];
@@ -1236,7 +1242,7 @@ export default function App() {
     }
   };
 
-  const loadSchedules = async (options: { showError?: boolean; page?: number } = {}) => {
+  const loadSchedules = async (options: { showError?: boolean; page?: number } = {}) => { // Hàm xử lý sự kiện / nghiệp vụ: loadSchedules
     if (!scheduleMovieId || (currentUser?.role === 'super_admin' && scheduleTheaterFilter <= 0)) {
       setSchedulesList([]);
       setSchedulesLoading(false);
@@ -1251,7 +1257,7 @@ export default function App() {
       if (scheduleStatusFilter !== 'all') params.set('status', scheduleStatusFilter);
       if (scheduleMovieId > 0) params.set('movie_id', String(scheduleMovieId));
       if (currentUser?.role === 'super_admin') params.set('theater_id', String(scheduleTheaterFilter));
-      const res = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải lịch chiếu.');
       if (requestId !== scheduleLoadSequence.current) return false;
@@ -1283,18 +1289,18 @@ export default function App() {
     }
   };
 
-  const loadTicketTypes = async () => {
+  const loadTicketTypes = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadTicketTypes
     try {
-      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { credentials: 'include' });
+      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (data.success && Array.isArray(data.data?.types)) setTicketTypesList(data.data.types.filter((item: TicketType) => !item.status || item.status === 'active'));
     } catch (e) { console.error('Error loading ticket types:', e); setTicketTypesList([]); }
   };
 
-  const loadPricingPolicies = async () => {
+  const loadPricingPolicies = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadPricingPolicies
     setPricingLoading(true);
     try {
-      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { credentials: 'include' });
+      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tải chính sách giá.');
       const types = Array.isArray(data.data?.types) ? data.data.types : [];
@@ -1303,14 +1309,14 @@ export default function App() {
     finally { setPricingLoading(false); }
   };
 
-  const openPricingEditor = (ticket: TicketType) => {
+  const openPricingEditor = (ticket: TicketType) => { // Hàm xử lý sự kiện / nghiệp vụ: openPricingEditor
     const days = ['weekday', 'weekend', 'holiday']; const slots = ['morning', 'standard', 'evening'];
     const draft: Record<string, Record<string, number>> = {};
     days.forEach(day => { draft[day] = {}; slots.forEach(slot => { draft[day][slot] = Number(ticket.matrix?.[day]?.[slot] ?? 0); }); });
     setPricingDraft(draft); setPricingEditor(ticket);
   };
 
-  const getEffectiveTicketPrice = (ticket: TicketType, showDate: string, startTime: string) => {
+  const getEffectiveTicketPrice = (ticket: TicketType, showDate: string, startTime: string) => { // Hàm xử lý sự kiện / nghiệp vụ: getEffectiveTicketPrice
     const selectedDate = new Date(`${showDate}T00:00:00`);
     const day = selectedDate.getDay();
     const holidayDates = ['2026-01-01', '2026-04-30', '2026-05-01', '2026-09-02'];
@@ -1325,7 +1331,7 @@ export default function App() {
     && ticketTypesList
       .filter(ticket => isTicketAvailableForSchedule(ticket, scheduleForm.show_date, scheduleForm.start_time))
       .every(ticket => scheduleForm.ticket_type_ids.includes(Number(ticket.id)));
-  const toggleAllScheduleTicketTypes = () => {
+  const toggleAllScheduleTicketTypes = () => { // Hàm xử lý sự kiện / nghiệp vụ: toggleAllScheduleTicketTypes
     setScheduleForm(current => {
       const availableTickets = ticketTypesList.filter(ticket => isTicketAvailableForSchedule(ticket, current.show_date, current.start_time));
       const availableIds = availableTickets.map(ticket => Number(ticket.id));
@@ -1338,11 +1344,11 @@ export default function App() {
   const isStaffTicket = (ticket: TicketType | null) => ticket?.code === 'TICKET_STAFF_A' || ticket?.code === 'TICKET_STAFF_B';
   const isPricingCellUnavailable = (ticket: TicketType | null, day: string) => ticket?.code === 'TICKET_STAFF_A' ? day === 'holiday' : ticket?.code === 'TICKET_STAFF_B' ? day !== 'weekday' : false;
 
-  const savePricingPolicy = async () => {
+  const savePricingPolicy = async () => { // Hàm xử lý sự kiện / nghiệp vụ: savePricingPolicy
     if (!pricingEditor) return;
     setPricingSaving(true);
     try {
-      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket_type_id: pricingEditor.id, prices: pricingDraft }) });
+      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket_type_id: pricingEditor.id, prices: pricingDraft }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể lưu chính sách giá.');
       showSystemNotice(data.message || 'Đã ban hành bảng giá mới.'); setPricingEditor(null); await loadPricingPolicies(); await loadTicketTypes();
@@ -1350,13 +1356,13 @@ export default function App() {
     finally { setPricingSaving(false); }
   };
 
-  const openPricingCreate = () => {
+  const openPricingCreate = () => { // Hàm xử lý sự kiện / nghiệp vụ: openPricingCreate
     setPricingCreateForm({ name:'', code:'TICKET_', description:'', category:'standard', eligibility_note:'', purchase_limit:'', prices:{ weekday:{morning:0,standard:0,evening:0}, weekend:{morning:0,standard:0,evening:0}, holiday:{morning:0,standard:0,evening:0} } });
     setPricingCreateError('');
     setShowPricingCreate(true);
   };
 
-  const saveNewTicketType = async () => {
+  const saveNewTicketType = async () => { // Hàm xử lý sự kiện / nghiệp vụ: saveNewTicketType
     const name = pricingCreateForm.name.trim();
     const code = pricingCreateForm.code.trim();
     if (name.length < 3) { setPricingCreateError('Tên loại vé cần có ít nhất 3 ký tự.'); return; }
@@ -1365,7 +1371,7 @@ export default function App() {
     setPricingCreateError('');
     setPricingSaving(true);
     try {
-      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ mode:'create', ...pricingCreateForm }) });
+      const res = await fetch(`${API_BASE}?action=ticket-pricing-policies`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ mode:'create', ...pricingCreateForm }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể tạo loại vé.');
       showSystemNotice(data.message || 'Đã tạo loại vé mới.'); setShowPricingCreate(false); await loadPricingPolicies(); await loadTicketTypes();
@@ -1373,9 +1379,9 @@ export default function App() {
     finally { setPricingSaving(false); }
   };
 
-  const loadScreens = async () => {
+  const loadScreens = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadScreens
     try {
-      const res = await fetch(`${API_BASE}?action=screens`, { credentials: 'include' });
+      const res = await fetch(`${API_BASE}?action=screens`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) setScreensList(data.data);
       else setScreensList([]);
@@ -1385,14 +1391,14 @@ export default function App() {
     }
   };
 
-  const loadPosStaff = async (search = posStaffSearch, status = posStaffStatus) => {
+  const loadPosStaff = async (search = posStaffSearch, status = posStaffStatus) => { // Hàm xử lý sự kiện / nghiệp vụ: loadPosStaff
     if (!['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '')) return;
     setPosStaffLoading(true);
     try {
       const params = new URLSearchParams({ action:'pos-staff' });
       if (search.trim()) params.set('q', search.trim());
       if (status !== 'all') params.set('status', status);
-      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải nhân viên bán hàng.');
       const rows=Array.isArray(result.data) ? result.data : [];
@@ -1403,11 +1409,11 @@ export default function App() {
     finally { setPosStaffLoading(false); }
   };
 
-  const loadPosStaffDetail = async (staffId:number) => {
+  const loadPosStaffDetail = async (staffId:number) => { // Hàm xử lý sự kiện / nghiệp vụ: loadPosStaffDetail
     if (!staffId) { setPosStaffDetail(null); return; }
     setPosStaffDetailLoading(true);
     try {
-      const response=await fetch(`${API_BASE}?action=pos-staff-detail&id=${staffId}`,{credentials:'include',cache:'no-store'});
+      const response=await fetch(`${API_BASE}?action=pos-staff-detail&id=${staffId}`,{credentials:'include',cache:'no-store'}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result=await response.json();
       if(!response.ok||!result.success||!result.data)throw new Error(result.message||'Không thể tải hồ sơ nhân viên.');
       setPosStaffDetail(result.data as PosStaffDetail);
@@ -1415,21 +1421,21 @@ export default function App() {
     finally{setPosStaffDetailLoading(false);}
   };
 
-  const openPosStaffProfile=(staffId:number)=>{
+  const openPosStaffProfile=(staffId:number)=>{ // Hàm xử lý sự kiện / nghiệp vụ: openPosStaffProfile
     setSelectedPosStaffId(staffId); setShowPosStaffDetail(true); void loadPosStaffDetail(staffId);
   };
 
-  const openPosStaffEditor = (staff?: PosStaffItem) => {
+  const openPosStaffEditor = (staff?: PosStaffItem) => { // Hàm xử lý sự kiện / nghiệp vụ: openPosStaffEditor
     setPosStaffForm(staff ? { id:staff.id, theater_id:staff.theater_id, full_name:staff.full_name, phone:staff.phone||'', role:staff.role, status:staff.status, password:'' } : { id:0, theater_id:Number(currentUser?.theater_id||0), full_name:'', phone:'', role:'cashier', status:'active', password:'88888888' });
     setShowPosStaffPassword(false);
     setShowPosStaffModal(true);
   };
 
-  const savePosStaff = async (event: FormEvent) => {
+  const savePosStaff = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: savePosStaff
     event.preventDefault(); setPosStaffSaving(true);
     try {
       const employeeCode=posStaffForm.phone.trim();
-      const response = await fetch(`${API_BASE}?action=pos-staff`, { method:posStaffForm.id?'PUT':'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...posStaffForm,employee_code:employeeCode,username:employeeCode}) });
+      const response = await fetch(`${API_BASE}?action=pos-staff`, { method:posStaffForm.id?'PUT':'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({...posStaffForm,employee_code:employeeCode,username:employeeCode}) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lưu nhân viên bán hàng.');
       setShowPosStaffModal(false); showSystemNotice(result.message); await loadPosStaff(); if(posStaffForm.id)await loadPosStaffDetail(posStaffForm.id);
@@ -1441,7 +1447,7 @@ export default function App() {
     `Ngưng tài khoản POS của ${staff.full_name}? Lịch sử phiên và đơn hàng vẫn được giữ lại.`,
     async () => {
       try {
-        const response = await fetch(`${API_BASE}?action=pos-staff&id=${staff.id}&theater_id=${staff.theater_id}`, { method:'DELETE', credentials:'include' });
+        const response = await fetch(`${API_BASE}?action=pos-staff&id=${staff.id}&theater_id=${staff.theater_id}`, { method:'DELETE', credentials:'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.message || 'Không thể ngưng nhân viên.');
         showSystemNotice(result.message); await loadPosStaff(); if(selectedPosStaffId===staff.id)setPosStaffDetail(null);
@@ -1451,7 +1457,7 @@ export default function App() {
 
   const changePosStaffStatus=async(staff:PosStaffItem,status:'active'|'locked')=>{
     try{
-      const response = await fetch(`${API_BASE}?action=pos-staff`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...staff,status,password:'',employee_code:staff.phone,username:staff.phone})});
+      const response = await fetch(`${API_BASE}?action=pos-staff`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({...staff,status,password:'',employee_code:staff.phone,username:staff.phone})}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.message||'Không thể cập nhật trạng thái tài khoản.');
       showSystemNotice(status==='active'?'Đã mở khóa tài khoản POS.':'Đã khóa quyền đăng nhập POS.');
@@ -1459,13 +1465,13 @@ export default function App() {
     }catch(error){setSystemNotice({message:error instanceof Error?error.message:'Không thể cập nhật trạng thái tài khoản.',type:'error'});}
   };
 
-  const loadPosSessions = async (date = posSessionDate, status = posSessionStatus, view = posSessionView) => {
+  const loadPosSessions = async (date = posSessionDate, status = posSessionStatus, view = posSessionView) => { // Hàm xử lý sự kiện / nghiệp vụ: loadPosSessions
     if (!['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '')) return;
     setPosSessionsLoading(true);
     try {
       const params = new URLSearchParams({ action:'pos-sessions', date, view });
       if (status !== 'all') params.set('status',status);
-      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải phiên bán hàng.');
       setPosSessions(Array.isArray(result.data)?result.data:[]);
@@ -1479,11 +1485,11 @@ export default function App() {
     finally { setPosSessionsLoading(false); }
   };
 
-  const openPosSessionReport = async (session: PosSessionItem) => {
+  const openPosSessionReport = async (session: PosSessionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: openPosSessionReport
     setPosReportSession(session); setPosSessionReport(null); setPosSessionReportLoading(true);
     try {
       const params = new URLSearchParams({ action:'pos-session-report', id:String(session.id), theater_id:String(session.theater_id) });
-      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lập báo cáo doanh thu phiên.');
       setPosSessionReport(result.data);
@@ -1493,7 +1499,7 @@ export default function App() {
     } finally { setPosSessionReportLoading(false); }
   };
 
-  const exportPosSessionReportPdf = async () => {
+  const exportPosSessionReportPdf = async () => { // Hàm xử lý sự kiện / nghiệp vụ: exportPosSessionReportPdf
     if (!posSessionReport || !posReportSession || posSessionReportExporting) return;
     setPosSessionReportExporting(true);
     try {
@@ -1519,10 +1525,10 @@ export default function App() {
       setPosSessionReportExporting(false);
     }
   };
-  const loadPosCounters = async (theaterId: number) => {
+  const loadPosCounters = async (theaterId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: loadPosCounters
     if (!theaterId) { setPosCounters([]); return; }
     try {
-      const response = await fetch(`${API_BASE}?action=pos-counters&theater_id=${theaterId}`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?action=pos-counters&theater_id=${theaterId}`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải quầy bán của rạp.');
       const counters = Array.isArray(result.data) ? result.data as PosCounterItem[] : [];
@@ -1533,10 +1539,10 @@ export default function App() {
     } catch (error) { setPosCounters([]); setSystemNotice({ message:error instanceof Error ? error.message : 'Không thể tải quầy bán từ Aurora DB.', type:'error' }); }
   };
 
-  const savePosSession = async (event: FormEvent) => {
+  const savePosSession = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: savePosSession
     event.preventDefault(); setPosSessionSaving(true);
     try {
-      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ operation:'open', confirm_open:true, ...posSessionForm }) });
+      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ operation:'open', confirm_open:true, ...posSessionForm }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể mở phiên bán hàng.');
       setShowPosSessionModal(false); showSystemNotice(result.message); await Promise.all([loadPosSessions(),loadPosStaff()]);
@@ -1544,23 +1550,23 @@ export default function App() {
     finally { setPosSessionSaving(false); }
   };
 
-  const updatePosSession = async (session: PosSessionItem, operation: 'pause'|'resume') => {
+  const updatePosSession = async (session: PosSessionItem, operation: 'pause'|'resume') => { // Hàm xử lý sự kiện / nghiệp vụ: updatePosSession
     try {
-      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'PUT', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:session.id, theater_id:session.theater_id, operation }) });
+      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'PUT', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:session.id, theater_id:session.theater_id, operation }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể cập nhật phiên.');
       showSystemNotice(result.message); await Promise.all([loadPosSessions(),loadPosStaff()]);
     } catch (error) { setSystemNotice({ message:error instanceof Error?error.message:'Không thể cập nhật phiên bán hàng.', type:'error' }); }
   };
 
-  const openClosePosSession = (session: PosSessionItem) => {
+  const openClosePosSession = (session: PosSessionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: openClosePosSession
     setClosingPosSession(session); setPosCloseForm({ cash_at_close:Number(session.expected_cash||0), close_note:'' });
   };
 
-  const closePosSession = async (event: FormEvent) => {
+  const closePosSession = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: closePosSession
     event.preventDefault(); if (!closingPosSession) return; setPosSessionSaving(true);
     try {
-      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'PUT', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:closingPosSession.id, theater_id:closingPosSession.theater_id, operation:'close', ...posCloseForm }) });
+      const response = await fetch(`${API_BASE}?action=pos-sessions`, { method:'PUT', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ id:closingPosSession.id, theater_id:closingPosSession.theater_id, operation:'close', ...posCloseForm }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể đóng phiên.');
       setClosingPosSession(null); showSystemNotice(`${result.message} Chênh lệch: ${formatMoney(Number(result.data?.cash_difference||0))}.`); await Promise.all([loadPosSessions(),loadPosStaff()]);
@@ -1568,13 +1574,13 @@ export default function App() {
     finally { setPosSessionSaving(false); }
   };
 
-  const loadRoomSeatMap = async (screenId: number, date = roomScheduleDate, showtimeId = 0) => {
+  const loadRoomSeatMap = async (screenId: number, date = roomScheduleDate, showtimeId = 0) => { // Hàm xử lý sự kiện / nghiệp vụ: loadRoomSeatMap
     if (screenId <= 0) return;
     setRoomSeatMapLoading(true);
     try {
       const params = new URLSearchParams({ action: 'screen-seat-map', screen_id: String(screenId), date });
       if (showtimeId > 0) params.set('showtime_id', String(showtimeId));
-      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !result.data) throw new Error(result.message || 'Không thể tải sơ đồ ghế.');
       const data = result.data as RoomSeatMapData;
@@ -1591,7 +1597,7 @@ export default function App() {
     }
   };
 
-  const selectRoomForSeatMap = (screenId: number) => {
+  const selectRoomForSeatMap = (screenId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: selectRoomForSeatMap
     const preparationScreen = screenPreparation?.screens?.find((screen: any) => Number(screen.id) === Number(screenId));
     setRoomScreenId(screenId);
     setRoomShowtimeId(0);
@@ -1601,13 +1607,13 @@ export default function App() {
     void loadRoomSeatMap(screenId, roomScheduleDate);
   };
 
-  const selectRoomShowtime = (showtimeId: number) => {
+  const selectRoomShowtime = (showtimeId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: selectRoomShowtime
     setRoomShowtimeId(showtimeId);
     setSelectedRoomSeatIds([]);
     void loadRoomSeatMap(roomScreenId, roomScheduleDate, showtimeId);
   };
 
-  const toggleRoomSeat = (seat: RoomSeat) => {
+  const toggleRoomSeat = (seat: RoomSeat) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleRoomSeat
     if (seat.seat_status === 'booked' || seat.seat_status === 'held') return;
     let selectionGroup: RoomSeat[] = [seat];
     if (seat.seat_type === 'COUPLE') {
@@ -1631,7 +1637,7 @@ export default function App() {
     setSelectedRoomSeatIds(current => groupIds.some(id=>current.includes(id)) ? current.filter(id=>!groupIds.includes(id)) : Array.from(new Set([...current,...groupIds])));
   };
 
-  const saveRoomSeatLocks = async (mode: 'lock'|'unlock') => {
+  const saveRoomSeatLocks = async (mode: 'lock'|'unlock') => { // Hàm xử lý sự kiện / nghiệp vụ: saveRoomSeatLocks
     if (!roomShowtimeId || !selectedRoomSeatIds.length) return;
     setSeatLockSaving(true);
     try {
@@ -1653,10 +1659,10 @@ export default function App() {
     }
   };
 
-  const loadScreenPreparation = async (allocationId: number) => {
+  const loadScreenPreparation = async (allocationId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: loadScreenPreparation
     setScreenPreparationLoading(true);
     try {
-      const response = await fetch(`${API_BASE}?action=movie-plan-screen-preparation&allocation_id=${allocationId}`, { credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_rap' } });
+      const response = await fetch(`${API_BASE}?action=movie-plan-screen-preparation&allocation_id=${allocationId}`, { credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_rap' } }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải dữ liệu chuẩn bị phòng chiếu.');
       setScreenPreparation(result.data);
@@ -1669,11 +1675,11 @@ export default function App() {
     finally { setScreenPreparationLoading(false); }
   };
 
-  const prepareScreenForAllocation = async (screenId: number) => {
+  const prepareScreenForAllocation = async (screenId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: prepareScreenForAllocation
     if (!screenPreparation?.allocation?.id) return;
     setScreenPreparationSaving(true);
     try {
-      const response = await fetch(`${API_BASE}?action=movie-plan-screen-preparation`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || 'admin_rap' }, body: JSON.stringify({ allocation_id: screenPreparation.allocation.id, screen_id: screenId, note: screenPreparationNote, ...screenReadinessForm }) });
+      const response = await fetch(`${API_BASE}?action=movie-plan-screen-preparation`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || 'admin_rap' }, body: JSON.stringify({ allocation_id: screenPreparation.allocation.id, screen_id: screenId, note: screenPreparationNote, ...screenReadinessForm }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể lưu biên bản kiểm tra phòng.');
       showSystemNotice(result.message); await loadScreenPreparation(screenPreparation.allocation.id);
@@ -1681,9 +1687,9 @@ export default function App() {
     finally { setScreenPreparationSaving(false); }
   };
 
-  const loadTheaters = async (notifyOnError = false): Promise<TheaterItem[]> => {
+  const loadTheaters = async (notifyOnError = false): Promise<TheaterItem[]> => { // Hàm xử lý sự kiện / nghiệp vụ: loadTheaters
     try {
-      const res = await fetch(`${API_BASE}?action=theaters`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_BASE}?action=theaters`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.data)) throw new Error(data.message || 'Không thể tải danh sách cụm rạp từ Aurora DB.');
       const theaters = data.data.map((theater: TheaterItem) => ({ ...theater, id: Number(theater.id) }));
@@ -1699,12 +1705,12 @@ export default function App() {
     }
   };
 
-  const openUserAccountModal = async (form: UserAccountForm) => {
+  const openUserAccountModal = async (form: UserAccountForm) => { // Hàm xử lý sự kiện / nghiệp vụ: openUserAccountModal
     setUserForm(form);
     setShowUserPassword(false);
     setUserModalError('');
     try {
-      const response = await fetch(`${API_BASE}?action=account-theaters`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_BASE}?action=account-theaters`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.data)) {
         throw new Error(result.message || 'Không thể tải danh sách rạp từ Aurora DB.');
@@ -1720,13 +1726,13 @@ export default function App() {
     }
   };
 
-  const loadCinemaSystemOverview = async (theaterId = selectedCinemaId, date = cinemaSystemDate) => {
+  const loadCinemaSystemOverview = async (theaterId = selectedCinemaId, date = cinemaSystemDate) => { // Hàm xử lý sự kiện / nghiệp vụ: loadCinemaSystemOverview
     setCinemaSystemLoading(true);
     setCinemaSystemError('');
     try {
       const params = new URLSearchParams({ action:'cinema-system-overview', date });
       if (theaterId > 0) params.set('theater_id', String(theaterId));
-      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' });
+      const response = await fetch(`${API_BASE}?${params.toString()}`, { credentials:'include', cache:'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !result.data) throw new Error(result.message || 'Không thể tải dữ liệu hệ thống rạp.');
       setCinemaSystemData(result.data as CinemaSystemOverview);
@@ -1737,13 +1743,13 @@ export default function App() {
     } finally { setCinemaSystemLoading(false); }
   };
 
-  const selectCinemaSystemTheater = (theaterId: number) => {
+  const selectCinemaSystemTheater = (theaterId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: selectCinemaSystemTheater
     setSelectedCinemaId(theaterId);
     setRoomScreenId(0); setRoomShowtimeId(0); setRoomSeatMap(null); setSelectedRoomSeatIds([]);
     void loadCinemaSystemOverview(theaterId, cinemaSystemDate);
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isLoggedIn && currentUser) {
       void loadCurrentPermissions();
       if (currentUser.role === 'marketing_manager') return;
@@ -1762,12 +1768,12 @@ export default function App() {
   // Hai màn hình dùng chung bảng movies nên tự đọc lại aurora_db khi đang mở.
   // Điều này đồng bộ thay đổi từ tab/tài khoản Quản lý tổng sang Quản lý rạp mà
   // không cần dữ liệu tạm trong trình duyệt hoặc tải lại toàn bộ ứng dụng.
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !currentUser) return;
     const movieViews = ['movies', 'Danh sách phim'];
     const scheduleViews = ['schedules', 'showtimes', 'Lịch chiếu', 'Theo dõi suất chiếu'];
     if (!movieViews.includes(active) && !scheduleViews.includes(active)) return;
-    const refreshSharedMovieData = () => {
+    const refreshSharedMovieData = () => { // Hàm xử lý sự kiện / nghiệp vụ: refreshSharedMovieData
       if (movieViews.includes(active)) void loadMovies({ silent:true });
       if (scheduleViews.includes(active) && (currentUser.role !== 'super_admin' || scheduleTheaterFilter > 0)) {
         void loadScheduleMovies(scheduleTheaterFilter);
@@ -1784,7 +1790,7 @@ export default function App() {
 
   // Kế hoạch có thể được Quản lý tổng duyệt ở một tab/thiết bị khác. Giữ màn
   // Quản lý rạp đồng bộ với aurora_db và tải ngay khi người dùng quay lại tab.
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const planViews = ['movie_plan', 'Xem kế hoạch phim', 'Kế hoạch đang hiệu lực', 'Xác nhận kế hoạch', 'Triển khai phim tại rạp', 'Lịch sử kế hoạch'];
     if (!isLoggedIn || !['cinema_admin', 'supervisor'].includes(currentUser?.role || '') || !planViews.includes(active)) return;
     const refresh = () => { void loadMovieAllocations(); };
@@ -1800,13 +1806,13 @@ export default function App() {
     };
   }, [isLoggedIn, currentUser?.id, currentUser?.role, active]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '') || !['staff','NV bán hàng','Nhân viên rạp'].includes(active)) return;
     const timer=window.setTimeout(()=>{ void loadPosStaff(posStaffSearch,posStaffStatus); },posStaffSearch?250:0);
     return()=>window.clearTimeout(timer);
   },[isLoggedIn,currentUser?.id,currentUser?.role,active,posStaffSearch,posStaffStatus]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '') || !['Phiên bán hàng','Phiên làm việc','shifts'].includes(active)) return;
     void loadPosSessions(posSessionDate,posSessionStatus,posSessionView);
     if (!posStaff.length) void loadPosStaff('','active');
@@ -1814,41 +1820,41 @@ export default function App() {
 
   // Keep an open management screen synchronized across the midnight boundary.
   // The server/database remains authoritative; this timer only refreshes UI.
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn || !['cinema_admin','super_admin','supervisor'].includes(currentUser?.role || '') || !['Phiên bán hàng','Phiên làm việc','shifts'].includes(active)) return;
     const timer=window.setInterval(()=>void loadPosSessions(posSessionDate,posSessionStatus,posSessionView),15000);
     return()=>window.clearInterval(timer);
   },[isLoggedIn,currentUser?.id,currentUser?.role,active,posSessionDate,posSessionStatus,posSessionView]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isLoggedIn && permissionsLoaded && currentPermissions.cinemas?.actions?.view && (active === 'cinemas' || active === 'Hệ thống rạp')) {
       void loadCinemaSystemOverview(selectedCinemaId, cinemaSystemDate);
     }
   }, [active, isLoggedIn, currentUser?.id, permissionsLoaded, currentPermissions.cinemas?.actions?.view]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isLoggedIn) return;
     const timer = window.setTimeout(() => { void loadSchedules(); }, scheduleSearch ? 280 : 0);
     return () => window.clearTimeout(timer);
   }, [isLoggedIn, currentUser?.id, currentUser?.role, scheduleView, schedulePage, scheduleDateFilter, scheduleStatusFilter, scheduleTheaterFilter, scheduleSearch, scheduleMovieId]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isLoggedIn && currentUser?.role !== 'marketing_manager' && currentUser?.role !== 'accounting') {
       loadDashboard(reportDate);
       if (currentUser?.role === 'cinema_admin' || currentUser?.role === 'supervisor') loadCinemaScheduleBoard(reportDate);
     }
   }, [isLoggedIn, reportDate, currentUser?.id, currentUser?.role]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isLoggedIn && active === 'dashboard') setReportDate(localIsoDate());
   }, [isLoggedIn, active, currentUser?.id]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setSelectedScheduleIds([]);
   }, [active, currentUser?.id]);
 
   // CONFIRM ALLOCATION (Quản lý rạp bấm xác nhận)
-  const handleConfirmAllocation = async (allocationId: number) => {
+  const handleConfirmAllocation = async (allocationId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleConfirmAllocation
     try {
       const res = await fetch(`${API_BASE}?action=movie-allocations&id=${allocationId}`, {
         method: 'POST',
@@ -1869,12 +1875,12 @@ export default function App() {
     }
   };
 
-  const handleViewDeploymentDetail = async (allocationId: number) => {
+  const handleViewDeploymentDetail = async (allocationId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleViewDeploymentDetail
     setShowDeploymentDetailModal(true);
     setDeploymentDetail(null);
     setDeploymentDetailLoading(true);
     try {
-      const response = await fetch(`${API_BASE}?action=movie-plan-detail&allocation_id=${allocationId}`, { credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_rap' } });
+      const response = await fetch(`${API_BASE}?action=movie-plan-detail&allocation_id=${allocationId}`, { credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_rap' } }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải chi tiết kế hoạch triển khai.');
       setDeploymentDetail(result.data);
@@ -1886,7 +1892,7 @@ export default function App() {
     }
   };
 
-  const handleDeploymentTaskAction = async (task: any) => {
+  const handleDeploymentTaskAction = async (task: any) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeploymentTaskAction
     if (!deploymentDetail?.plan) return;
     try {
       // The briefing is an actual operation: persist it before opening the
@@ -1913,7 +1919,7 @@ export default function App() {
     }
   };
 
-  const handleMovieMediaSelection = (key: 'poster' | 'banner' | 'trailer', file: File | null) => {
+  const handleMovieMediaSelection = (key: 'poster' | 'banner' | 'trailer', file: File | null) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMovieMediaSelection
     if (!file) {
       setMovieFiles(prev => ({ ...prev, [key]: null }));
       setMovieMediaPreviews(prev => {
@@ -1944,7 +1950,7 @@ export default function App() {
     setMovieFormError('');
   };
 
-  const uploadMovieMediaInChunks = async (key: 'poster' | 'banner' | 'trailer', file: File) => {
+  const uploadMovieMediaInChunks = async (key: 'poster' | 'banner' | 'trailer', file: File) => { // Hàm xử lý sự kiện / nghiệp vụ: uploadMovieMediaInChunks
     const chunkSize = 1024 * 1024;
     const totalChunks = Math.ceil(file.size / chunkSize);
     const uploadId = `movie_${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
@@ -1957,7 +1963,7 @@ export default function App() {
       data.append('chunk_total', String(totalChunks));
       data.append('file_size', String(file.size));
       data.append('chunk', file.slice(index * chunkSize, Math.min((index + 1) * chunkSize, file.size)), file.name);
-      const response = await fetch(`${API_BASE}?action=movie-media-chunk`, { method: 'POST', credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_tong' }, body: data });
+      const response = await fetch(`${API_BASE}?action=movie-media-chunk`, { method: 'POST', credentials: 'include', headers: { 'X-TMS-User': currentUser?.username || 'admin_tong' }, body: data }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || `Không thể tải ${key} lên.`);
       if (result.data?.url) uploadedUrl = result.data.url;
@@ -1967,7 +1973,7 @@ export default function App() {
     return uploadedUrl;
   };
 
-  const handleMovieImport = async (file?: File) => {
+  const handleMovieImport = async (file?: File) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMovieImport
     if (!file) return;
     try {
       const workbook = XLSX.read(await file.arrayBuffer(), { type: 'array' });
@@ -2017,26 +2023,26 @@ export default function App() {
     finally { if (movieImportRef.current) movieImportRef.current.value = ''; }
   };
 
-  const validateMovieImport = async () => {
+  const validateMovieImport = async () => { // Hàm xử lý sự kiện / nghiệp vụ: validateMovieImport
     setMovieImportStatus('importing');
     try {
-      const response = await fetch(`${API_BASE}?action=movies-import`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || '' }, body: JSON.stringify({ mode: 'validate', movies: movieImportRows }) });
+      const response = await fetch(`${API_BASE}?action=movies-import`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || '' }, body: JSON.stringify({ mode: 'validate', movies: movieImportRows }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json(); if (!response.ok || !result.success) throw new Error(result.message || 'Không thể kiểm tra file.');
       const errors = result.data.errors || []; setMovieImportErrors(errors); setMovieImportSummary({ total: Number(result.data.total || movieImportRows.length), valid: Number(result.data.valid_count || 0), errors: errors.length }); setMovieImportStatus(errors.length ? 'errors' : 'validated');
     } catch (error) { const message = error instanceof Error ? error.message : 'Không thể kiểm tra file.'; setMovieImportErrors([{ row: 0, message }]); setMovieImportSummary({ total: movieImportRows.length, valid: 0, errors: 1 }); setMovieImportStatus('errors'); }
   };
 
-  const confirmMovieImport = async () => {
+  const confirmMovieImport = async () => { // Hàm xử lý sự kiện / nghiệp vụ: confirmMovieImport
     setMovieImportStatus('importing');
     try {
-      const response = await fetch(`${API_BASE}?action=movies-import`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || '' }, body: JSON.stringify({ mode: 'import', movies: movieImportRows }) });
+      const response = await fetch(`${API_BASE}?action=movies-import`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || '' }, body: JSON.stringify({ mode: 'import', movies: movieImportRows }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json(); if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tạo phim.');
       await loadMovies(); setMovieImportSummary({ total: movieImportRows.length, valid: movieImportRows.length, errors: 0, added: Number(result.data?.added || 0) }); setMovieImportStatus('completed');
     } catch (error) { const message = error instanceof Error ? error.message : 'Không thể tạo phim.'; setMovieImportErrors([{ row: 0, message }]); setMovieImportSummary({ total: movieImportRows.length, valid: 0, errors: 1 }); setMovieImportStatus('errors'); }
   };
 
   // CRUD FOR MASTER MOVIE LIBRARY
-  const handleSaveMovie = async (e: FormEvent) => {
+  const handleSaveMovie = async (e: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveMovie
     e.preventDefault();
     setMovieFormError('');
 
@@ -2099,7 +2105,44 @@ export default function App() {
     }
   };
 
-  const handleDeleteMovie = async (id: number) => {
+  const handleToggleLockMovie = async (movie: any) => { // Khóa / mở khóa phim (chuyển status sang 'ended' để ẩn khỏi trang khách hàng hoặc mở lại 'now_showing')
+    const currentStatus = String(movie.status || '').toLowerCase();
+    const isLocked = currentStatus === 'ended' || currentStatus === 'locked';
+    const nextStatus = isLocked ? 'now_showing' : 'ended';
+    const actionLabel = isLocked ? 'Mở khóa phim' : 'Khóa phim';
+    const confirmText = isLocked
+      ? `Mở khóa phim "${movie.title}" để hiển thị lại trên trang khách hàng (trạng thái Đang chiếu)?`
+      : `Khóa phim "${movie.title}"? Phim sẽ bị ẩn hoàn toàn khỏi trang Website khách hàng.`;
+
+    requestSystemConfirmation(confirmText, async () => {
+      try {
+        const res = await fetch(`${API_BASE}?action=movies-toggle-lock&id=${movie.id}`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', 'X-TMS-User': currentUser?.username || 'admin_tong' },
+          body: JSON.stringify({ id: Number(movie.id), locked: !isLocked })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          const updatedStatus = String(data?.data?.status || nextStatus).toLowerCase();
+          setMoviesList(prev => prev.map(item => Number(item.id) === Number(movie.id) ? { ...item, status: updatedStatus } : item));
+          await loadMovies({ silent: true });
+          showSystemNotice(
+            data.message || (isLocked
+              ? `Đã mở khóa phim "${movie.title}" — phim đã hiển thị lại trên trang khách hàng.`
+              : `Đã khóa phim "${movie.title}" — phim đã được ẩn khỏi trang khách hàng.`),
+            'success'
+          );
+        } else {
+          showSystemNotice(data.message || `${actionLabel} thất bại.`, 'error');
+        }
+      } catch {
+        showSystemNotice('Lỗi kết nối cơ sở dữ liệu.', 'error');
+      }
+    }, actionLabel);
+  };
+
+  const handleDeleteMovie = async (id: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteMovie
     requestSystemConfirmation('Phim này sẽ bị xóa khỏi kho hệ thống. Vui lòng kiểm tra rằng phim không còn được sử dụng trong kế hoạch hoặc lịch chiếu.', async () => {
       try {
       const res = await fetch(`${API_BASE}?action=movies&id=${id}`, {
@@ -2120,7 +2163,7 @@ export default function App() {
     }, 'Xóa phim');
   };
 
-  const calculateScheduleEndTime = (startTime: string, movieId: number) => {
+  const calculateScheduleEndTime = (startTime: string, movieId: number) => { // Hàm xử lý sự kiện / nghiệp vụ: calculateScheduleEndTime
     const movie = scheduleMoviesList.find(item => Number(item.id) === Number(movieId));
     const duration = Math.max(1, Number(movie?.duration_minutes || 120));
     const date = new Date(`2000-01-01T${startTime}:00`);
@@ -2128,17 +2171,17 @@ export default function App() {
     return date.toTimeString().slice(0, 5);
   };
 
-  const scheduleTimeToMinutes = (value: string) => {
+  const scheduleTimeToMinutes = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: scheduleTimeToMinutes
     const parts = String(value || '00:00').split(':').map(Number);
     return (parts[0] || 0) * 60 + (parts[1] || 0);
   };
 
-  const scheduleMinutesToTime = (minutes: number) => {
+  const scheduleMinutesToTime = (minutes: number) => { // Hàm xử lý sự kiện / nghiệp vụ: scheduleMinutesToTime
     const safeMinutes = Math.max(0, Math.min(1439, minutes));
     return `${String(Math.floor(safeMinutes / 60)).padStart(2, '0')}:${String(safeMinutes % 60).padStart(2, '0')}`;
   };
 
-  const addAutomaticScheduleSlot = () => {
+  const addAutomaticScheduleSlot = () => { // Hàm xử lý sự kiện / nghiệp vụ: addAutomaticScheduleSlot
     const rooms = getScheduleScreens();
     const currentSlots = scheduleForm.time_slots;
     const usedRoomIds = new Set(currentSlots.map(slot => Number(slot.screen_id)).filter(Boolean));
@@ -2160,7 +2203,7 @@ export default function App() {
     setScheduleForm({ ...scheduleForm, time_slots:slots, screen_ids:Array.from(new Set(slots.map(item=>item.screen_id).filter(Boolean))) });
   };
 
-  const getScheduleMovieOptions = (showDate: string) => {
+  const getScheduleMovieOptions = (showDate: string) => { // Hàm xử lý sự kiện / nghiệp vụ: getScheduleMovieOptions
     const unique = new Map<number, ScheduleMovieItem>();
     scheduleMoviesList.forEach(movie => {
       const status = normalizeMovieStatus(movie.status);
@@ -2176,7 +2219,7 @@ export default function App() {
     return Array.from(unique.values()).sort((left, right) => left.title.localeCompare(right.title, 'vi'));
   };
 
-  const getScheduleScreens = () => {
+  const getScheduleScreens = () => { // Hàm xử lý sự kiện / nghiệp vụ: getScheduleScreens
     const baseScreens = currentUser?.role === 'super_admin'
       ? screensList.filter(screen => Number(screen.theater_id) === Number(scheduleTheaterFilter))
       : screensList;
@@ -2188,7 +2231,7 @@ export default function App() {
     return baseScreens;
   };
 
-  const applyScheduleDate = (showDate: string) => {
+  const applyScheduleDate = (showDate: string) => { // Hàm xử lý sự kiện / nghiệp vụ: applyScheduleDate
     setScheduleAutoPlan(null);
     setScheduleAutoRequest(null);
     setScheduleForm(previous => {
@@ -2204,7 +2247,7 @@ export default function App() {
     });
   };
 
-  const updateScheduleDatePart = (part: 'day' | 'month' | 'year', rawValue: number) => {
+  const updateScheduleDatePart = (part: 'day' | 'month' | 'year', rawValue: number) => { // Hàm xử lý sự kiện / nghiệp vụ: updateScheduleDatePart
     const values = scheduleForm.show_date.split('-').map(Number);
     let year = values[0] || Number(localIsoDate(1).slice(0, 4));
     let month = values[1] || 1;
@@ -2216,13 +2259,13 @@ export default function App() {
     applyScheduleDate(`${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`);
   };
 
-  const updateScheduleSlotStart = (slotKey: string, startTime: string) => {
+  const updateScheduleSlotStart = (slotKey: string, startTime: string) => { // Hàm xử lý sự kiện / nghiệp vụ: updateScheduleSlotStart
     scheduleSlotManuallyEdited.current[slotKey] = true;
     const slots = scheduleForm.time_slots.map(item => item.key === slotKey ? { ...item, start_time: startTime, end_time: calculateScheduleEndTime(startTime, scheduleForm.movie_id) } : item);
     setScheduleForm({ ...scheduleForm, time_slots: slots, start_time: slots[0].start_time, end_time: slots[0].end_time });
   };
 
-  const acceptScheduleSuggestion = (slotKey: string, suggestion: { start:string; end:string }) => {
+  const acceptScheduleSuggestion = (slotKey: string, suggestion: { start:string; end:string }) => { // Hàm xử lý sự kiện / nghiệp vụ: acceptScheduleSuggestion
     delete scheduleSlotManuallyEdited.current[slotKey];
     setScheduleForm(current => {
       const slots = current.time_slots.map(slot => slot.key === slotKey ? { ...slot, start_time:suggestion.start, end_time:suggestion.end } : slot);
@@ -2230,7 +2273,7 @@ export default function App() {
     });
   };
 
-  const suggestScheduleSlot = async (slotKey: string, screenId: number, showDate = scheduleForm.show_date, movieId = scheduleForm.movie_id) => {
+  const suggestScheduleSlot = async (slotKey: string, screenId: number, showDate = scheduleForm.show_date, movieId = scheduleForm.movie_id) => { // Hàm xử lý sự kiện / nghiệp vụ: suggestScheduleSlot
     if (!slotKey || !screenId || !movieId || !showDate) return;
     const slot = scheduleForm.time_slots.find(item => item.key === slotKey);
     if (!slot) return;
@@ -2272,7 +2315,7 @@ export default function App() {
     const availability = scheduleSlotAvailability[slot.key];
     return availability?.requested?.start === slot.start_time && Number(availability.screen?.id || 0) === Number(slot.screen_id) && !availability.requested.available;
   });
-  const openAutomaticScheduleRequest = async () => {
+  const openAutomaticScheduleRequest = async () => { // Hàm xử lý sự kiện / nghiệp vụ: openAutomaticScheduleRequest
     if (scheduleForm.id || scheduleAutoGenerating) return;
     const allocation = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleForm.movie_id) && Number(movie.theater_id) === Number(scheduleTheaterFilter || movie.theater_id) && Boolean(movie.allocation_id && movie.allocated_start_date && movie.allocated_end_date) && scheduleForm.show_date >= String(movie.allocated_start_date) && scheduleForm.show_date <= String(movie.allocated_end_date));
     if (!allocation || !scheduleForm.ticket_type_ids.length) {
@@ -2281,7 +2324,7 @@ export default function App() {
     }
     setScheduleAutoGenerating(true);
     try {
-      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,preview_only:true,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
+      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,preview_only:true,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể đọc chỉ tiêu xếp lịch.');
       const minimumAdditionalCount = Math.max(1, Number(result.data.minimum_additional_count || 1));
@@ -2291,7 +2334,7 @@ export default function App() {
       setSystemNotice({message:error instanceof Error?error.message:'Không thể đọc chỉ tiêu xếp lịch.',type:'error'});
     } finally { setScheduleAutoGenerating(false); }
   };
-  const generateAutomaticSchedule = async (additionalCount:number) => {
+  const generateAutomaticSchedule = async (additionalCount:number) => { // Hàm xử lý sự kiện / nghiệp vụ: generateAutomaticSchedule
     if (scheduleForm.id || scheduleAutoGenerating || !scheduleAutoRequest) return;
     const allocation = scheduleMoviesList.find(movie => Number(movie.id) === Number(scheduleAutoRequest.movie_id) && Number(movie.allocation_id) === Number(scheduleAutoRequest.allocation_id));
     if (!allocation) {
@@ -2305,7 +2348,7 @@ export default function App() {
     }
     setScheduleAutoGenerating(true);
     try {
-      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,additional_count:additionalCount,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})});
+      const response = await fetch(`${API_BASE}?action=schedule-auto`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-TMS-User':currentUser?.username||'admin_rap'},body:JSON.stringify({movie_id:Number(scheduleForm.movie_id),allocation_id:Number(allocation.allocation_id),show_date:scheduleForm.show_date,ticket_type_ids:scheduleForm.ticket_type_ids,additional_count:additionalCount,theater_id:currentUser?.role==='super_admin'?scheduleTheaterFilter:undefined})}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success || !Array.isArray(result.data?.slots)) throw new Error(result.message || 'Không thể xếp lịch tự động.');
       const generatedSlots = result.data.slots.map((slot:any,index:number)=>({key:`auto-${Date.now()}-${index}`,screen_id:Number(slot.screen_id),start_time:String(slot.start_time).slice(0,5),end_time:String(slot.end_time).slice(0,5)}));
@@ -2320,7 +2363,7 @@ export default function App() {
       setSystemNotice({message:error instanceof Error?error.message:'Không thể xếp lịch tự động.',type:'error'});
     } finally { setScheduleAutoGenerating(false); }
   };
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!showScheduleModal) {
       scheduleSlotManuallyEdited.current = {};
       scheduleAvailabilitySequence.current = {};
@@ -2329,12 +2372,12 @@ export default function App() {
       setScheduleAutoPlan(null);
     }
   }, [showScheduleModal]);
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!showScheduleModal || !scheduleForm.movie_id || !scheduleForm.show_date) return;
     scheduleForm.time_slots.filter(slot => Number(slot.screen_id) > 0).forEach(slot => { void suggestScheduleSlot(slot.key, Number(slot.screen_id), scheduleForm.show_date, scheduleForm.movie_id); });
   }, [showScheduleModal, scheduleForm.id, scheduleForm.movie_id, scheduleForm.show_date, scheduleSlotSignature]);
 
-  const openNewSchedule = (preferredMovieId = 0) => {
+  const openNewSchedule = (preferredMovieId = 0) => { // Hàm xử lý sự kiện / nghiệp vụ: openNewSchedule
     if (currentUser?.role === 'super_admin' && scheduleTheaterFilter <= 0) {
       setSystemNotice({ message:'Vui lòng chọn rạp trước khi tạo suất chiếu.', type:'warning' });
       return;
@@ -2374,7 +2417,7 @@ export default function App() {
     setShowScheduleModal(true);
   };
 
-  const openScheduleForAllocation = (allocation: MovieAllocation) => {
+  const openScheduleForAllocation = (allocation: MovieAllocation) => { // Hàm xử lý sự kiện / nghiệp vụ: openScheduleForAllocation
     const preferredDate = localIsoDate();
     const showDate = preferredDate < allocation.allocated_start_date
       ? allocation.allocated_start_date
@@ -2436,7 +2479,7 @@ export default function App() {
     setShowScheduleModal(true);
   };
 
-  const handleSaveSchedule = async (e: FormEvent) => {
+  const handleSaveSchedule = async (e: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveSchedule
     e.preventDefault();
     if (scheduleAutoGenerating) {
       setSystemNotice({message:'Vui lòng đợi hệ thống hoàn tất xếp lịch trước khi tạo suất chiếu.',type:'warning'});
@@ -2530,7 +2573,7 @@ export default function App() {
     }
   };
 
-  const deleteSchedules = async (ids: number[]) => {
+  const deleteSchedules = async (ids: number[]) => { // Hàm xử lý sự kiện / nghiệp vụ: deleteSchedules
     const response = await fetch(`${API_BASE}?action=schedules`, {
       method: 'DELETE',
       credentials: 'include',
@@ -2546,7 +2589,7 @@ export default function App() {
     return result;
   };
 
-  const reconcileDeletedSchedules = async (result: any, fallbackIds: number[]) => {
+  const reconcileDeletedSchedules = async (result: any, fallbackIds: number[]) => { // Hàm xử lý sự kiện / nghiệp vụ: reconcileDeletedSchedules
     const deletedIds = Array.isArray(result.data?.deleted_ids) ? result.data.deleted_ids.map(Number) : fallbackIds;
     const alreadyMissingIds = Array.isArray(result.data?.already_missing_ids) ? result.data.already_missing_ids.map(Number) : [];
     const deletedSet = new Set<number>([...deletedIds, ...alreadyMissingIds]);
@@ -2560,7 +2603,7 @@ export default function App() {
     else setSystemNotice({ message: `${result.message} Danh sách đã được cập nhật cục bộ; hãy bấm Làm mới khi kết nối ổn định.`, type: 'warning' });
   };
 
-  const handleScheduleDeleteError = async (error: unknown) => {
+  const handleScheduleDeleteError = async (error: unknown) => { // Hàm xử lý sự kiện / nghiệp vụ: handleScheduleDeleteError
     const deleteError = error as ScheduleDeleteError;
     if (deleteError.blockedIds?.length) {
       const blockedSet = new Set(deleteError.blockedIds);
@@ -2575,7 +2618,7 @@ export default function App() {
     setSystemNotice({ message: error instanceof Error ? error.message : 'Lỗi kết nối cơ sở dữ liệu.', type: deleteError.blockedIds?.length ? 'warning' : 'error' });
   };
 
-  const handleDeleteSchedule = async (id: number) => {
+  const handleDeleteSchedule = async (id: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteSchedule
     requestSystemConfirmation('Suất chiếu chưa bắt đầu sẽ bị xóa khỏi aurora_db và không còn hiển thị trên website khách hàng.', async () => {
       setScheduleBulkDeleting(true);
       try {
@@ -2589,7 +2632,7 @@ export default function App() {
     }, 'Xóa suất chiếu', 'Xác nhận xóa suất chiếu');
   };
 
-  const handleDeleteSelectedSchedules = () => {
+  const handleDeleteSelectedSchedules = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteSelectedSchedules
     const ids = [...selectedScheduleIds];
     if (!ids.length || scheduleBulkDeleting) return;
     requestSystemConfirmation(
@@ -2611,7 +2654,7 @@ export default function App() {
   };
 
   // -------- LOGIN --------
-  const handleLogin = async (e: FormEvent) => {
+  const handleLogin = async (e: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleLogin
     e.preventDefault();
     setErrorMsg('');
     const u = username.trim();
@@ -2619,7 +2662,7 @@ export default function App() {
     if (!u || !p) { setErrorMsg('Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.'); return; }
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE}?action=login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) });
+      const res = await fetch(`${API_BASE}?action=login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: u, password: p }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await res.json();
       if (result.success && result.data?.user) {
         const user = result.data.user;
@@ -2635,7 +2678,7 @@ export default function App() {
     } finally { setIsLoading(false); }
   };
 
-  const handleLogout = async () => {
+  const handleLogout = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleLogout
     try { await fetch(`${API_BASE}?action=logout`, { credentials: 'include' }); } catch { /* ignore */ }
     window.sessionStorage.removeItem('aurora_tms_username');
     if (currentUser) window.sessionStorage.removeItem(tmsViewStorageKey(currentUser));
@@ -2646,7 +2689,7 @@ export default function App() {
   };
 
   // -------- PERMISSIONS HANDLERS --------
-  const handleSaveUser = async (e: FormEvent) => {
+  const handleSaveUser = async (e: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveUser
     e.preventDefault();
     setUserModalError('');
     if (currentUser?.role !== 'super_admin') { setUserModalError('Chỉ Quản lý tổng mới có quyền quản lý tài khoản.'); return; }
@@ -2659,7 +2702,7 @@ export default function App() {
     if (userForm.system === 'ems' && !userForm.department.trim()) { setUserModalError('Vui lòng nhập phòng ban của Quản lý nhân sự EMS.'); return; }
     setUserSaving(true);
     try {
-      const res = await fetch(`${API_BASE}?action=users`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(userForm) });
+      const res = await fetch(`${API_BASE}?action=users`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(userForm) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.message || 'Không thể lưu tài khoản.');
       setShowUserModal(false); showSystemNotice(data.message || 'Đã lưu tài khoản vào Aurora DB.'); loadUsers();
@@ -2667,19 +2710,19 @@ export default function App() {
     finally { setUserSaving(false); }
   };
 
-  const toggleUserStatus = async (u: TMSUser) => {
+  const toggleUserStatus = async (u: TMSUser) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleUserStatus
     if (currentUser?.role !== 'super_admin') { alert('Chỉ Quản lý tổng mới có quyền này!'); return; }
     if (Number(currentUser?.id) === Number(u.id) && u.status === 'active') { setSystemNotice({ message: 'Bạn không thể tự khóa tài khoản đang đăng nhập.', type: 'warning' }); return; }
     try {
       const status = u.status === 'active' ? 'locked' : 'active';
-      const response = await fetch(`${API_BASE}?action=users`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...u, status, password: '' }) });
+      const response = await fetch(`${API_BASE}?action=users`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...u, status, password: '' }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể cập nhật trạng thái tài khoản.');
       showSystemNotice(result.message); loadUsers();
     } catch (error) { setSystemNotice({ message: error instanceof Error ? error.message : 'Không thể cập nhật trạng thái tài khoản.', type: 'error' }); }
   };
 
-  const toggleIdentityStatus = (account: IdentityAccount) => {
+  const toggleIdentityStatus = (account: IdentityAccount) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleIdentityStatus
     if (currentUser?.role !== 'super_admin') { setSystemNotice({ message:'Chỉ Quản lý tổng mới có quyền thay đổi trạng thái tài khoản.', type:'warning' }); return; }
     if (Number(account.manageable) !== 1) { setSystemNotice({ message:'Tài khoản này ở chế độ chỉ xem và được cố định tại hệ thống nguồn.', type:'warning' }); return; }
     if (account.system === 'tms' && Number(currentUser.id) === Number(account.id) && account.status === 'active') { setSystemNotice({ message:'Bạn không thể tự khóa tài khoản đang đăng nhập.', type:'warning' }); return; }
@@ -2689,7 +2732,7 @@ export default function App() {
       `${actionName} cho “${account.full_name}” trong phân hệ ${account.system_label}? Thay đổi sẽ được lưu vào aurora_db và ghi nhận trong Audit Log.`,
       async () => {
         try {
-          const response = await fetch(`${API_BASE}?action=identity-status`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ system:account.system, id:account.id, status:nextStatus }) });
+          const response = await fetch(`${API_BASE}?action=identity-status`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ system:account.system, id:account.id, status:nextStatus }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
           const result = await response.json();
           if (!response.ok || !result.success) throw new Error(result.message || 'Không thể cập nhật trạng thái tài khoản.');
           showSystemNotice(result.message || 'Đã cập nhật trạng thái tài khoản.');
@@ -2701,7 +2744,7 @@ export default function App() {
     );
   };
 
-  const deleteUserAccount = (u: TMSUser) => {
+  const deleteUserAccount = (u: TMSUser) => { // Hàm xử lý sự kiện / nghiệp vụ: deleteUserAccount
     if (currentUser?.role !== 'super_admin') { setSystemNotice({ message: 'Chỉ Quản lý tổng mới có quyền xóa tài khoản TMS.', type: 'warning' }); return; }
     if (Number(currentUser?.id) === Number(u.id)) { setSystemNotice({ message: 'Bạn không thể tự xóa tài khoản đang đăng nhập.', type: 'warning' }); return; }
     requestSystemConfirmation(
@@ -2851,7 +2894,7 @@ export default function App() {
   // ============================================================
 
   // -------- VIEWS --------
-  const renderExecutiveDashboard = () => {
+  const renderExecutiveDashboard = () => { // Hàm xử lý sự kiện / nghiệp vụ: renderExecutiveDashboard
     const data = dashboardData;
     if (dashboardLoading && !data) {
       return <div className="dashboard-loading"><div className="dashboard-loading-mark" /><div><b>Đang đồng bộ dữ liệu vận hành</b><span>Đọc số liệu mới nhất từ Aurora DB…</span></div></div>;
@@ -2941,7 +2984,7 @@ export default function App() {
     </div>;
   };
 
-  const renderContent = () => {
+  const renderContent = () => { // Hàm xử lý sự kiện / nghiệp vụ: renderContent
     const a = active;
 
     const requiredModule = rbacModuleForView(a, role);
@@ -3312,6 +3355,7 @@ export default function App() {
                       <button
                         className="tms-btn tms-btn-outline"
                         style={{ padding: '4px 8px' }}
+                        title="Chỉnh sửa phim"
                         onClick={() => {
                           setMovieForm({
                             ...EMPTY_MOVIE_FORM,
@@ -3329,7 +3373,21 @@ export default function App() {
                       </button>
                       <button
                         className="tms-btn tms-btn-outline"
+                        style={{
+                          padding: '4px 8px',
+                          color: String(m.status || '').toLowerCase() === 'ended' ? '#15803d' : '#d97706',
+                          borderColor: String(m.status || '').toLowerCase() === 'ended' ? '#86efac' : '#fcd34d',
+                          background: String(m.status || '').toLowerCase() === 'ended' ? '#f0fdf4' : '#fffbeb'
+                        }}
+                        title={String(m.status || '').toLowerCase() === 'ended' ? 'Mở khóa phim (hiện lại trên trang khách hàng)' : 'Khóa phim (ẩn khỏi trang khách hàng)'}
+                        onClick={() => handleToggleLockMovie(m)}
+                      >
+                        {String(m.status || '').toLowerCase() === 'ended' ? <Unlock size={13} /> : <Lock size={13} />}
+                      </button>
+                      <button
+                        className="tms-btn tms-btn-outline"
                         style={{ padding: '4px 8px', color: '#dc2626' }}
+                        title="Xóa phim"
                         onClick={() => handleDeleteMovie(m.id)}
                       >
                         <Trash2 size={13} />
@@ -3391,7 +3449,7 @@ export default function App() {
         { id:'history', label:'Lịch sử', count:summary.finished },
         { id:'all', label:'Tất cả' },
       ];
-      const formatScheduleDay = (value:string) => {
+      const formatScheduleDay = (value:string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatScheduleDay
         const parts = value.split('-').map(Number);
         if (parts.length !== 3) return { date:value, weekday:'' };
         const date = new Date(parts[0], parts[1] - 1, parts[2]);
@@ -3408,14 +3466,14 @@ export default function App() {
         return map;
       }, new Map<number, ScheduleMovieItem>()).values());
       const selectedScheduleMovie = movieCards.find(movie => Number(movie.id) === Number(scheduleMovieId));
-      const chooseScheduleMovie = (movieId:number) => {
+      const chooseScheduleMovie = (movieId:number) => { // Hàm xử lý sự kiện / nghiệp vụ: chooseScheduleMovie
         setScheduleMovieId(movieId); setSchedulePage(1); setScheduleView('active'); setScheduleDateFilter(''); setScheduleStatusFilter('all'); setScheduleSearch(''); setSelectedScheduleIds([]);
       };
-      const chooseScheduleTheater = (theaterId:number) => {
+      const chooseScheduleTheater = (theaterId:number) => { // Hàm xử lý sự kiện / nghiệp vụ: chooseScheduleTheater
         setScheduleTheaterFilter(theaterId); setScheduleMovieId(0); setSchedulePage(1); setScheduleSearch(''); setSchedulesList([]); setSelectedScheduleIds([]);
         void loadScheduleMovies(theaterId);
       };
-      const changeScheduleTheater = () => {
+      const changeScheduleTheater = () => { // Hàm xử lý sự kiện / nghiệp vụ: changeScheduleTheater
         setScheduleTheaterFilter(0); setScheduleMovieId(0); setScheduleMoviesList([]); setSchedulesList([]); setScheduleSearch(''); setSelectedScheduleIds([]);
       };
       if (isSystemSchedule && !scheduleTheaterFilter) return <div className="schedule-theater-hub">

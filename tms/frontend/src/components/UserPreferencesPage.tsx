@@ -1,5 +1,11 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {Accessibility,Bell,Check,ChevronDown,Download,Eye,LayoutDashboard,LoaderCircle,MonitorCog,Navigation,Palette,PanelLeft,PanelRight,RotateCcw,Save,Search,Settings2,Sparkles,TableProperties,Upload,UserCog} from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/UserPreferencesPage.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import {useEffect,useMemo,useRef,useState} from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import {Accessibility,Bell,Check,ChevronDown,Download,Eye,LayoutDashboard,LoaderCircle,MonitorCog,Navigation,Palette,PanelLeft,PanelRight,RotateCcw,Save,Search,Settings2,Sparkles,TableProperties,Upload,UserCog} from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './UserPreferencesPage.css';
 
 export type TmsPreferences={
@@ -17,14 +23,14 @@ const IDS:SectionId[]=['general','navigation','appearance','content','notificati
 const BACKGROUNDS=[['cloud','Mây sáng','#f4f7fb','#fff'],['paper','Trắng tinh','#fff','#f8fafc'],['warm','Ấm áp','#fbf7ef','#fffdf8'],['mist','Xanh sương','#edf4fa','#f8fbfe'],['midnight','Đêm xanh','#111c2d','#17263b']] as const;
 const ACCENTS=[['aurora','Aurora Gold','#f4c04a'],['blue','Ocean Blue','#3478d4'],['emerald','Emerald','#22a874'],['violet','Violet','#8064d9'],['rose','Rose','#d85e7f']] as const;
 
-export default function UserPreferencesPage({apiBase,value,onPreview,onSaved,notify,onOpenProfile}:Props){
+export default function UserPreferencesPage({apiBase,value,onPreview,onSaved,notify,onOpenProfile}:Props){ // Hàm xử lý nghiệp vụ: UserPreferencesPage
  const [saved,setSaved]=useState(value),[draft,setDraft]=useState(value),[open,setOpen]=useState<Set<SectionId>>(new Set(['general']));
- const [query,setQuery]=useState(''),[saving,setSaving]=useState(false),[resetting,setResetting]=useState(false),[error,setError]=useState('');
+ const [query,setQuery]=useState(''),[saving,setSaving]=useState(false),[resetting,setResetting]=useState(false),[error,setError]=useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
  const fileRef=useRef<HTMLInputElement>(null),dirty=useMemo(()=>JSON.stringify(draft)!==JSON.stringify(saved),[draft,saved]);
- useEffect(()=>{if(!dirty){setSaved(value);setDraft(value)}},[value,dirty]);
+ useEffect(()=>{if(!dirty){setSaved(value);setDraft(value)}},[value,dirty]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
  const update=<K extends keyof TmsPreferences>(key:K,next:TmsPreferences[K])=>{const p={...draft,[key]:next};setDraft(p);onPreview(p);setError('')};
- const save=async()=>{setSaving(true);setError('');try{const r=await fetch(`${apiBase}?action=user-preferences`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({preferences:draft})}),j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);const p={...DEFAULT_TMS_PREFERENCES,...j.data.preferences};setSaved(p);setDraft(p);onSaved(p);notify(j.message)}catch(e){setError(e instanceof Error?e.message:'Không thể lưu cài đặt.')}finally{setSaving(false)}};
- const reset=async()=>{setResetting(true);setError('');try{const r=await fetch(`${apiBase}?action=user-preferences`,{method:'DELETE',credentials:'include'}),j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);const p={...DEFAULT_TMS_PREFERENCES,...j.data.preferences};setSaved(p);setDraft(p);onSaved(p);notify(j.message)}catch(e){setError(e instanceof Error?e.message:'Không thể khôi phục mặc định.')}finally{setResetting(false)}};
+ const save=async()=>{setSaving(true);setError('');try{const r=await fetch(`${apiBase}?action=user-preferences`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({preferences:draft})}),j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);const p={...DEFAULT_TMS_PREFERENCES,...j.data.preferences};setSaved(p);setDraft(p);onSaved(p);notify(j.message)}catch(e){setError(e instanceof Error?e.message:'Không thể lưu cài đặt.')}finally{setSaving(false)}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
+ const reset=async()=>{setResetting(true);setError('');try{const r=await fetch(`${apiBase}?action=user-preferences`,{method:'DELETE',credentials:'include'}),j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);const p={...DEFAULT_TMS_PREFERENCES,...j.data.preferences};setSaved(p);setDraft(p);onSaved(p);notify(j.message)}catch(e){setError(e instanceof Error?e.message:'Không thể khôi phục mặc định.')}finally{setResetting(false)}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
  const exportData=()=>{const blob=new Blob([JSON.stringify({application:'Aurora Cinema TMS',version:1,preferences:draft},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`aurora-tms-settings-${new Date().toISOString().slice(0,10)}.json`;a.click();URL.revokeObjectURL(url);notify('Đã xuất bộ cài đặt cá nhân.')};
  const importData=async(file?:File)=>{if(!file)return;try{const raw=JSON.parse(await file.text()),source=raw?.preferences||raw;if(!source||typeof source!=='object')throw new Error();const data=Object.fromEntries(Object.entries(source).filter(([k])=>k in DEFAULT_TMS_PREFERENCES)),p={...draft,...data} as TmsPreferences;setDraft(p);onPreview(p);setOpen(new Set(IDS));notify('Đã nhập để xem trước. Hãy kiểm tra và lưu cài đặt.')}catch{setError('Tệp JSON không đúng định dạng cài đặt Aurora TMS.')}finally{if(fileRef.current)fileRef.current.value=''}};
  const toggle=(key:BoolKey,label:string,desc:string)=><div className="preference-toggle"><div><b>{label}</b><span>{desc}</span></div><button type="button" role="switch" aria-label={label} aria-checked={draft[key]} className={draft[key]?'on':''} onClick={()=>update(key,!draft[key])}><i/></button></div>;

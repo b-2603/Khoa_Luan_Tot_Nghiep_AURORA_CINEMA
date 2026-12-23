@@ -1,5 +1,11 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { User, Attendance, AttendanceException, Shift } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/StaffPersonalPayrollPanel.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useMemo, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Attendance, AttendanceException, Shift } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import {
   generateMonthlyPayroll,
   formatCurrencyVND,
@@ -7,7 +13,7 @@ import {
   saveEmployeePayrollStatus,
   PayrollStatus,
 } from '../services/payrollService';
-import { fetchMonthlyPayrollsApi, SyncedPayrollRecord } from '../services/apiClient';
+import { fetchMonthlyPayrollsApi, SyncedPayrollRecord } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   Wallet,
   ChevronLeft,
@@ -21,7 +27,7 @@ import {
   CheckCircle2,
   Moon,
 } from 'lucide-react';
-import { formatDateDMY } from '../utils/dateUtils';
+import { formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 interface StaffPersonalPayrollPanelProps {
   currentUser: User;
@@ -43,13 +49,13 @@ export const StaffPersonalPayrollPanel: React.FC<StaffPersonalPayrollPanelProps>
   exceptions,
 }) => {
   const now = new Date();
-  const [selectedMonth, setSelectedMonth] = useState<string>(
+  const [selectedMonth, setSelectedMonth] = useState<string>( // State lưu trạng thái "selectedMonth" hiển thị và cập nhật trên giao diện
     `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
   );
-  const [syncVersion, setSyncVersion] = useState(0);
+  const [syncVersion, setSyncVersion] = useState(0); // State lưu trạng thái "syncVersion" hiển thị và cập nhật trên giao diện
   const [syncedRecord, setSyncedRecord] = useState<SyncedPayrollRecord | null>(null);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetchMonthlyPayrollsApi(selectedMonth)
       .then((rows) => {
@@ -69,13 +75,13 @@ export const StaffPersonalPayrollPanel: React.FC<StaffPersonalPayrollPanelProps>
     };
   }, [selectedMonth, currentUser.id]);
 
-  const changeMonth = (delta: number) => {
+  const changeMonth = (delta: number) => { // Hàm xử lý sự kiện / nghiệp vụ: changeMonth
     const [y, m] = selectedMonth.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
     setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
   };
 
-  const summary = useMemo(
+  const summary = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "summary" để tối ưu tốc độ render
     () => generateMonthlyPayroll(selectedMonth, [currentUser], attendances, shifts, exceptions),
     [selectedMonth, currentUser, attendances, shifts, exceptions, syncVersion]
   );

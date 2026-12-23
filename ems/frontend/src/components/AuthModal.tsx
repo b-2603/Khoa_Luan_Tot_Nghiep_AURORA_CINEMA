@@ -1,7 +1,13 @@
-import React, { useState } from 'react';
-import { User, Department, Role } from '../types';
-import { getUsers, addUser, setCurrentUser } from '../services/storage';
-import { X, UserPlus, LogIn, Mail, Lock, User as UserIcon, Phone, Building, CheckCircle2 } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/AuthModal.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Department, Role } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getUsers, addUser, setCurrentUser } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { X, UserPlus, LogIn, Mail, Lock, User as UserIcon, Phone, Building, CheckCircle2 } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -10,21 +16,21 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSuccess }) => {
-  const [isRegisterMode, setIsRegisterMode] = useState(false);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [name, setName] = useState('');
-  const [phone, setPhone] = useState('');
+  const [isRegisterMode, setIsRegisterMode] = useState(false); // State lưu trạng thái "isRegisterMode" hiển thị và cập nhật trên giao diện
+  const [email, setEmail] = useState(''); // State lưu trạng thái "email" hiển thị và cập nhật trên giao diện
+  const [password, setPassword] = useState(''); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [name, setName] = useState(''); // State lưu trạng thái "name" hiển thị và cập nhật trên giao diện
+  const [phone, setPhone] = useState(''); // State lưu trạng thái "phone" hiển thị và cập nhật trên giao diện
   const [department, setDepartment] = useState<Department>('Vé & Chăm sóc Khách hàng');
   const [role, setRole] = useState<Role>('staff');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState(''); // State lưu trạng thái "errorMsg" hiển thị và cập nhật trên giao diện
+  const [successMsg, setSuccessMsg] = useState(''); // State lưu trạng thái "successMsg" hiển thị và cập nhật trên giao diện
 
   if (!isOpen) return null;
 
   const users = getUsers();
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleLogin
     e.preventDefault();
     setErrorMsg('');
 
@@ -38,7 +44,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSu
     }
   };
 
-  const handleRegister = (e: React.FormEvent) => {
+  const handleRegister = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleRegister
     e.preventDefault();
     setErrorMsg('');
 
@@ -75,7 +81,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSu
     }, 1200);
   };
 
-  const handleGoogleLogin = () => {
+  const handleGoogleLogin = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleGoogleLogin
     const googleUser = users.find(u => u.email.includes('minh')) || users[0];
     const created: User = {
       id: `usr-google-${Date.now()}`,
@@ -97,7 +103,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onLoginSu
     onClose();
   };
 
-  const handleFacebookLogin = () => {
+  const handleFacebookLogin = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleFacebookLogin
     const fbUser: User = {
       id: `usr-fb-${Date.now()}`,
       staffCode: '0919999999',

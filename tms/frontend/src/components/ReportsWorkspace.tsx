@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/ReportsWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, movies, theaters, screens, promotions, products
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC)
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   BarChart3, Building2, CalendarRange, ChevronDown, CircleDollarSign,
   CreditCard, Database, Download, FileText, Film, Package, Percent, Receipt,
   RefreshCw, RotateCcw, Search, ShoppingBasket, SlidersHorizontal, Ticket, TrendingDown, TrendingUp, Users, WalletCards, Warehouse, X
 } from 'lucide-react';
-import { formatVietnameseDate, VietnameseDateInput } from './VietnameseDateInput';
+import { formatVietnameseDate, VietnameseDateInput } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './ReportsWorkspace.css';
 
 type TabKey = 'overview' | 'theaters' | 'movies' | 'trends' | 'showtimes' | 'channels' | 'fnb' | 'products' | 'modifiers' | 'inventory' | 'transactions' | 'reconciliation' | 'promotions' | 'employees' | 'feedback';
@@ -44,7 +50,7 @@ type ReportsData = {
 
 const money = (value: any) => `${Number(value || 0).toLocaleString('vi-VN')} đ`;
 const number = (value: any) => Number(value || 0).toLocaleString('vi-VN');
-const compactMoney = (value: any) => {
+const compactMoney = (value: any) => { // Hàm xử lý sự kiện / nghiệp vụ: compactMoney
   const amount = Number(value || 0);
   if (amount >= 1_000_000_000) return `${(amount / 1_000_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tỷ`;
   if (amount >= 1_000_000) return `${(amount / 1_000_000).toLocaleString('vi-VN', { maximumFractionDigits: 1 })} tr`;
@@ -56,7 +62,7 @@ const localIsoDate = (date = new Date()) => {
   return copy.toISOString().slice(0, 10);
 };
 const firstDayOfMonth = () => `${localIsoDate().slice(0, 8)}01`;
-const formatDateTime = (value: string) => {
+const formatDateTime = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatDateTime
   if (!value) return '—';
   const parsed = new Date(value.replace(' ', 'T'));
   return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -67,32 +73,32 @@ const escapeHtml = (value: any) => String(value ?? '—').replace(/[&<>'"]/g, ch
 const escapeXml = (value: any) => String(value ?? '').replace(/[&<>'"]/g, character => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&apos;', '"':'&quot;' }[character] || character));
 
 function changeClass(value: any) { return Number(value || 0) > 0 ? 'positive' : Number(value || 0) < 0 ? 'negative' : 'neutral'; }
-function ChangeBadge({ value, suffix = '%' }: { value: any; suffix?: string }) {
+function ChangeBadge({ value, suffix = '%' }: { value: any; suffix?: string }) { // Hàm xử lý nghiệp vụ: ChangeBadge
   const numeric = Number(value || 0);
   return <span className={`reports-change ${changeClass(numeric)}`}>{numeric > 0 ? <TrendingUp/> : numeric < 0 ? <TrendingDown/> : null}{numeric > 0 ? '+' : ''}{numeric.toLocaleString('vi-VN')}{suffix}</span>;
 }
 
-export default function ReportsWorkspace({ apiBase, role, notify, initialReport, canExport }: {
+export default function ReportsWorkspace({ apiBase, role, notify, initialReport, canExport }: { // Hàm xử lý nghiệp vụ: ReportsWorkspace
   apiBase: string; role: string; notify: (message: string) => void; initialReport?: TabKey; canExport: boolean;
 }) {
   const [activeTab, setActiveTab] = useState<TabKey>(initialReport ?? (role === 'supervisor' ? 'showtimes' : 'overview'));
   const reportRequest = useRef<AbortController>();
-  const [from, setFrom] = useState(firstDayOfMonth);
-  const [to, setTo] = useState(localIsoDate);
-  const [theaterId, setTheaterId] = useState(0);
-  const [channel, setChannel] = useState('all');
-  const [groupBy, setGroupBy] = useState('day');
-  const [movieId, setMovieId] = useState(0);
-  const [screenId, setScreenId] = useState(0);
-  const [employeeId, setEmployeeId] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState('ALL');
-  const [recordStatus, setRecordStatus] = useState('ALL');
-  const [category, setCategory] = useState('all');
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [from, setFrom] = useState(firstDayOfMonth); // State lưu trạng thái "from" hiển thị và cập nhật trên giao diện
+  const [to, setTo] = useState(localIsoDate); // State lưu trạng thái "to" hiển thị và cập nhật trên giao diện
+  const [theaterId, setTheaterId] = useState(0); // State lưu trạng thái "theaterId" hiển thị và cập nhật trên giao diện
+  const [channel, setChannel] = useState('all'); // State lưu trạng thái "channel" hiển thị và cập nhật trên giao diện
+  const [groupBy, setGroupBy] = useState('day'); // State lưu trạng thái "groupBy" hiển thị và cập nhật trên giao diện
+  const [movieId, setMovieId] = useState(0); // State lưu trạng thái "movieId" hiển thị và cập nhật trên giao diện
+  const [screenId, setScreenId] = useState(0); // State lưu trạng thái "screenId" hiển thị và cập nhật trên giao diện
+  const [employeeId, setEmployeeId] = useState(0); // State lưu trạng thái "employeeId" hiển thị và cập nhật trên giao diện
+  const [paymentMethod, setPaymentMethod] = useState('ALL'); // State lưu trạng thái "paymentMethod" hiển thị và cập nhật trên giao diện
+  const [recordStatus, setRecordStatus] = useState('ALL'); // State lưu trạng thái "recordStatus" hiển thị và cập nhật trên giao diện
+  const [category, setCategory] = useState('all'); // State lưu trạng thái "category" hiển thị và cập nhật trên giao diện
+  const [advancedOpen, setAdvancedOpen] = useState(false); // State lưu trạng thái "advancedOpen" hiển thị và cập nhật trên giao diện
   const [data, setData] = useState<ReportsData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null);
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [exporting, setExporting] = useState<'pdf' | 'excel' | null>(null); // State lưu trạng thái "exporting" hiển thị và cập nhật trên giao diện
 
   type FilterValues = { from: string; to: string; theaterId: number; report: TabKey; channel: string; groupBy: string; movieId: number; screenId: number; employeeId: number; paymentMethod: string; recordStatus: string; category: string };
   const load = async (overrides: Partial<FilterValues> = {}) => {
@@ -108,7 +114,7 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
       if (next.movieId > 0) params.set('movie_id', String(next.movieId));
       if (next.screenId > 0) params.set('screen_id', String(next.screenId));
       if (next.employeeId > 0) params.set('employee_id', String(next.employeeId));
-      const response = await fetch(`${apiBase}?${params.toString()}`, { credentials: 'include', cache: 'no-store', signal: request.signal });
+      const response = await fetch(`${apiBase}?${params.toString()}`, { credentials: 'include', cache: 'no-store', signal: request.signal }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (request.signal.aborted) return;
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải dữ liệu báo cáo.');
@@ -120,9 +126,9 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
     } finally { if (!request.signal.aborted) setLoading(false); }
   };
 
-  useEffect(() => { void load(); return () => reportRequest.current?.abort(); }, []);
+  useEffect(() => { void load(); return () => reportRequest.current?.abort(); }, []); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  const daily = useMemo(() => {
+  const daily = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "daily" để tối ưu tốc độ render
     if (!data) return [] as Row[];
     if (data.filters.group_by !== 'day') return data.trend;
     const lookup = new Map(data.trend.map(item => [item.report_date, item]));
@@ -137,7 +143,7 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
     return rows;
   }, [data]);
 
-  const applyPreset = (preset: 'today' | 'yesterday' | '7days' | '30days' | 'week' | 'month' | 'last_month' | 'quarter' | 'year') => {
+  const applyPreset = (preset: 'today' | 'yesterday' | '7days' | '30days' | 'week' | 'month' | 'last_month' | 'quarter' | 'year') => { // Hàm xử lý sự kiện / nghiệp vụ: applyPreset
     const now = new Date(); let start = new Date(now); let end = new Date(now);
     if (preset === 'yesterday') { start.setDate(start.getDate() - 1); end = new Date(start); }
     if (preset === '7days') start.setDate(start.getDate() - 6);
@@ -152,14 +158,14 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
 
   const selectReport = (key: TabKey) => { const nextChannel = ['overview','theaters','trends','channels','fnb','products','transactions','promotions'].includes(key) ? channel : 'all'; const nextGroupBy = ['overview','trends'].includes(key) ? groupBy : 'day'; setActiveTab(key); setAdvancedOpen(false); setChannel(nextChannel); setGroupBy(nextGroupBy); setMovieId(0); setScreenId(0); setEmployeeId(0); setPaymentMethod('ALL'); setRecordStatus('ALL'); setCategory('all'); void load({ report: key, channel: nextChannel, groupBy: nextGroupBy, movieId: 0, screenId: 0, employeeId: 0, paymentMethod: 'ALL', recordStatus: 'ALL', category: 'all' }); };
   const resetFilters = () => { const nextFrom = firstDayOfMonth(), nextTo = localIsoDate(), nextTheaterId = role === 'cinema_admin' || role === 'supervisor' ? theaterId : 0; setFrom(nextFrom); setTo(nextTo); setTheaterId(nextTheaterId); setChannel('all'); setGroupBy('day'); setMovieId(0); setScreenId(0); setEmployeeId(0); setPaymentMethod('ALL'); setRecordStatus('ALL'); setCategory('all'); void load({ from: nextFrom, to: nextTo, theaterId: nextTheaterId, channel: 'all', groupBy: 'day', movieId: 0, screenId: 0, employeeId: 0, paymentMethod: 'ALL', recordStatus: 'ALL', category: 'all' }); };
-  const logReportExport = async (format: 'pdf'|'excel', rowCount: number) => {
+  const logReportExport = async (format: 'pdf'|'excel', rowCount: number) => { // Hàm xử lý sự kiện / nghiệp vụ: logReportExport
     if (!data) return;
-    const response = await fetch(`${apiBase}?action=report-export`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...data.filters, report:data.selected_report, format, row_count:rowCount }) });
+    const response = await fetch(`${apiBase}?action=report-export`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ ...data.filters, report:data.selected_report, format, row_count:rowCount }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.message || 'Không thể ghi nhật ký xuất báo cáo.');
   };
 
-  const exportExcel = async () => {
+  const exportExcel = async () => { // Hàm xử lý sự kiện / nghiệp vụ: exportExcel
     if (!data || !canExport || data.selected_report !== activeTab || error) return;
     setExporting('excel');
     try {
@@ -179,7 +185,7 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
     } finally { setExporting(null); }
   };
 
-  const exportPdf = async () => {
+  const exportPdf = async () => { // Hàm xử lý sự kiện / nghiệp vụ: exportPdf
     if (!data || !canExport || data.selected_report !== activeTab || error) return;
     const popup = window.open('', '_blank', 'width=1200,height=820');
     if (!popup) { notify('Trình duyệt đang chặn cửa sổ xuất PDF. Vui lòng cho phép popup và thử lại.'); return; }
@@ -272,21 +278,21 @@ export default function ReportsWorkspace({ apiBase, role, notify, initialReport,
   </div>;
 }
 
-function FilterSelect({ label, icon: Icon, value, options, onChange, disabled = false }: { label: string; icon: any; value: string | number; options: Array<{ value: string | number; label: string }>; onChange: (value: string) => void; disabled?: boolean }) {
+function FilterSelect({ label, icon: Icon, value, options, onChange, disabled = false }: { label: string; icon: any; value: string | number; options: Array<{ value: string | number; label: string }>; onChange: (value: string) => void; disabled?: boolean }) { // Hàm xử lý nghiệp vụ: FilterSelect
   return <label className="reports-select-field"><span>{label}</span><div><Icon/><select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>{options.map(option => <option key={String(option.value)} value={option.value}>{option.label}</option>)}</select><ChevronDown/></div></label>;
 }
 
-function ReportCatalog({ items, active, onSelect }: { items: ReportsData['report_catalog']; active: TabKey; onSelect: (key: TabKey) => void }) {
+function ReportCatalog({ items, active, onSelect }: { items: ReportsData['report_catalog']; active: TabKey; onSelect: (key: TabKey) => void }) { // Hàm xử lý nghiệp vụ: ReportCatalog
   const groups = Array.from(new Set(items.map(item => item.group)));
   return <aside className="reports-catalog"><header><BarChart3/><div><b>Danh mục báo cáo</b><small>15 báo cáo quản trị</small></div></header>{groups.map(group => <section key={group}><h3>{group}</h3>{items.filter(item => item.group === group).map(item => <button key={item.key} className={active === item.key ? 'active' : ''} disabled={!item.accessible} title={!item.accessible ? 'Vai trò hiện tại không có quyền xem báo cáo này' : item.title} onClick={() => onSelect(item.key)}><span>{item.number}</span><b>{item.title}</b></button>)}</section>)}</aside>;
 }
 
-function ReportTitle({ item }: { item?: ReportsData['report_catalog'][number] }) {
+function ReportTitle({ item }: { item?: ReportsData['report_catalog'][number] }) { // Hàm xử lý nghiệp vụ: ReportTitle
   return <header className="reports-current-title"><div><span>BÁO CÁO {item?.number || '—'}</span><h2>{item?.title || 'Báo cáo vận hành'}</h2></div></header>;
 }
 
 type ReportColumn = { key: string; label: string; format?: 'money' | 'number' | 'percent' | 'datetime' | 'channel' | 'payment' };
-const renderCell = (row: Row, column: ReportColumn) => {
+const renderCell = (row: Row, column: ReportColumn) => { // Hàm xử lý sự kiện / nghiệp vụ: renderCell
   const value = row[column.key];
   if (value === null || value === undefined || value === '') return '—';
   if (column.format === 'money') return money(value);
@@ -300,7 +306,7 @@ const renderCell = (row: Row, column: ReportColumn) => {
 const exportCellValue = (row: Row, column: ReportColumn) => column.format === 'money' || column.format === 'number' || column.format === 'percent' ? Number(row[column.key] || 0) : renderCell(row, column);
 
 type ExportConfig = { title: string; fileName: string; rows: Row[]; columns: ReportColumn[] };
-const reportKpis = (report: TabKey, data: ReportsData): Array<[string,string]> => {
+const reportKpis = (report: TabKey, data: ReportsData): Array<[string,string]> => { // Hàm xử lý sự kiện / nghiệp vụ: reportKpis
   if (report === 'inventory') return [['Giá trị tồn',money(data.inventory_summary.stock_value)],['SKU quản lý',number(data.inventory_summary.sku_count)],['SKU sắp hết',number(data.inventory_summary.low_stock)],['SKU hết hàng',number(data.inventory_summary.out_of_stock)]];
   if (report === 'channels') return [
     ['Số tiền ghi nhận',money(data.payment_methods.reduce((sum,row)=>sum+Number(row.revenue),0))],
@@ -319,7 +325,7 @@ const reportKpis = (report: TabKey, data: ReportsData): Array<[string,string]> =
   return [['Doanh thu thuần',money(data.summary.net_revenue)],['Vé đã bán',`${number(data.summary.tickets_sold)} vé`],['Bắp nước & hàng hóa',money(data.summary.concession_revenue)],['Tỷ lệ lấp đầy',`${Number(data.summary.occupancy_rate||0).toLocaleString('vi-VN')}%`]];
 };
 
-function buildProfessionalExcel(config: ExportConfig, data: ReportsData) {
+function buildProfessionalExcel(config: ExportConfig, data: ReportsData) { // Hàm xử lý nghiệp vụ: buildProfessionalExcel
   const columnCount = Math.max(10, config.columns.length + 1);
   const mergeAll = columnCount - 1;
   const excelCell = (value: any, style = 'Text', type: 'String'|'Number' = 'String') => `<Cell ss:StyleID="${style}"><Data ss:Type="${type}">${escapeXml(value)}</Data></Cell>`;
@@ -390,7 +396,7 @@ const reconciliationColumns: ExportConfig['columns'] = [
   {key:'difference_amount',label:'Chênh lệch',format:'money'}, {key:'reconciliation_status',label:'Kết quả'},
 ];
 
-function getReportExportConfig(report: TabKey, data: ReportsData, daily: Row[]): ExportConfig {
+function getReportExportConfig(report: TabKey, data: ReportsData, daily: Row[]): ExportConfig { // Hàm xử lý nghiệp vụ: getReportExportConfig
   const item = data.report_catalog.find(entry => entry.key === report);
   const base = { title: item?.title || 'Báo cáo vận hành', fileName: `Bao_cao_${item?.number || report}` };
   if (report === 'overview' || report === 'trends') return {...base,rows:daily,columns:[{key:'report_date',label:'Kỳ báo cáo'},{key:'order_count',label:'Số đơn',format:'number'},{key:'tickets_sold',label:'Vé bán',format:'number'},{key:'ticket_revenue',label:'Doanh thu vé',format:'money'},{key:'concession_revenue',label:'Bắp nước & hàng hóa',format:'money'},{key:'net_revenue',label:'Doanh thu thuần',format:'money'}]};
@@ -408,7 +414,7 @@ function getReportExportConfig(report: TabKey, data: ReportsData, daily: Row[]):
   return {...base,rows:[{status:unavailable?.available?'Sẵn sàng':'Chưa có nguồn dữ liệu',message:unavailable?.message||'Chưa có dữ liệu phù hợp trong aurora_db.'}],columns:[{key:'status',label:'Trạng thái'},{key:'message',label:'Ghi chú nguồn dữ liệu'}]};
 }
 
-function ReportView({ report, data, daily }: { report: TabKey; data: ReportsData; daily: Row[] }) {
+function ReportView({ report, data, daily }: { report: TabKey; data: ReportsData; daily: Row[] }) { // Hàm xử lý nghiệp vụ: ReportView
   if (report === 'overview') return <Overview data={data} daily={daily}/>;
   if (report === 'trends') return <RevenueReport data={data} daily={daily}/>;
   if (report === 'channels') return <PaymentsReport data={data}/>;
@@ -433,16 +439,16 @@ function ReportView({ report, data, daily }: { report: TabKey; data: ReportsData
   return <AvailabilityNotice info={data.availability.feedback}/>;
 }
 
-function AvailabilityNotice({ info }: { info?: { available: boolean; message: string } }) {
+function AvailabilityNotice({ info }: { info?: { available: boolean; message: string } }) { // Hàm xử lý nghiệp vụ: AvailabilityNotice
   return <section className="reports-source-notice"><Database/><div><b>Nguồn dữ liệu đang được chuẩn bị</b><p>{info?.message || 'Chưa có dữ liệu phù hợp trong aurora_db.'}</p></div></section>;
 }
 
-function DataExplorer({ title, icon: Icon, rows, columns }: { title: string; icon: any; rows: Row[]; columns: ReportColumn[] }) {
-  const [query, setQuery] = useState('');
-  const [page, setPage] = useState(1);
+function DataExplorer({ title, icon: Icon, rows, columns }: { title: string; icon: any; rows: Row[]; columns: ReportColumn[] }) { // Hàm xử lý nghiệp vụ: DataExplorer
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
   const [selected, setSelected] = useState<Row | null>(null);
   const pageSize = 10;
-  const filtered = useMemo(() => rows.filter(row => !query || Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query.toLowerCase()))), [rows, query]);
+  const filtered = useMemo(() => rows.filter(row => !query || Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query.toLowerCase()))), [rows, query]); // Tính toán và ghi nhớ (cache) dữ liệu "filtered" để tối ưu tốc độ render
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const visible = filtered.slice((Math.min(page, pages) - 1) * pageSize, Math.min(page, pages) * pageSize);
   return <section className="reports-panel reports-data-explorer"><div className="reports-table-toolbar"><PanelHeader title={title} icon={Icon}/><label><Search/><input value={query} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="Tìm trong báo cáo…"/></label></div>
@@ -452,7 +458,7 @@ function DataExplorer({ title, icon: Icon, rows, columns }: { title: string; ico
   </section>;
 }
 
-function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
+function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) { // Hàm xử lý nghiệp vụ: ReportKpis
   const s = data.summary, c = data.comparison;
   let cards: Array<{ label: string; value: string; note: string; change: any; changeSuffix?: string; icon: any; tone: string }> = [
     { label: 'Doanh thu thuần', value: money(s.net_revenue), note: `${number(s.order_count)} đơn đã thanh toán`, change: c.net_revenue_change, icon: CircleDollarSign, tone: 'blue' },
@@ -495,7 +501,7 @@ function ReportKpis({ data, active }: { data: ReportsData; active: TabKey }) {
   return <section className="reports-kpi-grid">{cards.map(card => { const Icon = card.icon; return <article key={card.label} className={card.tone}><span className="reports-kpi-icon"><Icon/></span><div><small>{card.label}</small><strong>{card.value}</strong><p>{card.note}</p></div>{card.change !== null && <ChangeBadge value={card.change} suffix={card.changeSuffix || '%'}/>}</article>; })}</section>;
 }
 
-function Overview({ data, daily }: { data: ReportsData; daily: Row[] }) {
+function Overview({ data, daily }: { data: ReportsData; daily: Row[] }) { // Hàm xử lý nghiệp vụ: Overview
   return <div className="reports-dashboard-grid">
     <section className="reports-panel reports-trend-panel"><PanelHeader title="Xu hướng doanh thu" subtitle="Doanh thu thuần theo ngày trong kỳ báo cáo" icon={TrendingUp}/><RevenueChart rows={daily}/></section>
     <section className="reports-panel"><PanelHeader title="Cơ cấu doanh thu" subtitle="Tỷ trọng vé và bắp nước & hàng hóa" icon={WalletCards}/><RevenueMix summary={data.summary}/></section>
@@ -505,7 +511,7 @@ function Overview({ data, daily }: { data: ReportsData; daily: Row[] }) {
   </div>;
 }
 
-function RevenueReport({ data, daily }: { data: ReportsData; daily: Row[] }) {
+function RevenueReport({ data, daily }: { data: ReportsData; daily: Row[] }) { // Hàm xử lý nghiệp vụ: RevenueReport
   const s = data.summary;
   return <div className="reports-section-stack">
     <section className="reports-finance-strip">
@@ -519,7 +525,7 @@ function RevenueReport({ data, daily }: { data: ReportsData; daily: Row[] }) {
   </div>;
 }
 
-function PaymentsReport({ data }: { data: ReportsData }) {
+function PaymentsReport({ data }: { data: ReportsData }) { // Hàm xử lý nghiệp vụ: PaymentsReport
   return <>
     <div className="reports-two-columns">
       <section className="reports-panel"><PanelHeader title="Cơ cấu phương thức thanh toán" icon={CreditCard}/><Distribution rows={data.payment_methods} label={row => paymentLabel(row.payment_method)}/></section>
@@ -531,7 +537,7 @@ function PaymentsReport({ data }: { data: ReportsData }) {
 
 function PanelHeader({ title, subtitle, icon: Icon }: { title: string; subtitle?: string; icon: any }) { return <header className="reports-panel-header"><span><Icon/></span><div><h2>{title}</h2>{subtitle ? <p>{subtitle}</p> : null}</div></header>; }
 
-function RevenueChart({ rows, detailed = false }: { rows: Row[]; detailed?: boolean }) {
+function RevenueChart({ rows, detailed = false }: { rows: Row[]; detailed?: boolean }) { // Hàm xử lý nghiệp vụ: RevenueChart
   const width = 920, height = 270, padX = 48, padTop = 22, padBottom = 42;
   const max = Math.max(1, ...rows.map(row => Number(row.net_revenue || 0)));
   const x = (index: number) => rows.length <= 1 ? width / 2 : padX + index * (width - padX * 2) / (rows.length - 1);
@@ -552,29 +558,29 @@ function RevenueChart({ rows, detailed = false }: { rows: Row[]; detailed?: bool
   </div>;
 }
 
-function RevenueMix({ summary }: { summary: Row }) {
+function RevenueMix({ summary }: { summary: Row }) { // Hàm xử lý nghiệp vụ: RevenueMix
   const ticket = Number(summary.ticket_revenue || 0), concession = Number(summary.concession_revenue || 0), total = Math.max(1, ticket + concession);
   const ticketShare = ticket * 100 / total;
   return <div className="reports-mix"><div className="reports-donut" style={{ background: `conic-gradient(#2878f0 0 ${ticketShare}%, #f59e0b ${ticketShare}% 100%)` }}><span><b>{number(summary.order_count)}</b><small>đơn hàng</small></span></div><div className="reports-mix-list"><div><i className="blue"/><span><b>Doanh thu vé</b><small>{ticketShare.toFixed(1)}% tổng cơ cấu</small></span><strong>{money(ticket)}</strong></div><div><i className="orange"/><span><b>Bắp nước & hàng hóa</b><small>{(100 - ticketShare).toFixed(1)}% tổng cơ cấu</small></span><strong>{money(concession)}</strong></div><div><i className="gray"/><span><b>Giá trị đơn trung bình</b><small>Trên mỗi giao dịch</small></span><strong>{money(summary.average_order)}</strong></div></div></div>;
 }
 
-function RankList({ rows, labelKey, valueKey, secondaryKey, secondarySuffix }: { rows: Row[]; labelKey: string; valueKey: string; secondaryKey: string; secondarySuffix: string }) {
+function RankList({ rows, labelKey, valueKey, secondaryKey, secondarySuffix }: { rows: Row[]; labelKey: string; valueKey: string; secondaryKey: string; secondarySuffix: string }) { // Hàm xử lý nghiệp vụ: RankList
   const max = Math.max(1, ...rows.map(row => Number(row[valueKey] || 0)));
   return rows.length ? <div className="reports-rank-list">{rows.map((row, index) => <div key={row.id || row[labelKey]}><span className={`reports-rank rank-${index + 1}`}>{index + 1}</span><section><header><b>{row[labelKey]}</b><strong>{money(row[valueKey])}</strong></header><div><i style={{ width: `${Number(row[valueKey]) * 100 / max}%` }}/></div><small>{number(row[secondaryKey])}{secondarySuffix}</small></section></div>)}</div> : <EmptyReport icon={Film} text="Chưa có dữ liệu xếp hạng."/>;
 }
 
-function HourlyBars({ rows }: { rows: Row[] }) {
+function HourlyBars({ rows }: { rows: Row[] }) { // Hàm xử lý nghiệp vụ: HourlyBars
   const hours = Array.from({ length: 24 }, (_, index) => index);
   const lookup = new Map(rows.map(row => [Number(row.sale_hour), row]));
   const max = Math.max(1, ...rows.map(row => Number(row.revenue || 0)));
   return <div className="reports-hourly">{hours.map(hour => { const row = lookup.get(hour); const value = Number(row?.revenue || 0); return <div key={hour} title={`${hour}:00 · ${money(value)}`}><i style={{ height: `${Math.max(value ? 8 : 2, value * 100 / max)}%` }}/><span>{hour % 3 === 0 ? `${hour}h` : ''}</span></div>; })}</div>;
 }
 
-function TheaterCompact({ rows }: { rows: Row[] }) {
+function TheaterCompact({ rows }: { rows: Row[] }) { // Hàm xử lý nghiệp vụ: TheaterCompact
   return rows.length ? <div className="reports-theater-compact">{rows.slice(0, 5).map((row, index) => <article key={row.id}><span>{index + 1}</span><div><b>{row.name}</b><small>{number(row.tickets_sold)} vé · {number(row.showtime_count)} suất</small></div><strong>{money(row.net_revenue)}</strong><Progress value={Number(row.occupancy_rate)} label={`${Number(row.occupancy_rate).toLocaleString('vi-VN')}%`}/></article>)}</div> : <EmptyReport icon={Building2} text="Chưa có dữ liệu theo rạp."/>;
 }
 
-function Distribution({ rows, label }: { rows: Row[]; label: (row: Row) => string }) {
+function Distribution({ rows, label }: { rows: Row[]; label: (row: Row) => string }) { // Hàm xử lý nghiệp vụ: Distribution
   const colors = ['#2878f0', '#0ea67a', '#f59e0b', '#8b5cf6', '#ef4444'];
   const total = rows.reduce((sum, row) => sum + Number(row.revenue || 0), 0);
   let cursor = 0;
@@ -582,7 +588,7 @@ function Distribution({ rows, label }: { rows: Row[]; label: (row: Row) => strin
   return rows.length ? <div className="reports-distribution"><div className="reports-donut large" style={{ background: `conic-gradient(${segments.join(',')})` }}><span><b>{money(total)}</b><small>Tổng doanh thu</small></span></div><div className="reports-distribution-list">{rows.map((row, index) => { const share = total ? Number(row.revenue) * 100 / total : 0; return <div key={label(row)}><i style={{ background: colors[index % colors.length] }}/><span><b>{label(row)}</b><small>{number(row.order_count)} giao dịch · {share.toFixed(1)}%</small></span><strong>{money(row.revenue)}</strong></div>; })}</div></div> : <EmptyReport icon={CreditCard} text="Chưa có giao dịch thanh toán trong kỳ."/>;
 }
 
-function OrdersTable({ rows }: { rows: Row[] }) {
+function OrdersTable({ rows }: { rows: Row[] }) { // Hàm xử lý nghiệp vụ: OrdersTable
   return rows.length ? <div className="reports-table-wrap"><table className="reports-table orders-table"><thead><tr><th>Mã đơn / thời gian</th><th>Rạp / phim</th><th>Nội dung bán</th><th>Kênh</th><th>Thanh toán</th><th>Tổng tiền</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><b>{row.order_code}</b><small>{formatDateTime(row.created_at)}</small></td><td><b>{row.theater_name}</b><small>{row.movie_title}</small></td><td><span className="reports-order-items" title={row.item_summary}>{row.item_summary}</span><small>{number(row.item_count)} sản phẩm</small></td><td><span className="reports-channel-badge">{channelLabel(row.channel)}</span></td><td>{paymentLabel(row.payment_method)}</td><td><strong>{money(row.total_amount)}</strong>{Number(row.discount_amount) > 0 && <small>Giảm {money(row.discount_amount)}</small>}</td></tr>)}</tbody></table></div> : <EmptyReport icon={Receipt} text="Chưa có giao dịch đã thanh toán trong kỳ."/>;
 }
 

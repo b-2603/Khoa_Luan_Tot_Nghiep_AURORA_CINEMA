@@ -1,6 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, Check, CheckCircle2, ChevronRight, Clock3, Eye, Gift, Pause, Percent, Plus, RefreshCw, Search, Settings2, Sparkles, Star, Tag, Ticket, X } from 'lucide-react';
-import { formatVietnameseDate } from './VietnameseDateInput';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/TheaterPromotionWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: promotions
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertTriangle, Check, CheckCircle2, ChevronRight, Clock3, Eye, Gift, Pause, Percent, Plus, RefreshCw, Search, Settings2, Sparkles, Star, Tag, Ticket, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './TheaterPromotionWorkspace.css';
 
 type Row=Record<string,any>&{id:number};
@@ -16,11 +22,11 @@ async function api(apiBase:string,suffix:string,options?:RequestInit){const resp
 function Status({value}:{value:string}){return <span className={`theater-promo-status ${value}`}><i/>{statusLabel[value]||value}</span>}
 function Icon({name}:{name:string}){return name==='ticket'?<Ticket/>:name==='percent'?<Percent/>:name==='star'?<Star/>:<Gift/>}
 
-export default function TheaterPromotionWorkspace({apiBase,notify,requestConfirm}:Props){
-  const [rows,setRows]=useState<Row[]>([]),[summary,setSummary]=useState<any>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<Row|null>(null),[configuring,setConfiguring]=useState<Row|null>(null),[saving,setSaving]=useState(false);
-  const [form,setForm]=useState({pos_button_label:'',pos_button_color:'#D99A1B',pos_button_icon:'gift',applies_to:'all',pos_sort_order:0});
-  const load=useCallback(async()=>{setLoading(true);try{const params=new URLSearchParams();if(query)params.set('q',query);if(filter!=='all')params.set('status',filter);const result=await api(apiBase,`&${params}`);setRows(result.data||[]);setSummary(result.meta?.summary||{})}catch(error){notify(error instanceof Error?error.message:'Không thể tải CTKM của rạp.')}finally{setLoading(false)}},[apiBase,filter,notify,query]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]);
+export default function TheaterPromotionWorkspace({apiBase,notify,requestConfirm}:Props){ // Hàm xử lý nghiệp vụ: TheaterPromotionWorkspace
+  const [rows,setRows]=useState<Row[]>([]),[summary,setSummary]=useState<any>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<Row|null>(null),[configuring,setConfiguring]=useState<Row|null>(null),[saving,setSaving]=useState(false); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [form,setForm]=useState({pos_button_label:'',pos_button_color:'#D99A1B',pos_button_icon:'gift',applies_to:'all',pos_sort_order:0}); // State lưu trạng thái "form" hiển thị và cập nhật trên giao diện
+  const load=useCallback(async()=>{setLoading(true);try{const params=new URLSearchParams();if(query)params.set('q',query);if(filter!=='all')params.set('status',filter);const result=await api(apiBase,`&${params}`);setRows(result.data||[]);setSummary(result.meta?.summary||{})}catch(error){notify(error instanceof Error?error.message:'Không thể tải CTKM của rạp.')}finally{setLoading(false)}},[apiBase,filter,notify,query]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const operation=(row:Row,operation:string)=>{const content:Record<string,[string,string,string]>={receive:['Tiếp nhận kế hoạch này để chuẩn bị triển khai tại quầy?','Tiếp nhận CTKM','Tiếp nhận'],pause:['Tạm ẩn nút CTKM này khỏi toàn bộ POS của rạp?','Tạm dừng tại quầy','Tạm dừng'],activate:['Bật lại nút CTKM trên toàn bộ POS của rạp?','Bật CTKM tại quầy','Bật lại']};const [message,title,label]=content[operation];requestConfirm(message,async()=>{try{const result=await api(apiBase,'',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:row.id,operation})});notify(result.message);await load()}catch(error){notify(error instanceof Error?error.message:'Không thể cập nhật CTKM.')}},title,label)};
   const openConfig=(row:Row)=>{setForm({pos_button_label:row.pos_button_label||row.name.slice(0,50),pos_button_color:row.pos_button_color||row.theme_color||'#D99A1B',pos_button_icon:row.pos_button_icon||'gift',applies_to:row.applies_to||'all',pos_sort_order:Number(row.pos_sort_order||0)});setConfiguring(row)};
   const saveButton=async()=>{if(!configuring)return;setSaving(true);try{const result=await api(apiBase,'',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:configuring.id,operation:'save_button',...form})});notify(result.message);setConfiguring(null);await load()}catch(error){notify(error instanceof Error?error.message:'Không thể tạo nút POS.')}finally{setSaving(false)}};

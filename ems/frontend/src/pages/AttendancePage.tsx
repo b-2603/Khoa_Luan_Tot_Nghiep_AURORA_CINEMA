@@ -1,5 +1,11 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Attendance, User, AttendanceException, WorkSchedule } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/AttendancePage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Attendance, User, AttendanceException, WorkSchedule } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import { 
   getAttendances, saveAttendance, deleteAttendance, getUsers, updateUser, 
   getAttendanceExceptions, saveAttendanceException, updateAttendanceExceptionStatus,
@@ -8,10 +14,10 @@ import {
 import { 
   fetchAttendances, fetchEmployees, updateEmployee, 
   saveAttendanceApi, fetchAttendanceExceptions, submitAttendanceExceptionApi, 
-  handleExceptionActionApi, fetchWorkSchedules 
+  handleExceptionActionApi, fetchWorkSchedules, aiAdviceExceptionApi 
 } from '../services/apiClient';
-import { getTodayDateString, formatDateDMY, formatDateTimeDMY } from '../utils/dateUtils';
-import { ProofPhotoCapture } from '../components/ProofPhotoCapture';
+import { getTodayDateString, formatDateDMY, formatDateTimeDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
+import { ProofPhotoCapture } from '../components/ProofPhotoCapture'; // Nạp module/thành phần từ ../components/ProofPhotoCapture
 import { 
   detectCurrentNetwork, getAuthorizedWifiConfig, setAuthorizedWifiConfig, 
   extractFaceFromVideo, compareFaces, getEnrolledFace, saveEnrolledFace, 
@@ -33,8 +39,8 @@ import {
   formatLateDuration,
   calculateLateMinutes
 } from '../services/payrollService';
-import { MonthlyPayrollTable } from '../components/MonthlyPayrollTable';
-import { StaffPersonalPayrollPanel } from '../components/StaffPersonalPayrollPanel';
+import { MonthlyPayrollTable } from '../components/MonthlyPayrollTable'; // Nạp module/thành phần từ ../components/MonthlyPayrollTable
+import { StaffPersonalPayrollPanel } from '../components/StaffPersonalPayrollPanel'; // Nạp module/thành phần từ ../components/StaffPersonalPayrollPanel
 
 export const SUGGESTED_LATE_REASONS = [
   'Hỏng xe / Sự cố phương tiện di chuyển',
@@ -189,7 +195,7 @@ export const evaluateCheckOut = (
 };
 
 // Helper gắn chi nhánh rạp nếu chưa có
-export const resolveBranch = (user: User, schedule?: WorkSchedule, attendance?: Attendance): string => {
+export const resolveBranch = (user: User, schedule?: WorkSchedule, attendance?: Attendance): string => { // Hàm xử lý sự kiện / nghiệp vụ: resolveBranch
   if (attendance?.location) return attendance.location;
   if (schedule?.location) return schedule.location;
   if (user.branch) return user.branch;
@@ -224,67 +230,69 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   // - 'payroll': Bảng Lương & Tổng Hợp Công Cuối Tháng (Quản lý)
   // - 'exceptions': Xử Lý Lỗi Chấm Công & Duyệt Trễ (Đơn giải trình, duyệt miễn trừ, xử lý trễ/quên chấm)
   // - 'punch': Máy Quét Điểm Danh Face ID (Kiosk rạp)
-  const [activeSubTab, setActiveSubTab] = useState<'monitor' | 'exceptions' | 'punch' | 'payroll'>(
+  const [activeSubTab, setActiveSubTab] = useState<'monitor' | 'exceptions' | 'punch' | 'payroll'>( // State lưu trạng thái "activeSubTab" hiển thị và cập nhật trên giao diện
     initialSubTab || (isManager ? 'monitor' : 'punch')
   );
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (initialSubTab) {
       setActiveSubTab(initialSubTab);
     }
   }, [initialSubTab]);
 
   // Core Data States
-  const [attendances, setAttendances] = useState<Attendance[]>(getAttendances());
-  const [users, setUsers] = useState<User[]>(getUsers());
-  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions());
-  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules());
+  const [attendances, setAttendances] = useState<Attendance[]>(getAttendances()); // State lưu trạng thái "attendances" hiển thị và cập nhật trên giao diện
+  const [users, setUsers] = useState<User[]>(getUsers()); // State lưu trạng thái "users" hiển thị và cập nhật trên giao diện
+  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions()); // State lưu trạng thái "exceptions" hiển thị và cập nhật trên giao diện
+  const [aiAdviceMap, setAiAdviceMap] = useState<Record<string, string>>({}); // Lưu nội dung gợi ý duyệt đơn từ Gemini AI theo mã đơn
+  const [aiLoadingId, setAiLoadingId] = useState<string | null>(null); // Trạng thái đang chờ Gemini AI phân tích đơn giải trình
+  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules()); // State lưu trạng thái "schedules" hiển thị và cập nhật trên giao diện
 
   // Filters for Tab 1 (Giám sát chấm công)
   const todayStr = getTodayDateString();
-  const [monitorDate, setMonitorDate] = useState<string>(todayStr);
-  const [branchFilter, setBranchFilter] = useState<string>('Tất cả chi nhánh');
-  const [shiftFilter, setShiftFilter] = useState<string>('all');
-  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'all' | 'attended' | 'not_attended' | 'late'>('all');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [monitorDate, setMonitorDate] = useState<string>(todayStr); // State lưu trạng thái "monitorDate" hiển thị và cập nhật trên giao diện
+  const [branchFilter, setBranchFilter] = useState<string>('Tất cả chi nhánh'); // State lưu trạng thái "branchFilter" hiển thị và cập nhật trên giao diện
+  const [shiftFilter, setShiftFilter] = useState<string>('all'); // State lưu trạng thái "shiftFilter" hiển thị và cập nhật trên giao diện
+  const [attendanceStatusFilter, setAttendanceStatusFilter] = useState<'all' | 'attended' | 'not_attended' | 'late'>('all'); // State lưu trạng thái "attendanceStatusFilter" hiển thị và cập nhật trên giao diện
+  const [searchTerm, setSearchTerm] = useState(''); // State lưu trạng thái "searchTerm" hiển thị và cập nhật trên giao diện
 
   // Filters for Tab 2 (Xử lý lỗi chấm công & ngoại lệ)
-  const [excStatusFilter, setExcStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
-  const [excTypeFilter, setExcTypeFilter] = useState<string>('all');
-  const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const [excStatusFilter, setExcStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all'); // State lưu trạng thái "excStatusFilter" hiển thị và cập nhật trên giao diện
+  const [excTypeFilter, setExcTypeFilter] = useState<string>('all'); // State lưu trạng thái "excTypeFilter" hiển thị và cập nhật trên giao diện
+  const [zoomImage, setZoomImage] = useState<string | null>(null); // State lưu trạng thái "zoomImage" hiển thị và cập nhật trên giao diện
 
   // Submit Exception Modal (Tab 2)
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
-  const [excDate, setExcDate] = useState(todayStr);
-  const [excType, setExcType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification');
-  const [excOtHours, setExcOtHours] = useState<number>(2);
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false); // State lưu trạng thái "isSubmitModalOpen" hiển thị và cập nhật trên giao diện
+  const [excDate, setExcDate] = useState(todayStr); // State lưu trạng thái "excDate" hiển thị và cập nhật trên giao diện
+  const [excType, setExcType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification'); // State lưu trạng thái "excType" hiển thị và cập nhật trên giao diện
+  const [excOtHours, setExcOtHours] = useState<number>(2); // State lưu trạng thái "excOtHours" hiển thị và cập nhật trên giao diện
   // Quản lý điều động Tăng Ca (OT) trực tiếp cho nhân viên
-  const [isDispatchOtModalOpen, setIsDispatchOtModalOpen] = useState(false);
-  const [dispatchOtUserId, setDispatchOtUserId] = useState<string>('');
-  const [dispatchOtHours, setDispatchOtHours] = useState<number>(2);
-  const [dispatchOtMessage, setDispatchOtMessage] = useState<string>(
+  const [isDispatchOtModalOpen, setIsDispatchOtModalOpen] = useState(false); // State lưu trạng thái "isDispatchOtModalOpen" hiển thị và cập nhật trên giao diện
+  const [dispatchOtUserId, setDispatchOtUserId] = useState<string>(''); // State lưu trạng thái "dispatchOtUserId" hiển thị và cập nhật trên giao diện
+  const [dispatchOtHours, setDispatchOtHours] = useState<number>(2); // State lưu trạng thái "dispatchOtHours" hiển thị và cập nhật trên giao diện
+  const [dispatchOtMessage, setDispatchOtMessage] = useState<string>( // State lưu trạng thái "dispatchOtMessage" hiển thị và cập nhật trên giao diện
     'Hôm nay rạp đông khách quá, em ở lại tăng ca hỗ trợ nhé — Quản lý đã mở lệnh OT trên hệ thống, em vào bấm Chấm công OT để tự động tính lương!'
   );
-  const [excReason, setExcReason] = useState('');
-  const [excProofImage, setExcProofImage] = useState<string | undefined>(undefined);
+  const [excReason, setExcReason] = useState(''); // State lưu trạng thái "excReason" hiển thị và cập nhật trên giao diện
+  const [excProofImage, setExcProofImage] = useState<string | undefined>(undefined); // State lưu trạng thái "excProofImage" hiển thị và cập nhật trên giao diện
 
   // Quick exception submission modal state from Tab 1
-  const [quickExceptionModalOpen, setQuickExceptionModalOpen] = useState(false);
+  const [quickExceptionModalOpen, setQuickExceptionModalOpen] = useState(false); // State lưu trạng thái "quickExceptionModalOpen" hiển thị và cập nhật trên giao diện
   const [targetLateRecord, setTargetLateRecord] = useState<Attendance | null>(null);
-  const [quickReason, setQuickReason] = useState('');
-  const [quickProofImage, setQuickProofImage] = useState<string | undefined>(undefined);
+  const [quickReason, setQuickReason] = useState(''); // State lưu trạng thái "quickReason" hiển thị và cập nhật trên giao diện
+  const [quickProofImage, setQuickProofImage] = useState<string | undefined>(undefined); // State lưu trạng thái "quickProofImage" hiển thị và cập nhật trên giao diện
 
   // Toast notification
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToast({ message, type });
     setTimeout(() => setToast(null), 3800);
   };
 
   // Live Clock
-  const [liveClock, setLiveClock] = useState<string>('');
-  useEffect(() => {
-    const updateTime = () => {
+  const [liveClock, setLiveClock] = useState<string>(''); // State lưu trạng thái "liveClock" hiển thị và cập nhật trên giao diện
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const updateTime = () => { // Hàm xử lý sự kiện / nghiệp vụ: updateTime
       const now = new Date();
       setLiveClock(now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     };
@@ -294,7 +302,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   }, []);
 
   // Sync with API backend
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     Promise.all([
       fetchAttendances(),
       fetchEmployees(),
@@ -331,17 +339,17 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     AVAILABLE_SHIFTS[0];
   const hasAssignedShiftToday = Boolean(todayAssignedSchedule);
 
-  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
-  const [verifyActionType, setVerifyActionType] = useState<'check_in' | 'check_out' | 'ot_check_in'>('check_in');
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false); // State lưu trạng thái "isVerifyModalOpen" hiển thị và cập nhật trên giao diện
+  const [verifyActionType, setVerifyActionType] = useState<'check_in' | 'check_out' | 'ot_check_in'>('check_in'); // State lưu trạng thái "verifyActionType" hiển thị và cập nhật trên giao diện
   const [pendingOtOrder, setPendingOtOrder] = useState<AttendanceException | null>(null);
 
   // Network State
-  const [currentNetworkIp, setCurrentNetworkIp] = useState<string>('Đang dò mạng...');
+  const [currentNetworkIp, setCurrentNetworkIp] = useState<string>('Đang dò mạng...'); // State lưu trạng thái "currentNetworkIp" hiển thị và cập nhật trên giao diện
   const [authorizedConfig, setAuthorizedConfig] = useState<NetworkConfig>(getAuthorizedWifiConfig());
-  const [isCheckingNetwork, setIsCheckingNetwork] = useState(false);
-  const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
-  const [wifiInputIp, setWifiInputIp] = useState(authorizedConfig.authorizedIp || '');
-  const [wifiInputSsid, setWifiInputSsid] = useState(authorizedConfig.wifiSsidName || 'AURORA-CINEMA-STAFF-5G');
+  const [isCheckingNetwork, setIsCheckingNetwork] = useState(false); // State lưu trạng thái "isCheckingNetwork" hiển thị và cập nhật trên giao diện
+  const [isWifiModalOpen, setIsWifiModalOpen] = useState(false); // State lưu trạng thái "isWifiModalOpen" hiển thị và cập nhật trên giao diện
+  const [wifiInputIp, setWifiInputIp] = useState(authorizedConfig.authorizedIp || ''); // State lưu trạng thái "wifiInputIp" hiển thị và cập nhật trên giao diện
+  const [wifiInputSsid, setWifiInputSsid] = useState(authorizedConfig.wifiSsidName || 'AURORA-CINEMA-STAFF-5G'); // State lưu trạng thái "wifiInputSsid" hiển thị và cập nhật trên giao diện
 
   const isWifiValid = Boolean(
     authorizedConfig.authorizedIp && 
@@ -351,42 +359,42 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
 
   // Real Face Recognition State
   const [enrolledFace, setEnrolledFace] = useState<FaceFeatures | null>(null);
-  const [isFaceScanning, setIsFaceScanning] = useState(false);
-  const [lastScanResult, setLastScanResult] = useState<{ similarity: number; isMatch: boolean; reason: string } | null>(null);
-  const [cameraError, setCameraError] = useState(false);
-  const [cameraErrorMessage, setCameraErrorMessage] = useState('');
-  const [cameraReady, setCameraReady] = useState(false);
-  const [realtimeFaceTrack, setRealtimeFaceTrack] = useState<{ 
+  const [isFaceScanning, setIsFaceScanning] = useState(false); // State lưu trạng thái "isFaceScanning" hiển thị và cập nhật trên giao diện
+  const [lastScanResult, setLastScanResult] = useState<{ similarity: number; isMatch: boolean; reason: string } | null>(null); // State lưu trạng thái "lastScanResult" hiển thị và cập nhật trên giao diện
+  const [cameraError, setCameraError] = useState(false); // State lưu trạng thái "cameraError" hiển thị và cập nhật trên giao diện
+  const [cameraErrorMessage, setCameraErrorMessage] = useState(''); // State lưu trạng thái "cameraErrorMessage" hiển thị và cập nhật trên giao diện
+  const [cameraReady, setCameraReady] = useState(false); // State lưu trạng thái "cameraReady" hiển thị và cập nhật trên giao diện
+  const [realtimeFaceTrack, setRealtimeFaceTrack] = useState<{  // State lưu trạng thái "realtimeFaceTrack" hiển thị và cập nhật trên giao diện
     hasFace: boolean; 
     confidence: number; 
     isOccluded?: boolean; 
     occlusionReason?: string; 
   }>({ hasFace: false, confidence: 0 });
-  const [isAutoPunching, setIsAutoPunching] = useState(false);
-  const autoPunchLockRef = useRef(false);
-  const [blinkVerified, setBlinkVerified] = useState(false);
-  const [liveEar, setLiveEar] = useState<number | null>(null);
-  const [activeCameraName, setActiveCameraName] = useState<string>('');
-  const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]);
-  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
+  const [isAutoPunching, setIsAutoPunching] = useState(false); // State lưu trạng thái "isAutoPunching" hiển thị và cập nhật trên giao diện
+  const autoPunchLockRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "autoPunchLockRef" không gây render lại
+  const [blinkVerified, setBlinkVerified] = useState(false); // State lưu trạng thái "blinkVerified" hiển thị và cập nhật trên giao diện
+  const [liveEar, setLiveEar] = useState<number | null>(null); // State lưu trạng thái "liveEar" hiển thị và cập nhật trên giao diện
+  const [activeCameraName, setActiveCameraName] = useState<string>(''); // State lưu trạng thái "activeCameraName" hiển thị và cập nhật trên giao diện
+  const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]); // State lưu trạng thái "availableCameras" hiển thị và cập nhật trên giao diện
+  const [selectedCameraId, setSelectedCameraId] = useState<string>(''); // State lưu trạng thái "selectedCameraId" hiển thị và cập nhật trên giao diện
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
-  const executeVerifiedPunchRef = useRef<((scanResult?: any) => void) | null>(null);
+  const executeVerifiedPunchRef = useRef<((scanResult?: any) => void) | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "executeVerifiedPunchRef" không gây render lại
 
   // Manual Add Modal State (Quản lý)
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalEmployeeId, setModalEmployeeId] = useState('');
-  const [modalDate, setModalDate] = useState(todayStr);
-  const [modalShiftId, setModalShiftId] = useState('shift-1');
-  const [modalCheckIn, setModalCheckIn] = useState('08:00');
-  const [modalCheckOut, setModalCheckOut] = useState('16:00');
-  const [modalStatus, setModalStatus] = useState<'on_time' | 'late'>('on_time');
-  const [modalNote, setModalNote] = useState('');
-  const [modalLocation, setModalLocation] = useState('Aurora Cinema Nguyễn Trãi');
+  const [isModalOpen, setIsModalOpen] = useState(false); // State lưu trạng thái "isModalOpen" hiển thị và cập nhật trên giao diện
+  const [modalEmployeeId, setModalEmployeeId] = useState(''); // State lưu trạng thái "modalEmployeeId" hiển thị và cập nhật trên giao diện
+  const [modalDate, setModalDate] = useState(todayStr); // State lưu trạng thái "modalDate" hiển thị và cập nhật trên giao diện
+  const [modalShiftId, setModalShiftId] = useState('shift-1'); // State lưu trạng thái "modalShiftId" hiển thị và cập nhật trên giao diện
+  const [modalCheckIn, setModalCheckIn] = useState('08:00'); // State lưu trạng thái "modalCheckIn" hiển thị và cập nhật trên giao diện
+  const [modalCheckOut, setModalCheckOut] = useState('16:00'); // State lưu trạng thái "modalCheckOut" hiển thị và cập nhật trên giao diện
+  const [modalStatus, setModalStatus] = useState<'on_time' | 'late'>('on_time'); // State lưu trạng thái "modalStatus" hiển thị và cập nhật trên giao diện
+  const [modalNote, setModalNote] = useState(''); // State lưu trạng thái "modalNote" hiển thị và cập nhật trên giao diện
+  const [modalLocation, setModalLocation] = useState('Aurora Cinema Nguyễn Trãi'); // State lưu trạng thái "modalLocation" hiển thị và cập nhật trên giao diện
 
   // Load enrolled face
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (selectedUser?.id) {
       const face = getEnrolledFace(selectedUser.id);
       setEnrolledFace(face);
@@ -395,19 +403,19 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   }, [selectedUser?.id]);
 
   // Network check
-  const refreshNetworkInfo = async () => {
+  const refreshNetworkInfo = async () => { // Hàm xử lý sự kiện / nghiệp vụ: refreshNetworkInfo
     setIsCheckingNetwork(true);
     const net = await detectCurrentNetwork();
     setCurrentNetworkIp(net.ip || 'Chưa xác định');
     setIsCheckingNetwork(false);
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     refreshNetworkInfo();
   }, []);
 
   // Camera cleanup
-  const stopCameraStream = () => {
+  const stopCameraStream = () => { // Hàm xử lý sự kiện / nghiệp vụ: stopCameraStream
     if (mediaStreamRef.current) {
       mediaStreamRef.current.getTracks().forEach(track => track.stop());
       mediaStreamRef.current = null;
@@ -417,7 +425,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     autoPunchLockRef.current = false;
   };
 
-  const initCameraStream = async (targetDeviceId?: string) => {
+  const initCameraStream = async (targetDeviceId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: initCameraStream
     setCameraError(false);
     setCameraErrorMessage('');
     stopCameraStream();
@@ -446,7 +454,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Realtime face detection loop
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isVerifyModalOpen || !cameraReady) return;
 
     let isMounted = true;
@@ -564,7 +572,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   const isInActiveShift = Boolean(currentShiftAttendance?.checkIn && !currentShiftAttendance?.checkOut);
   const hasCompletedShiftCycle = Boolean(currentShiftAttendance?.checkIn && currentShiftAttendance?.checkOut);
 
-  const startVerification = (type: 'check_in' | 'check_out') => {
+  const startVerification = (type: 'check_in' | 'check_out') => { // Hàm xử lý sự kiện / nghiệp vụ: startVerification
     if (type === 'check_in' && !hasAssignedShiftToday) {
       showToast('Hôm nay bạn không có ca trực trong lịch phân công. Vui lòng liên hệ Quản lý nếu có ca tăng cường.', 'error');
       return;
@@ -596,7 +604,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     }, 200);
   };
 
-  const startOtVerification = (otOrder: AttendanceException) => {
+  const startOtVerification = (otOrder: AttendanceException) => { // Hàm xử lý sự kiện / nghiệp vụ: startOtVerification
     if (!isWifiValid) {
       showToast('⚠️ Bạn chưa kết nối Wi-Fi nội bộ tại rạp — không thể xác thực Tăng Ca (OT)!', 'error');
       return;
@@ -615,7 +623,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     }, 200);
   };
 
-  const handleEnrollFace = async () => {
+  const handleEnrollFace = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleEnrollFace
     const video = videoRef.current;
     if (!video || !selectedUser) return;
     const face = await extractFaceFromVideo(video);
@@ -629,7 +637,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
     showToast(`Đã đăng ký Face ID thành công cho nhân sự ${selectedUser.name}!`, 'success');
   };
 
-  const handleCompleteVerifiedPunch = (scanResult?: { similarity: number; isMatch: boolean } | null) => {
+  const handleCompleteVerifiedPunch = (scanResult?: { similarity: number; isMatch: boolean } | null) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCompleteVerifiedPunch
     if (!isWifiValid) {
       showToast('❌ Không thể chấm công: Bạn chưa kết nối vào Wi-Fi rạp được ủy quyền!', 'error');
       return;
@@ -740,7 +748,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   executeVerifiedPunchRef.current = handleCompleteVerifiedPunch;
 
   // Handle Manual Save from Modal (Quản lý)
-  const handleSaveModal = (e: React.FormEvent) => {
+  const handleSaveModal = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveModal
     e.preventDefault();
     const targetUser = users.find(u => u.id === modalEmployeeId) || users[0];
     if (!targetUser) return;
@@ -782,7 +790,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Delete attendance record
-  const handleDeleteAttendance = (id: string, name: string) => {
+  const handleDeleteAttendance = (id: string, name: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteAttendance
     if (window.confirm(`Bạn có chắc chắn muốn xóa bản ghi chấm công của ${name}?`)) {
       deleteAttendance(id);
       setAttendances(getAttendances());
@@ -793,7 +801,35 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   // =========================================================================
   // EXCEPTION HANDLING LOGIC & DUYỆT TRỄ (TỰ ĐỘNG CẬP NHẬT CHẤM CÔNG)
   // =========================================================================
-  const handleActionException = async (id: string, status: 'approved' | 'rejected') => {
+  const handleGetAiAdvice = async (exc: AttendanceException) => { // Gọi Gemini AI đối chiếu lịch sử đi muộn 30 ngày + minh chứng để gợi ý duyệt đơn
+    setAiLoadingId(exc.id);
+    try {
+      const typeLabelMap: Record<string, string> = {
+        late: 'Giải trình Đi Muộn',
+        forgot_checkout: 'Quên Check-out',
+        leave: 'Xin nghỉ phép',
+        shift_swap: 'Đổi ca làm việc',
+        overtime_request: 'Đăng ký Tăng Ca (OT)',
+      };
+      const advice = await aiAdviceExceptionApi({
+        userId: exc.userId,
+        userName: exc.userName,
+        typeTitle: typeLabelMap[exc.type] || 'Đơn giải trình chấm công',
+        targetDate: formatDateDMY(exc.targetDate),
+        reason: exc.reason,
+        hasProof: Boolean(exc.proofImage),
+      });
+      if (advice) {
+        setAiAdviceMap(prev => ({ ...prev, [exc.id]: advice }));
+      } else {
+        showToast('Không thể kết nối Gemini AI lúc này. Vui lòng thử lại.', 'error');
+      }
+    } finally {
+      setAiLoadingId(null);
+    }
+  };
+
+  const handleActionException = async (id: string, status: 'approved' | 'rejected') => { // Hàm xử lý sự kiện / nghiệp vụ: handleActionException
     const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     const comment = status === 'approved' 
       ? 'Đã kiểm tra minh chứng và phê duyệt miễn trừ vi phạm chấm công.' 
@@ -863,7 +899,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Quản lý duyệt trễ trực tiếp 1 chạm từ Bảng Giám Sát Chấm Công
-  const handleQuickForgiveLate = async (att: Attendance) => {
+  const handleQuickForgiveLate = async (att: Attendance) => { // Hàm xử lý sự kiện / nghiệp vụ: handleQuickForgiveLate
     const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     
     // Tìm đơn nếu có
@@ -890,14 +926,14 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Nộp đơn giải trình nhanh cho ca đi muộn (Nhân viên)
-  const handleOpenQuickException = (att: Attendance) => {
+  const handleOpenQuickException = (att: Attendance) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenQuickException
     setTargetLateRecord(att);
     setQuickReason('');
     setQuickProofImage(undefined);
     setQuickExceptionModalOpen(true);
   };
 
-  const handleQuickSubmitException = async (e: React.FormEvent) => {
+  const handleQuickSubmitException = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleQuickSubmitException
     e.preventDefault();
     if (!targetLateRecord || !quickReason.trim()) return;
 
@@ -932,7 +968,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Quản lý gửi lệnh điều động Tăng Ca (OT) trực tiếp cho 1 nhân viên (không cần duyệt lại)
-  const handleDispatchOtOrder = async (e: React.FormEvent) => {
+  const handleDispatchOtOrder = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDispatchOtOrder
     e.preventDefault();
     const targetStaff = users.find(u => u.id === dispatchOtUserId) || users.find(u => u.role === 'staff');
     if (!targetStaff) {
@@ -969,7 +1005,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Nhân viên bấm Chấm công Tăng Ca (OT) theo lệnh Quản lý đã mở -> TỰ TÍNH CÔNG OT NGAY KHÔNG CẦN DUYỆT LẠI
-  const handleStaffConfirmOtCheckIn = async (otOrder: AttendanceException) => {
+  const handleStaffConfirmOtCheckIn = async (otOrder: AttendanceException) => { // Hàm xử lý sự kiện / nghiệp vụ: handleStaffConfirmOtCheckIn
     const user = selectedUser || currentUser || users[0];
     if (!user) return;
     const matchOt = otOrder.reason.match(/OT\s*\+?(\d+(?:\.\d+)?)\s*giờ/i);
@@ -1023,7 +1059,7 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
   };
 
   // Nộp đơn ngoại lệ từ Tab 2
-  const handleSubmitNewException = async (e: React.FormEvent) => {
+  const handleSubmitNewException = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSubmitNewException
     e.preventDefault();
     const user = currentUser || users[0];
     if (!excReason.trim()) return;
@@ -1943,23 +1979,44 @@ export const AttendancePage: React.FC<AttendancePageProps> = ({
                     )}
                   </div>
 
+                  {aiAdviceMap[exc.id] && (
+                    <div className="p-3 bg-purple-50/80 border border-purple-200 rounded-xl text-xs text-purple-950 space-y-1">
+                      <div className="font-bold text-purple-700 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Gợi ý duyệt từ Gemini AI</span>
+                      </div>
+                      <div className="whitespace-pre-line leading-relaxed">{aiAdviceMap[exc.id]}</div>
+                    </div>
+                  )}
+
                   {isManager && exc.status === 'pending' && (
-                    <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 flex-wrap">
                       <button
                         type="button"
-                        onClick={() => handleActionException(exc.id, 'rejected')}
-                        className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-200 text-xs font-semibold transition cursor-pointer"
+                        disabled={aiLoadingId === exc.id}
+                        onClick={() => handleGetAiAdvice(exc)}
+                        className="px-3.5 py-2 rounded-xl bg-purple-50 hover:bg-purple-100 text-purple-800 border border-purple-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                       >
-                        Từ chối
+                        <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+                        <span>{aiLoadingId === exc.id ? 'AI đang phân tích...' : 'AI Gợi Ý Duyệt'}</span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleActionException(exc.id, 'approved')}
-                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Check className="w-4 h-4" />
-                        <span>Phê duyệt & Miễn phạt</span>
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleActionException(exc.id, 'rejected')}
+                          className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-rose-700 hover:bg-rose-50 hover:border-rose-200 text-xs font-semibold transition cursor-pointer"
+                        >
+                          Từ chối
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleActionException(exc.id, 'approved')}
+                          className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Check className="w-4 h-4" />
+                          <span>Phê duyệt & Miễn phạt</span>
+                        </button>
+                      </div>
                     </div>
                   )}
                 </div>

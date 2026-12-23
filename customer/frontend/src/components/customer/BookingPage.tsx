@@ -1,3 +1,9 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/BookingPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, showtimes, cinemas, seats, promotions, products
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC)
+ */
 /**
  * BookingPage.tsx – Trang đặt vé hoàn chỉnh (không phải modal)
  * Aurora Cinema Customer Frontend
@@ -14,9 +20,9 @@ import {
   Clock, CreditCard, Film, Gift, Info, MapPin, QrCode,
   RefreshCw, ShieldCheck, Smartphone, Sparkles, Tag, Ticket, User, X,
 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
-import AutoPaymentTicketStep, { type ActiveOnlinePayment } from './AutoPaymentTicketStep';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import AutoPaymentTicketStep, { type ActiveOnlinePayment } from './AutoPaymentTicketStep'; // Nạp module/thành phần từ ./AutoPaymentTicketStep
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API = CUSTOMER_API_URL;
 const HOLD_SECONDS = 600; // 10 phút giữ ghế
@@ -38,6 +44,14 @@ type VoucherSuggestion = { id: number; code: string; name: string; discountType?
 type Props = {
   movie: any;
   showtime?: any;      // nếu truyền vào sẵn → bỏ qua bước 1
+  aiPrefill?: {
+    seatLabels?: string[];
+    combos?: Array<{ id: string; name: string; price: number; quantity: number }>;
+    comboId?: string;
+    comboName?: string;
+    comboQty?: number;
+    autoProceedToPayment?: boolean;
+  };
   theater?: string;
   user: any;
   language: Lang;
@@ -48,11 +62,11 @@ type Props = {
 /* ─────────────────────────────── Helpers ─────────────────────────────── */
 function t(vi: string, en: string, lang: Lang) { return lang === 'en' ? en : vi; }
 
-function fmtTime(dt: string) {
+function fmtTime(dt: string) { // Hàm xử lý nghiệp vụ: fmtTime
   try { return new Date(dt.replace(' ', 'T')).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }); }
   catch { return dt.slice(11, 16); }
 }
-function fmtDateFull(dt: string, lang: Lang) {
+function fmtDateFull(dt: string, lang: Lang) { // Hàm xử lý nghiệp vụ: fmtDateFull
   try {
     const d = new Date(dt.replace(' ', 'T'));
     return d.toLocaleString(lang === 'vi' ? 'vi-VN' : 'en-GB', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -60,18 +74,18 @@ function fmtDateFull(dt: string, lang: Lang) {
 }
 function fmtMoney(n: number) { return Number(n || 0).toLocaleString('vi-VN') + 'đ'; }
 function fmtTimer(s: number) { return `${String(Math.floor(s / 60)).padStart(2,'0')}:${String(s % 60).padStart(2,'0')}`; }
-function ratingColor(r: string) {
+function ratingColor(r: string) { // Hàm xử lý nghiệp vụ: ratingColor
   const m: Record<string,string> = { P:'#16a34a', K:'#d97706', T13:'#ea580c', T16:'#dc2626', T18:'#7f1d1d' };
   return m[r] || '#64748b';
 }
-function getSeatPrice(seat: Seat, basePrice: number): number {
+function getSeatPrice(seat: Seat, basePrice: number): number { // Hàm xử lý nghiệp vụ: getSeatPrice
   if (seat.price !== undefined && Number.isFinite(Number(seat.price))) return Number(seat.price);
   return Number(basePrice || 0);
 }
 /* ─────────────────────────────── Sub-Components ─────────────────────────────── */
 
 /** Progress bar bước */
-function StepBar({ step, lang, onGoStep }: { step: Step; lang: Lang; onGoStep?: (s: Step) => void }) {
+function StepBar({ step, lang, onGoStep }: { step: Step; lang: Lang; onGoStep?: (s: Step) => void }) { // Hàm xử lý nghiệp vụ: StepBar
   const steps = [
     { n: 1 as Step, label: t('Suất chiếu', 'Showtime', lang) },
     { n: 2 as Step, label: t('Chọn ghế', 'Seats', lang) },
@@ -154,7 +168,7 @@ function StepBar({ step, lang, onGoStep }: { step: Step; lang: Lang; onGoStep?: 
 }
 
 /** Panel thông tin bên phải */
-function SummaryPanel({
+function SummaryPanel({ // Hàm xử lý nghiệp vụ: SummaryPanel
   movie, showtime, theater, selectedSeats, seatPricing,
   discount, comboItems, comboTotal, totalAfterDiscount, timeLeft, step, lang, onContinue, continueLabel, continueDisabled,
 }: {
@@ -447,32 +461,32 @@ function SummaryPanel({
 }
 
 /* ─────────────────────────────── Main Component ─────────────────────────────── */
-export default function BookingPage({ movie, showtime: initShowtime, theater: initTheater, user, language: lang, onClose, onRequireLogin }: Props) {
+export default function BookingPage({ movie, showtime: initShowtime, aiPrefill, theater: initTheater, user, language: lang, onClose, onRequireLogin }: Props) { // Hàm xử lý nghiệp vụ: BookingPage
   /* ── State ── */
   const [step, setStep] = useState<Step>(initShowtime ? 2 : 1);
-  const [availableDates, setAvailableDates] = useState<string[]>([]);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [allShowtimes, setAllShowtimes] = useState<Showtime[]>([]);
+  const [availableDates, setAvailableDates] = useState<string[]>([]); // State lưu trạng thái "availableDates" hiển thị và cập nhật trên giao diện
+  const [selectedDate, setSelectedDate] = useState(''); // State lưu trạng thái "selectedDate" hiển thị và cập nhật trên giao diện
+  const [allShowtimes, setAllShowtimes] = useState<Showtime[]>([]); // State lưu trạng thái "allShowtimes" hiển thị và cập nhật trên giao diện
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(initShowtime || null);
-  const [selectedTheater, setSelectedTheater] = useState(initTheater || initShowtime?.theater_name || '');
-  const [selectedTheaterId, setSelectedTheaterId] = useState<number>(Number(initShowtime?.theater_id || 0));
-  const [showtimesLoading, setShowtimesLoading] = useState(true);
-  const [showtimesError, setShowtimesError] = useState('');
-  const [showtimesReloadKey, setShowtimesReloadKey] = useState(0);
-  const [seats, setSeats] = useState<Seat[]>([]);
+  const [selectedTheater, setSelectedTheater] = useState(initTheater || initShowtime?.theater_name || ''); // State lưu trạng thái "selectedTheater" hiển thị và cập nhật trên giao diện
+  const [selectedTheaterId, setSelectedTheaterId] = useState<number>(Number(initShowtime?.theater_id || 0)); // State lưu trạng thái "selectedTheaterId" hiển thị và cập nhật trên giao diện
+  const [showtimesLoading, setShowtimesLoading] = useState(true); // State lưu trạng thái "showtimesLoading" hiển thị và cập nhật trên giao diện
+  const [showtimesError, setShowtimesError] = useState(''); // State lưu trạng thái "showtimesError" hiển thị và cập nhật trên giao diện
+  const [showtimesReloadKey, setShowtimesReloadKey] = useState(0); // State lưu trạng thái "showtimesReloadKey" hiển thị và cập nhật trên giao diện
+  const [seats, setSeats] = useState<Seat[]>([]); // State lưu trạng thái "seats" hiển thị và cập nhật trên giao diện
   const [seatLayout,setSeatLayout]=useState<SeatLayout>({version:1,columns:12,aisle_after:6,rows:[]});
-  const [seatPricing, setSeatPricing] = useState<Record<string, number>>({});
-  const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]);
-  const [seatsLoading, setSeatsLoading] = useState(false);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [voucherInfo, setVoucherInfo] = useState<{ desc: string; discount: number } | null>(null);
-  const [voucherError, setVoucherError] = useState('');
-  const [voucherLoading, setVoucherLoading] = useState(false);
-  const [comboQuantities, setComboQuantities] = useState<Record<string, number>>({});
-  const [combos, setCombos] = useState<Combo[]>([]);
-  const [voucherSuggestions, setVoucherSuggestions] = useState<VoucherSuggestion[]>([]);
+  const [seatPricing, setSeatPricing] = useState<Record<string, number>>({}); // State lưu trạng thái "seatPricing" hiển thị và cập nhật trên giao diện
+  const [selectedSeatIds, setSelectedSeatIds] = useState<number[]>([]); // State lưu trạng thái "selectedSeatIds" hiển thị và cập nhật trên giao diện
+  const [seatsLoading, setSeatsLoading] = useState(false); // State lưu trạng thái "seatsLoading" hiển thị và cập nhật trên giao diện
+  const [voucherCode, setVoucherCode] = useState(''); // State lưu trạng thái "voucherCode" hiển thị và cập nhật trên giao diện
+  const [voucherInfo, setVoucherInfo] = useState<{ desc: string; discount: number } | null>(null); // State lưu trạng thái "voucherInfo" hiển thị và cập nhật trên giao diện
+  const [voucherError, setVoucherError] = useState(''); // State lưu trạng thái "voucherError" hiển thị và cập nhật trên giao diện
+  const [voucherLoading, setVoucherLoading] = useState(false); // State lưu trạng thái "voucherLoading" hiển thị và cập nhật trên giao diện
+  const [comboQuantities, setComboQuantities] = useState<Record<string, number>>({}); // State lưu trạng thái "comboQuantities" hiển thị và cập nhật trên giao diện
+  const [combos, setCombos] = useState<Combo[]>([]); // State lưu trạng thái "combos" hiển thị và cập nhật trên giao diện
+  const [voucherSuggestions, setVoucherSuggestions] = useState<VoucherSuggestion[]>([]); // State lưu trạng thái "voucherSuggestions" hiển thị và cập nhật trên giao diện
   const [payMethod, setPayMethod] = useState<PayMethod>('vietqr');
-  const [vnpayConfig,setVnpayConfig]=useState<{
+  const [vnpayConfig,setVnpayConfig]=useState<{ // State lưu trạng thái "vnpayConfig" hiển thị và cập nhật trên giao diện
     enabled:boolean; mode:string; credentialsConfigured:boolean; httpsReady:boolean;
     simulationEnabled?: boolean;
     gateways?: {
@@ -482,16 +496,18 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     };
   }|null>(null);
   const [activePayment, setActivePayment] = useState<ActiveOnlinePayment | null>(null);
-  const [activeBooking, setActiveBooking] = useState<{ id: number; code: string } | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
-  const [timeLeft, setTimeLeft] = useState(HOLD_SECONDS);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const loadedShowtimeIdRef = useRef<number | null>(null);
+  const [activeBooking, setActiveBooking] = useState<{ id: number; code: string } | null>(null); // State lưu trạng thái "activeBooking" hiển thị và cập nhật trên giao diện
+  const [submitting, setSubmitting] = useState(false); // State lưu trạng thái "submitting" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [timeLeft, setTimeLeft] = useState(HOLD_SECONDS); // State lưu trạng thái "timeLeft" hiển thị và cập nhật trên giao diện
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "timerRef" không gây render lại
+  const loadedShowtimeIdRef = useRef<number | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "loadedShowtimeIdRef" không gây render lại
+  const autoProceedAppliedRef = useRef<boolean>(false); // Đảm bảo chỉ tự động chuyển sang bước thanh toán 1 lần khi đi từ xác nhận Aurora AI
+  const [aiAutoCheckoutBanner, setAiAutoCheckoutBanner] = useState(''); // Thông báo trạng thái Aurora AI đã giữ ghế tự động
   const bookingBodyRef = useRef<HTMLDivElement | null>(null);
   const bookingMainRef = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     window.scrollTo({ top: 0, behavior: 'auto' });
     if (bookingBodyRef.current) bookingBodyRef.current.scrollTop = 0;
     if (bookingMainRef.current) bookingMainRef.current.scrollTop = 0;
@@ -510,9 +526,27 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   const discount = voucherInfo?.discount || 0;
   const totalFinal = Math.max(0, subtotal + comboTotal - discount);
 
-  useEffect(() => {
-    fetch(`${API}?action=concessions`).then(r => r.json()).then(res => setCombos(Array.isArray(res.concessions) ? res.concessions : [])).catch(() => setCombos([]));
-    fetch(`${API}?action=promotions`, { credentials:'include', cache:'no-store' }).then(r => r.json()).then(res => setVoucherSuggestions(Array.isArray(res.promotions) ? res.promotions : [])).catch(() => setVoucherSuggestions([]));
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    fetch(`${API}?action=concessions`).then(r => r.json()).then(res => {
+      const list: Combo[] = Array.isArray(res.concessions) ? res.concessions : [];
+      setCombos(list);
+      if (aiPrefill?.combos?.length) {
+        const nextMap: Record<string, number> = {};
+        for (const reqCombo of aiPrefill.combos) {
+          const matched = list.find(c => String(c.id) === String(reqCombo.id || ''))
+            || list.find(c => reqCombo.name && c.name.toLowerCase().includes(reqCombo.name.toLowerCase()));
+          if (matched) nextMap[matched.id] = Math.max(1, Number(reqCombo.quantity || 1));
+        }
+        if (Object.keys(nextMap).length) setComboQuantities(prev => ({ ...prev, ...nextMap }));
+      } else if (aiPrefill && (aiPrefill.comboId || aiPrefill.comboName)) {
+        const matched = list.find(c => String(c.id) === String(aiPrefill.comboId || ''))
+          || list.find(c => aiPrefill.comboName && c.name.toLowerCase().includes(aiPrefill.comboName.toLowerCase()));
+        if (matched) {
+          setComboQuantities(prev => ({ ...prev, [matched.id]: Math.max(1, Number(aiPrefill.comboQty || 1)) }));
+        }
+      }
+    }).catch(() => setCombos([])); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
+    fetch(`${API}?action=promotions`, { credentials:'include', cache:'no-store' }).then(r => r.json()).then(res => setVoucherSuggestions(Array.isArray(res.promotions) ? res.promotions : [])).catch(() => setVoucherSuggestions([])); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     fetch(`${API}?action=payment_config`,{credentials:'include',cache:'no-store'})
       .then(r=>r.json())
       .then(result=>setVnpayConfig({
@@ -525,7 +559,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   }, []);
 
   /* ── Load suất chiếu theo phim ── */
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let cancelled=false;
     setShowtimesLoading(true);
     setShowtimesError('');
@@ -566,7 +600,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
   }, [movie.id, initShowtime?.id, showtimesReloadKey]);
 
   /* ── Load ghế khi vào bước 2 (bảo toàn ghế đã chọn khi quay lại từ bước 3) ── */
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (step !== 2 || !selectedShowtime) return;
     // Nếu sơ đồ ghế của suất chiếu này đã được nạp và người dùng quay lại từ bước 3, giữ nguyên ghế đã chọn
     if (loadedShowtimeIdRef.current === selectedShowtime.id && seats.length > 0) {
@@ -590,15 +624,56 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
         setSeatLayout(res.layout||{version:1,columns:12,aisle_after:6,rows:[]});
         setSeatPricing(res.pricing || {});
         const heldIds = liveSeats.filter((seat: Seat) => seat.held_by_you).map((seat: Seat) => seat.id);
-        if (heldIds.length) setSelectedSeatIds(heldIds);
+        let autoHoldIds: number[] = [];
+        if (heldIds.length) {
+          setSelectedSeatIds(heldIds);
+          autoHoldIds = heldIds;
+        } else if (aiPrefill?.seatLabels?.length) {
+          const wanted = new Set(aiPrefill.seatLabels.map(s => String(s).toUpperCase().trim()));
+          const preIds = liveSeats
+            .filter((seat: Seat) => Number(seat.is_available) === 1 && wanted.has(`${String(seat.seat_row).toUpperCase()}${Number(seat.seat_number)}`))
+            .map((seat: Seat) => seat.id);
+          if (preIds.length) {
+            setSelectedSeatIds(preIds);
+            autoHoldIds = preIds;
+          }
+        }
         if (res.hold_seconds) setTimeLeft(Number(res.hold_seconds));
+
+        // Nếu khách đã xác nhận chốt đơn qua Aurora AI -> tự động khóa giữ ghế ACID và chuyển thẳng sang Bước 3 (Thanh toán)!
+        if (aiPrefill?.autoProceedToPayment && autoHoldIds.length > 0 && !autoProceedAppliedRef.current) {
+          autoProceedAppliedRef.current = true;
+          fetch(`${API}?action=seat_hold`, {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ showtimeId: selectedShowtime.id, seatIds: autoHoldIds }),
+          })
+            .then(async holdRes => {
+              const holdJson = await holdRes.json();
+              if (!holdRes.ok) throw new Error(holdJson.message || t('Không thể tự động giữ ghế.', 'Unable to auto-hold seats.', lang));
+              if (holdJson.hold_seconds) setTimeLeft(Number(holdJson.hold_seconds));
+              const labelsText = (aiPrefill.seatLabels || []).join(', ');
+              setAiAutoCheckoutBanner(
+                t(
+                  `Aurora AI đã tự động giữ ghế (${labelsText}) và áp dụng đầy đủ yêu cầu của bạn. Chọn phương thức thanh toán bên dưới để nhận vé điện tử ngay!`,
+                  `Aurora AI automatically held your seats (${labelsText}) and applied your order. Choose a payment method below to receive your e-ticket!`,
+                  lang
+                )
+              );
+              setStep(3);
+            })
+            .catch(holdErr => {
+              setError(holdErr instanceof Error ? holdErr.message : t('Ghế vừa có người đặt, vui lòng chọn lại trên sơ đồ.', 'Seats were just taken, please pick again.', lang));
+            });
+        }
       })
       .catch(loadError => setError(loadError instanceof Error ? loadError.message : t('Không thể tải sơ đồ ghế.','Failed to load seat map.',lang)))
       .finally(() => setSeatsLoading(false));
   }, [step, selectedShowtime]);
 
   /* ── Countdown khi vào bước 2 & 3 (liên tục, không bị reset về 600s khi đổi bước) ── */
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (step < 2 || step === 4) {
       if (timerRef.current) {
         clearInterval(timerRef.current);
@@ -630,7 +705,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     !selectedTheaterId || Number(s.theater_id) === selectedTheaterId
   );
 
-  function pickShowtime(st: Showtime) {
+  function pickShowtime(st: Showtime) { // Hàm xử lý nghiệp vụ: pickShowtime
     if (!user) {
       onRequireLogin();
       return;
@@ -645,18 +720,18 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     setSelectedTheater(st.theater_name);
     setSelectedTheaterId(Number(st.theater_id));
     setError('');
-    fetch(`${API}?action=theater_schedule_event`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({eventType:'SELECT_SHOWTIME',theaterId:Number(st.theater_id),showtimeId:Number(st.id),selectedDate:st.show_date})}).catch(()=>{});
+    fetch(`${API}?action=theater_schedule_event`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({eventType:'SELECT_SHOWTIME',theaterId:Number(st.theater_id),showtimeId:Number(st.id),selectedDate:st.show_date})}).catch(()=>{}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     setStep(2);
     window.scrollTo({ top: 0, behavior:'smooth' });
   }
 
-  async function toggleSeat(seat: Seat) {
+  async function toggleSeat(seat: Seat) { // Hàm xử lý nghiệp vụ: toggleSeat
     if (!seat.is_available) return;
     const nextSeatIds = selectedSeatIds.includes(seat.id) ? selectedSeatIds.filter(id => id !== seat.id) : [...selectedSeatIds, seat.id];
     setSelectedSeatIds(nextSeatIds);
     setError('');
     try {
-      const response = await fetch(`${API}?action=seat_hold`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ showtimeId:selectedShowtime?.id, seatIds:nextSeatIds }) });
+      const response = await fetch(`${API}?action=seat_hold`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ showtimeId:selectedShowtime?.id, seatIds:nextSeatIds }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (response.status === 401) {
         onRequireLogin();
@@ -668,11 +743,11 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     } catch (holdError) {
       setSelectedSeatIds(selectedSeatIds);
       setError(holdError instanceof Error ? holdError.message : t('Không thể giữ ghế đã chọn.','Unable to hold selected seats.',lang));
-      if (selectedShowtime) fetch(`${API}?action=showtime_seats&showtime_id=${selectedShowtime.id}`, { credentials:'include' }).then(r => r.json()).then(result => { setSeats(result.seats || []); setSeatLayout(result.layout||{version:1,columns:12,aisle_after:6,rows:[]}); setSeatPricing(result.pricing || {}); }).catch(() => {});
+      if (selectedShowtime) fetch(`${API}?action=showtime_seats&showtime_id=${selectedShowtime.id}`, { credentials:'include' }).then(r => r.json()).then(result => { setSeats(result.seats || []); setSeatLayout(result.layout||{version:1,columns:12,aisle_after:6,rows:[]}); setSeatPricing(result.pricing || {}); }).catch(() => {}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     }
   }
 
-  async function applyVoucher() {
+  async function applyVoucher() { // Hàm xử lý nghiệp vụ: applyVoucher
     if (!voucherCode.trim()) return;
     setVoucherLoading(true); setVoucherError(''); setVoucherInfo(null);
     try {
@@ -688,7 +763,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     finally { setVoucherLoading(false); }
   }
 
-  async function submitBooking() {
+  async function submitBooking() { // Hàm xử lý nghiệp vụ: submitBooking
     if (!user) { clearInterval(timerRef.current!); onRequireLogin(); return; }
     if (!selectedShowtime || selectedSeatIds.length === 0) { setError(t('Vui lòng chọn ghế trước.','Please select seats first.',lang)); return; }
     setSubmitting(true); setError('');
@@ -717,7 +792,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     finally { setSubmitting(false); }
   }
 
-  function handleGoBack() {
+  function handleGoBack() { // Hàm xử lý nghiệp vụ: handleGoBack
     if (step === 3) {
       setStep(2);
       setError('');
@@ -735,7 +810,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     }
   }
 
-  function goStep(s: Step) {
+  function goStep(s: Step) { // Hàm xử lý nghiệp vụ: goStep
     if (s < step) {
       setStep(s);
       setError('');
@@ -765,7 +840,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
     ? submitting || !selectedGatewayEnabled
     : false;
 
-  function handleCTA() {
+  function handleCTA() { // Hàm xử lý nghiệp vụ: handleCTA
     if (step === 1 && selectedShowtime) { setStep(2); window.scrollTo({top:0,behavior:'smooth'}); }
     else if (step === 2) {
       if (!selectedSeatIds.length) { setError(t('Vui lòng chọn ít nhất 1 ghế.','Select at least 1 seat.',lang)); return; }
@@ -898,6 +973,26 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
           )}
 
           {/* ─── BƯỚC 3: THANH TOÁN ─── */}
+          {step === 3 && aiAutoCheckoutBanner && (
+            <div style={{
+              marginBottom: 14,
+              padding: '12px 16px',
+              borderRadius: 12,
+              background: 'linear-gradient(135deg, #0d1b2e 0%, #163056 100%)',
+              border: '1px solid rgba(244, 192, 74, 0.6)',
+              color: '#f8fafc',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 10,
+              fontSize: 13,
+              fontWeight: 600,
+              boxShadow: '0 4px 14px rgba(13, 27, 46, 0.16)',
+            }}>
+              <Sparkles size={18} color="#f4c04a" style={{ flexShrink: 0 }} />
+              <span>{aiAutoCheckoutBanner}</span>
+            </div>
+          )}
+
           {step === 3 && (
             <PaymentStep
               lang={lang} movie={movie} showtime={selectedShowtime!} theater={selectedTheater}
@@ -959,7 +1054,7 @@ export default function BookingPage({ movie, showtime: initShowtime, theater: in
 }
 
 /* ═══════════════════════════════ STEP 1 ═══════════════════════════════ */
-function ShowtimeStep({ lang, movie, availableDates, selectedDate, setSelectedDate, allShowtimes, theatersForDate, setSelectedTheater, selectedTheaterId, setSelectedTheaterId, showtimesForTheater, selectedShowtime, onPickShowtime, error, showtimesLoading, showtimesError, onReload }: any) {
+function ShowtimeStep({ lang, movie, availableDates, selectedDate, setSelectedDate, allShowtimes, theatersForDate, setSelectedTheater, selectedTheaterId, setSelectedTheaterId, showtimesForTheater, selectedShowtime, onPickShowtime, error, showtimesLoading, showtimesError, onReload }: any) { // Hàm xử lý nghiệp vụ: ShowtimeStep
   const noShowtimes = !showtimesLoading&&!showtimesError&&availableDates.length === 0 && allShowtimes.length === 0;
 
   return (
@@ -1074,7 +1169,7 @@ function ShowtimeStep({ lang, movie, availableDates, selectedDate, setSelectedDa
   );
 }
 
-function DateCard({ date, active, lang, onClick }: { date:string; active:boolean; lang:Lang; onClick:()=>void }) {
+function DateCard({ date, active, lang, onClick }: { date:string; active:boolean; lang:Lang; onClick:()=>void }) { // Hàm xử lý nghiệp vụ: DateCard
   const d = new Date(date);
   const days = ['CN','T2','T3','T4','T5','T6','T7'];
   const dayEn = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -1097,7 +1192,7 @@ function DateCard({ date, active, lang, onClick }: { date:string; active:boolean
   );
 }
 
-function ShowtimeCard({ st, selected, lang, onClick }: { st:Showtime; selected:boolean; lang:Lang; onClick:()=>void }) {
+function ShowtimeCard({ st, selected, lang, onClick }: { st:Showtime; selected:boolean; lang:Lang; onClick:()=>void }) { // Hàm xử lý nghiệp vụ: ShowtimeCard
   const pct = st.total_seats > 0 ? (st.seats_left / st.total_seats) : 1;
   const almostFull = pct < 0.2 && st.seats_left > 0;
   const soldOut = st.seats_left === 0;
@@ -1134,7 +1229,7 @@ function ShowtimeCard({ st, selected, lang, onClick }: { st:Showtime; selected:b
 }
 
 /* ═══════════════════════════════ STEP 2 ═══════════════════════════════ */
-function SeatStep({ lang, movie, showtime, theater, seats, seatsLoading, seatRows, sortedRows, selectedSeatIds, onToggleSeat, error, onBack, seatPricing, seatLayout }: any) {
+function SeatStep({ lang, movie, showtime, theater, seats, seatsLoading, seatRows, sortedRows, selectedSeatIds, onToggleSeat, error, onBack, seatPricing, seatLayout }: any) { // Hàm xử lý nghiệp vụ: SeatStep
   const availableSeatCount = seats.filter((seat: Seat) => seat.is_available).length;
   const selectedSeatCount = selectedSeatIds.length;
   return (
@@ -1234,7 +1329,7 @@ function SeatStep({ lang, movie, showtime, theater, seats, seatsLoading, seatRow
 }
 
 /* ═══════════════════════════════ STEP 3: THANH TOÁN ═══════════════════════════════ */
-function PaymentStep({
+function PaymentStep({ // Hàm xử lý nghiệp vụ: PaymentStep
   lang, movie, showtime, theater, selectedSeats, discount, totalFinal,
   comboItems, comboTotal, comboQuantities, combos, onChangeCombo,
   voucherCode, setVoucherCode, voucherSuggestions, voucherInfo, voucherError, voucherLoading,

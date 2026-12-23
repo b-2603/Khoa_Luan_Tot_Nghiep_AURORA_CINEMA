@@ -1,6 +1,12 @@
-import {useEffect,useMemo,useRef,useState} from 'react';
-import {createPortal} from 'react-dom';
-import {Search,X} from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/EmojiPicker.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import {useEffect,useMemo,useRef,useState} from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import {createPortal} from 'react-dom'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import {Search,X} from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './EmojiPicker.css';
 
 const GROUPS=[
@@ -18,25 +24,25 @@ const GROUPS=[
 ] as const;
 
 export const QUICK_EMOJIS=['👍','❤️','😂','😮','😢','🎉'];
-const recentEmojis=()=>{try{const value=JSON.parse(localStorage.getItem('aurora-recent-emojis')||'[]');return Array.isArray(value)?value.filter(item=>typeof item==='string').slice(0,24):[]}catch{return[]}};
+const recentEmojis=()=>{try{const value=JSON.parse(localStorage.getItem('aurora-recent-emojis')||'[]');return Array.isArray(value)?value.filter(item=>typeof item==='string').slice(0,24):[]}catch{return[]}}; // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
 
-export default function EmojiPicker({onSelect,onClose}:{onSelect:(emoji:string)=>void;onClose:()=>void}){
- const [group,setGroup]=useState(0),[query,setQuery]=useState('');
+export default function EmojiPicker({onSelect,onClose}:{onSelect:(emoji:string)=>void;onClose:()=>void}){ // Hàm xử lý nghiệp vụ: EmojiPicker
+ const [group,setGroup]=useState(0),[query,setQuery]=useState(''); // State lưu trạng thái "group" hiển thị và cập nhật trên giao diện
  const searchRef=useRef<HTMLInputElement>(null);
  const groups=useMemo<Array<readonly [string,string]>>(()=>GROUPS.map((item,index)=>index===0?[item[0],[...recentEmojis(),...QUICK_EMOJIS].filter((emoji,position,list)=>list.indexOf(emoji)===position).join(' ')] as const:item),[]);
- const allEmojis=useMemo(()=>groups.flatMap(item=>item[1].split(' ')).filter((emoji,index,list)=>emoji&&list.indexOf(emoji)===index),[groups]);
- const emojis=useMemo(()=>groups[group][1].split(' ').filter(Boolean),[group,groups]);
+ const allEmojis=useMemo(()=>groups.flatMap(item=>item[1].split(' ')).filter((emoji,index,list)=>emoji&&list.indexOf(emoji)===index),[groups]); // Tính toán và ghi nhớ (cache) dữ liệu "allEmojis" để tối ưu tốc độ render
+ const emojis=useMemo(()=>groups[group][1].split(' ').filter(Boolean),[group,groups]); // Tính toán và ghi nhớ (cache) dữ liệu "emojis" để tối ưu tốc độ render
  const normalizedQuery=query.trim();
  const shown=normalizedQuery?allEmojis.filter(emoji=>emoji.includes(normalizedQuery)):emojis;
 
- useEffect(()=>{
+ useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   searchRef.current?.focus();
   const handleKeyDown=(event:globalThis.KeyboardEvent)=>{if(event.key==='Escape')onClose()};
   document.addEventListener('keydown',handleKeyDown);
   return()=>document.removeEventListener('keydown',handleKeyDown);
  },[onClose]);
 
- const selectEmoji=(emoji:string)=>{const recent=[emoji,...recentEmojis().filter(item=>item!==emoji)].slice(0,24);localStorage.setItem('aurora-recent-emojis',JSON.stringify(recent));onSelect(emoji)};
+ const selectEmoji=(emoji:string)=>{const recent=[emoji,...recentEmojis().filter(item=>item!==emoji)].slice(0,24);localStorage.setItem('aurora-recent-emojis',JSON.stringify(recent));onSelect(emoji)}; // Lưu dữ liệu tạm vào localStorage trình duyệt
  const picker=<div className="emoji-picker-backdrop" onMouseDown={onClose}>
   <section className="emoji-picker" role="dialog" aria-modal="true" aria-label="Chọn biểu tượng cảm xúc" onMouseDown={event=>event.stopPropagation()}>
    <header>

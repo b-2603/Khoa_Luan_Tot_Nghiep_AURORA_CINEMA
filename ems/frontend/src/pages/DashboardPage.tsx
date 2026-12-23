@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { User, Certificate, WorkSchedule, Attendance, AttendanceException } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/DashboardPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Certificate, WorkSchedule, Attendance, AttendanceException } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import { 
   Users, 
   BookOpen, 
@@ -46,8 +52,8 @@ import {
   generateKpiAiReviewApi,
   KpiRankingRow
 } from '../services/apiClient';
-import { getTodayDateString, formatDateDMY } from '../utils/dateUtils';
-import { NavTab } from '../components/Sidebar';
+import { getTodayDateString, formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
+import { NavTab } from '../components/Sidebar'; // Nạp module/thành phần từ ../components/Sidebar
 
 interface DashboardPageProps {
   currentUser: User;
@@ -55,28 +61,28 @@ interface DashboardPageProps {
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNavigate }) => {
-  const [users, setUsers] = useState<User[]>(getUsers());
+  const [users, setUsers] = useState<User[]>(getUsers()); // State lưu trạng thái "users" hiển thị và cập nhật trên giao diện
   const courses = getCourses();
   const quizzes = getQuizzes();
-  const [certificates, setCertificates] = useState<Certificate[]>(getCertificates());
-  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules());
-  const [attendances, setAttendances] = useState<Attendance[]>(getAttendances());
+  const [certificates, setCertificates] = useState<Certificate[]>(getCertificates()); // State lưu trạng thái "certificates" hiển thị và cập nhật trên giao diện
+  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules()); // State lưu trạng thái "schedules" hiển thị và cập nhật trên giao diện
+  const [attendances, setAttendances] = useState<Attendance[]>(getAttendances()); // State lưu trạng thái "attendances" hiển thị và cập nhật trên giao diện
   const registrations = getShiftRegistrations();
-  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions());
+  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions()); // State lưu trạng thái "exceptions" hiển thị và cập nhật trên giao diện
 
   const isManager = currentUser.role === 'manager';
-  const [myReminders, setMyReminders] = useState(() => isManager ? [] : getShiftReminders(currentUser.id));
-  const [kpiMonth, setKpiMonth] = useState(() => {
+  const [myReminders, setMyReminders] = useState(() => isManager ? [] : getShiftReminders(currentUser.id)); // State lưu trạng thái "myReminders" hiển thị và cập nhật trên giao diện
+  const [kpiMonth, setKpiMonth] = useState(() => { // State lưu trạng thái "kpiMonth" hiển thị và cập nhật trên giao diện
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
   });
-  const [kpiRows, setKpiRows] = useState<KpiRankingRow[]>([]);
-  const [syncingKpi, setSyncingKpi] = useState(false);
-  const [kpiSavedMsg, setKpiSavedMsg] = useState('');
-  const [kpiAiReview, setKpiAiReview] = useState('');
-  const [loadingAiReview, setLoadingAiReview] = useState(false);
+  const [kpiRows, setKpiRows] = useState<KpiRankingRow[]>([]); // State lưu trạng thái "kpiRows" hiển thị và cập nhật trên giao diện
+  const [syncingKpi, setSyncingKpi] = useState(false); // State lưu trạng thái "syncingKpi" hiển thị và cập nhật trên giao diện
+  const [kpiSavedMsg, setKpiSavedMsg] = useState(''); // State lưu trạng thái "kpiSavedMsg" hiển thị và cập nhật trên giao diện
+  const [kpiAiReview, setKpiAiReview] = useState(''); // State lưu trạng thái "kpiAiReview" hiển thị và cập nhật trên giao diện
+  const [loadingAiReview, setLoadingAiReview] = useState(false); // State lưu trạng thái "loadingAiReview" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     Promise.all([
       fetchCertificates(),
       fetchWorkSchedules(),
@@ -92,12 +98,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
     }).catch(() => {});
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isManager) return;
     fetchKpiRankingApi(kpiMonth).then(rows => setKpiRows(rows)).catch(() => {});
   }, [isManager, kpiMonth]);
 
-  const handleGenerateKpiAiReview = async () => {
+  const handleGenerateKpiAiReview = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleGenerateKpiAiReview
     setLoadingAiReview(true);
     try {
       const review = await generateKpiAiReviewApi(kpiMonth);
@@ -107,7 +113,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
     }
   };
 
-  const handleSyncKpiScores = async () => {
+  const handleSyncKpiScores = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSyncKpiScores
     setSyncingKpi(true);
     setKpiSavedMsg('');
     try {
@@ -122,7 +128,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
     }
   };
 
-  const isMatchUser = (recordUserId?: string, recordUserName?: string) => {
+  const isMatchUser = (recordUserId?: string, recordUserName?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: isMatchUser
     const clean1 = String(recordUserId || '').replace('usr-', '').trim();
     const clean2 = String(currentUser.id || '').replace('usr-', '').trim();
     if (clean1 && clean2 && clean1 === clean2) return true;
@@ -151,7 +157,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ currentUser, onNav
   const myTodayAttendance = myAttendances.find(a => a.date === todayStr);
   const myRegistrations = registrations.filter(r => isMatchUser(r.userId, r.userName));
 
-  const matchRecord = (aId?: string, aName?: string, bId?: string, bName?: string) => {
+  const matchRecord = (aId?: string, aName?: string, bId?: string, bName?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: matchRecord
     const c1 = String(aId || '').replace('usr-', '').trim();
     const c2 = String(bId || '').replace('usr-', '').trim();
     if (c1 && c2 && c1 === c2) return true;

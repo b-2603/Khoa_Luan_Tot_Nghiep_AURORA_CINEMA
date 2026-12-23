@@ -1,10 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/MarketingReportsWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   Activity, AlertCircle, BarChart3, CalendarRange, ChevronDown, Database, Download,
   Eye, FileText, Gift, LoaderCircle, Megaphone, RefreshCw, RotateCcw, Send,
   SlidersHorizontal, Target, WalletCards
 } from 'lucide-react';
-import { VietnameseDateInput } from './VietnameseDateInput';
+import { VietnameseDateInput } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './ReportsWorkspace.css';
 import './MarketingReportsWorkspace.css';
 

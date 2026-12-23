@@ -1,8 +1,14 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/CinemaPrompt.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: movie_plans, pos_shifts
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
 
 namespace App\AI;
 
-class CinemaPrompt
+class CinemaPrompt // Lớp Controller/Service xử lý nghiệp vụ: CinemaPrompt
 {
     public static function system(string $userRole = 'staff', array $context = []): string
     {

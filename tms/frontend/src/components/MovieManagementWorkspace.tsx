@@ -1,5 +1,11 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, Clapperboard, Edit3, Eye, Film, Flame, MapPin, RefreshCw, Search, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/MovieManagementWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronRight, Clapperboard, Edit3, Eye, Film, Flame, MapPin, RefreshCw, Search, SlidersHorizontal, Sparkles, Star, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './MovieManagementWorkspace.css';
 
 type MovieStatus='draft'|'coming_soon'|'now_showing'|'special_showing'|'ended';
@@ -24,14 +30,14 @@ const emptySummary:Summary={total:0,now_showing:0,coming_soon:0,special_showing:
 const displayDate=(value?:string)=>{if(!value)return '—';const part=String(value).slice(0,10).split('-');return part.length===3?`${part[2]}/${part[1]}/${part[0]}`:value};
 const displayDateTime=(value?:string)=>value?new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'short'}).format(new Date(String(value).replace(' ','T'))):'Chưa cập nhật';
 
-export default function MovieManagementWorkspace({apiBase,notify,onOpenCatalog}:Props){
+export default function MovieManagementWorkspace({apiBase,notify,onOpenCatalog}:Props){ // Hàm xử lý nghiệp vụ: MovieManagementWorkspace
   const [rows,setRows]=useState<ManagedMovie[]>([]),[summary,setSummary]=useState<Summary>(emptySummary),[loading,setLoading]=useState(true);
-  const [query,setQuery]=useState(''),[status,setStatus]=useState('all'),[priority,setPriority]=useState('all'),[attentionOnly,setAttentionOnly]=useState(false);
-  const [editing,setEditing]=useState<ManagedMovie|null>(null),[form,setForm]=useState<any>({}),[saving,setSaving]=useState(false);
-  const load=useCallback(async()=>{setLoading(true);try{const params=new URLSearchParams({action:'movie-management'});if(query.trim())params.set('q',query.trim());if(status!=='all')params.set('status',status);if(priority!=='all')params.set('priority',priority);if(attentionOnly)params.set('attention','1');const response=await fetch(`${apiBase}?${params}`,{credentials:'include',cache:'no-store'});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể tải trung tâm điều hành phim.');setRows(result.data||[]);setSummary(result.meta?.summary||emptySummary)}catch(error){notify(error instanceof Error?error.message:'Không thể đọc dữ liệu điều hành từ aurora_db.')}finally{setLoading(false)}},[apiBase,query,status,priority,attentionOnly,notify]);
-  useEffect(()=>{const timer=window.setTimeout(()=>void load(),query?250:0);return()=>window.clearTimeout(timer)},[load,query]);
+  const [query,setQuery]=useState(''),[status,setStatus]=useState('all'),[priority,setPriority]=useState('all'),[attentionOnly,setAttentionOnly]=useState(false); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [editing,setEditing]=useState<ManagedMovie|null>(null),[form,setForm]=useState<any>({}),[saving,setSaving]=useState(false); // State lưu trạng thái "editing" hiển thị và cập nhật trên giao diện
+  const load=useCallback(async()=>{setLoading(true);try{const params=new URLSearchParams({action:'movie-management'});if(query.trim())params.set('q',query.trim());if(status!=='all')params.set('status',status);if(priority!=='all')params.set('priority',priority);if(attentionOnly)params.set('attention','1');const response=await fetch(`${apiBase}?${params}`,{credentials:'include',cache:'no-store'});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể tải trung tâm điều hành phim.');setRows(result.data||[]);setSummary(result.meta?.summary||emptySummary)}catch(error){notify(error instanceof Error?error.message:'Không thể đọc dữ liệu điều hành từ aurora_db.')}finally{setLoading(false)}},[apiBase,query,status,priority,attentionOnly,notify]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{const timer=window.setTimeout(()=>void load(),query?250:0);return()=>window.clearTimeout(timer)},[load,query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const openEditor=(movie:ManagedMovie)=>{setEditing(movie);setForm({id:movie.id,status:movie.status==='draft'?'coming_soon':movie.status,management_priority:movie.management_priority||'normal',is_hot:Number(movie.is_hot)===1,release_date:String(movie.release_date||'').slice(0,10),expected_end_date:String(movie.expected_end_date||'').slice(0,10),management_note:movie.management_note||''})};
-  const save=async(event:FormEvent)=>{event.preventDefault();if(!editing)return;setSaving(true);try{const response=await fetch(`${apiBase}?action=movie-management&id=${editing.id}`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể cập nhật phim.');notify(result.message);setEditing(null);await load()}catch(error){notify(error instanceof Error?error.message:'Không thể ghi dữ liệu vào aurora_db.')}finally{setSaving(false)}};
+  const save=async(event:FormEvent)=>{event.preventDefault();if(!editing)return;setSaving(true);try{const response=await fetch(`${apiBase}?action=movie-management&id=${editing.id}`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể cập nhật phim.');notify(result.message);setEditing(null);await load()}catch(error){notify(error instanceof Error?error.message:'Không thể ghi dữ liệu vào aurora_db.')}finally{setSaving(false)}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   return <div className="movie-ops-page">
     <section className="movie-ops-hero">
       <div><span>ĐIỀU HÀNH PHÁT HÀNH TOÀN HỆ THỐNG</span><h2>Trung tâm quản lý vòng đời phim</h2><p>Theo dõi trạng thái phát hành, độ phủ rạp, suất chiếu và các cảnh báo vận hành từ dữ liệu thực tế.</p></div>

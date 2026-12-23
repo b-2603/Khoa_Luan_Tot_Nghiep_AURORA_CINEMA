@@ -1,7 +1,13 @@
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { CheckCircle, ChevronDown, Clock3, CreditCard, Headphones, HelpCircle, Mail, MessageSquare, Phone, Search, Send, Settings, Star, Ticket } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/SupportPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CheckCircle, ChevronDown, Clock3, CreditCard, Headphones, HelpCircle, Mail, MessageSquare, Phone, Search, Send, Settings, Star, Ticket } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './CustomerPortalPages.css';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 type Props={language:'vi'|'en';user:{fullName:string;email:string}|null;onLogin:()=>void};
@@ -11,14 +17,14 @@ type SupportTicket={code:string;categoryCode:string;subject:string;message?:stri
 
 const icons:Record<string,any>={'ticket':Ticket,'credit-card':CreditCard,'star':Star,'settings':Settings};
 
-export default function SupportPage({language,user,onLogin}:Props){
+export default function SupportPage({language,user,onLogin}:Props){ // Hàm xử lý nghiệp vụ: SupportPage
   const t=(vi:string,en:string)=>language==='en'?en:vi;
-  const [categories,setCategories]=useState<Category[]>([]);const[faqs,setFaqs]=useState<Faq[]>([]);const[tickets,setTickets]=useState<SupportTicket[]>([]);const[contact,setContact]=useState<any>({});
-  const [loading,setLoading]=useState(true);const[error,setError]=useState('');const[query,setQuery]=useState('');const[selectedCategory,setSelectedCategory]=useState('ALL');const[openFaq,setOpenFaq]=useState<number|null>(null);
-  const [form,setForm]=useState({fullName:user?.fullName||'',email:user?.email||'',phone:'',categoryCode:'BOOKING',subject:'',message:''});const[submitting,setSubmitting]=useState(false);const[notice,setNotice]=useState<{type:'ok'|'error';text:string}|null>(null);
-  const load=()=>{setLoading(true);setError('');fetch(`${API_URL}?action=support_center&_=${Date.now()}`,{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}).then(d=>{setCategories(d.categories||[]);setFaqs(d.faqs||[]);setTickets(d.tickets||[]);setContact(d.contact||{});setForm(current=>({...current,categoryCode:current.categoryCode||d.categories?.[0]?.code||'BOOKING'}));}).catch(e=>setError(e instanceof Error?e.message:t('Không thể tải trung tâm hỗ trợ.','Unable to load support center.'))).finally(()=>setLoading(false));};
-  useEffect(load,[user?.email,language]);
-  const filteredFaqs=useMemo(()=>{const key=query.trim().toLocaleLowerCase(language==='en'?'en':'vi');return faqs.filter(faq=>(selectedCategory==='ALL'||faq.categoryCode===selectedCategory)&&(!key||`${faq.question} ${faq.answer}`.toLocaleLowerCase().includes(key)));},[faqs,query,selectedCategory,language]);
+  const [categories,setCategories]=useState<Category[]>([]);const[faqs,setFaqs]=useState<Faq[]>([]);const[tickets,setTickets]=useState<SupportTicket[]>([]);const[contact,setContact]=useState<any>({}); // State lưu trạng thái "categories" hiển thị và cập nhật trên giao diện
+  const [loading,setLoading]=useState(true);const[error,setError]=useState('');const[query,setQuery]=useState('');const[selectedCategory,setSelectedCategory]=useState('ALL');const[openFaq,setOpenFaq]=useState<number|null>(null); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [form,setForm]=useState({fullName:user?.fullName||'',email:user?.email||'',phone:'',categoryCode:'BOOKING',subject:'',message:''});const[submitting,setSubmitting]=useState(false);const[notice,setNotice]=useState<{type:'ok'|'error';text:string}|null>(null); // State lưu trạng thái "form" hiển thị và cập nhật trên giao diện
+  const load=()=>{setLoading(true);setError('');fetch(`${API_URL}?action=support_center&_=${Date.now()}`,{credentials:'include',cache:'no-store'}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.message);return d;}).then(d=>{setCategories(d.categories||[]);setFaqs(d.faqs||[]);setTickets(d.tickets||[]);setContact(d.contact||{});setForm(current=>({...current,categoryCode:current.categoryCode||d.categories?.[0]?.code||'BOOKING'}));}).catch(e=>setError(e instanceof Error?e.message:t('Không thể tải trung tâm hỗ trợ.','Unable to load support center.'))).finally(()=>setLoading(false));}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
+  useEffect(load,[user?.email,language]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  const filteredFaqs=useMemo(()=>{const key=query.trim().toLocaleLowerCase(language==='en'?'en':'vi');return faqs.filter(faq=>(selectedCategory==='ALL'||faq.categoryCode===selectedCategory)&&(!key||`${faq.question} ${faq.answer}`.toLocaleLowerCase().includes(key)));},[faqs,query,selectedCategory,language]); // Tính toán và ghi nhớ (cache) dữ liệu "filteredFaqs" để tối ưu tốc độ render
   async function submit(event:FormEvent){event.preventDefault();setSubmitting(true);setNotice(null);try{const response=await fetch(`${API_URL}?action=support_ticket`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(form)});const data=await response.json();if(!response.ok)throw new Error(data.message||t('Không thể gửi yêu cầu.','Unable to submit request.'));setNotice({type:'ok',text:`${data.message} ${t('Mã yêu cầu:','Ticket:')} ${data.ticket.code}`});setForm(current=>({...current,subject:'',message:''}));load();}catch(reason){setNotice({type:'error',text:reason instanceof Error?reason.message:t('Không thể gửi yêu cầu.','Unable to submit request.')});}finally{setSubmitting(false);}}
   return <main className="portal-page support-page"><div className="portal-shell">
     <section className="support-hero"><div><span className="portal-kicker"><Headphones size={15}/>{t('TRUNG TÂM HỖ TRỢ AURORA','AURORA HELP CENTER')}</span><h1>{t('Chúng tôi có thể giúp gì cho bạn?','How can we help you?')}</h1><p>{t('Tìm câu trả lời nhanh hoặc gửi yêu cầu để đội ngũ Aurora hỗ trợ trực tiếp.','Find a quick answer or send a request to the Aurora support team.')}</p><label><Search size={18}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t('Tìm kiếm câu hỏi, thanh toán, điểm thành viên…','Search booking, payment, membership points…')}/></label></div><aside><div><Phone/><span><small>HOTLINE</small><b>{contact.hotline||'1900 1234'}</b></span></div><div><Mail/><span><small>EMAIL</small><b>{contact.email||'support@auroracinema.vn'}</b></span></div><div><Clock3/><span><small>{t('GIỜ HỖ TRỢ','SUPPORT HOURS')}</small><b>{contact.hours||'08:00 – 23:00'}</b></span></div></aside></section>

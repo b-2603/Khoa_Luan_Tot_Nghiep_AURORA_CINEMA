@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/Http/Controllers/Api/AuthController.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
 
 namespace App\Http\Controllers\Api;
 
@@ -9,7 +15,7 @@ use Illuminate\Support\Facades\Validator;
 use Laravel\Socialite\Facades\Socialite;
 use App\Models\User;
 
-class AuthController extends Controller
+class AuthController extends Controller // Lớp Controller/Service xử lý nghiệp vụ: AuthController
 {
     /**
      * 1. ĐĂNG KÝ BẰNG EMAIL + MẬT KHẨU (Email Registration)

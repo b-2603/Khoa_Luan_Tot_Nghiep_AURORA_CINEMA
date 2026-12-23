@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/ExtraTools.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
@@ -8,7 +14,7 @@ use PDO;
 /**
  * EXTRA TOOLS: recommend_movies | search_web (Bộ não 4) | cancel_booking (hành động cần xác nhận)
  */
-class RecommendTool implements AITool
+class RecommendTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: RecommendTool
 {
     public function name(): string { return 'recommend_movies'; }
 
@@ -35,7 +41,7 @@ class RecommendTool implements AITool
         $title = trim($arguments['movie_title'] ?? '');
         $genre = mb_strtolower(trim($arguments['genre'] ?? ''));
 
-        $all = $pdo->query("SELECT id, title, original_title, genre, director, country, age_rating, duration, description FROM ems_movies WHERE status='now_showing'")->fetchAll(PDO::FETCH_ASSOC);
+        $all = $pdo->query("SELECT id, title, original_title, genre, director, country, age_rating, duration, description FROM ems_movies WHERE status='now_showing'")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_movies`
 
         $base = null;
         if ($title !== '') {
@@ -75,7 +81,7 @@ class RecommendTool implements AITool
     }
 }
 
-class WebSearchTool implements AITool
+class WebSearchTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: WebSearchTool
 {
     public function name(): string { return 'search_web'; }
 
@@ -96,13 +102,13 @@ class WebSearchTool implements AITool
 
     private function get(string $url): ?array
     {
-        $ch = curl_init($url);
+        $ch = curl_init($url); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 6, CURLOPT_CONNECTTIMEOUT => 4,
             CURLOPT_USERAGENT => 'AuroraCinemaAI/2.0 (education project)', CURLOPT_SSL_VERIFYPEER => false,
             CURLOPT_FOLLOWLOCATION => true,
         ]);
-        $res = curl_exec($ch);
+        $res = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         curl_close($ch);
         if ($code !== 200 || !$res) return null;
@@ -135,7 +141,7 @@ class WebSearchTool implements AITool
  * cancel_booking KHÔNG hủy ngay. Tool chỉ tạo "pending action"; hành động thật chỉ chạy
  * khi người dùng xác nhận trong câu chat kế tiếp (Orchestrator::confirmPending).
  */
-class CancelBookingTool implements AITool
+class CancelBookingTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: CancelBookingTool
 {
     public function name(): string { return 'cancel_booking'; }
 
@@ -187,7 +193,7 @@ class CancelBookingTool implements AITool
 
         $token = bin2hex(random_bytes(8));
         $summary = "Hủy booking {$code} ({$b['title']}, " . date('H:i d/m', strtotime($b['start_at'])) . ") và hoàn " . number_format($b['total_amount'], 0, ',', '.') . " VNĐ cho {$b['customer_name']}";
-        $ins = $pdo->prepare("INSERT INTO ems_ai_pending_actions (token, conversation_id, user_id, action, payload, summary, expires_at) VALUES (?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))");
+        $ins = $pdo->prepare("INSERT INTO ems_ai_pending_actions (token, conversation_id, user_id, action, payload, summary, expires_at) VALUES (?,?,?,?,?,?, DATE_ADD(NOW(), INTERVAL 5 MINUTE))"); // Thêm bản ghi mới (INSERT) vào bảng `ems_ai_pending_actions`
         $ins->execute([$token, $user['conversation_id'] ?? null, $user['id'] ?? null, 'cancel_booking',
                        json_encode(['booking_id' => (int)$b['id'], 'booking_code' => $code, 'amount' => (float)$b['total_amount'], 'reason' => $reason], JSON_UNESCAPED_UNICODE),
                        $summary]);

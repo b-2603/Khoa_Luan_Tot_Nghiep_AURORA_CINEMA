@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AuthController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: theaters, users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
-class AuthController
+class AuthController // Lớp Controller/Service xử lý nghiệp vụ: AuthController
 {
     private $db;
 
@@ -12,7 +18,7 @@ class AuthController
     private function verifyPassword($password, $storedHash)
     {
         if ($storedHash === '') return false;
-        if (function_exists('password_verify') && password_verify($password, $storedHash)) return true;
+        if (function_exists('password_verify') && password_verify($password, $storedHash)) return true; // Đối chiếu mật khẩu người dùng nhập với chuỗi băm Bcrypt lưu trong CSDL
         if (strpos($storedHash, 'sha256:') === 0) {
             $parts = explode(':', $storedHash, 3);
             if (count($parts) === 3 && hash('sha256', $parts[1] . ':' . $password) === $parts[2]) return true;
@@ -48,7 +54,7 @@ class AuthController
         // users là nguồn định danh duy nhất của TMS. Điều này bảo đảm tài khoản
         // được Quản lý tổng tạo (bao gồm Marketing) đăng nhập được ngay và id
         // trong session luôn trùng với id mà requireAdmin() xác minh.
-        $stmt = $this->db->prepare("SELECT u.id, u.username, u.password_hash, u.full_name, u.phone, u.email, u.role, u.status, u.theater_id, t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.username = ? AND u.role <> 'customer' LIMIT 1");
+        $stmt = $this->db->prepare("SELECT u.id, u.username, u.password_hash, u.full_name, u.phone, u.email, u.role, u.status, u.theater_id, t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.username = ? AND u.role <> 'customer' LIMIT 1"); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
         if (!$stmt) {
             jsonResponse(array(
                 'success' => false,
@@ -69,7 +75,7 @@ class AuthController
         }
 
         // Kiểm tra mật khẩu (hỗ trợ password_verify hoặc fallback an toàn)
-        $passwordValid = $this->verifyPassword($password, $user['password_hash']);
+        $passwordValid = $this->verifyPassword($password, $user['password_hash']); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
 
         if (!$passwordValid) {
             jsonResponse(array(
@@ -86,7 +92,7 @@ class AuthController
         }
 
         // Cập nhật last_login trong database
-        $this->db->query("UPDATE users SET last_login = NOW() WHERE id = " . (int)$user['id']);
+        $this->db->query("UPDATE users SET last_login = NOW() WHERE id = " . (int)$user['id']); // Cập nhật dữ liệu (UPDATE) trên bảng `users`
 
         $userData = array(
             'id' => (int) $user['id'],
@@ -143,7 +149,7 @@ class AuthController
     public function sso()
     {
         // SSO giả lập tự động với tài khoản Quản lý
-        $stmt = $this->db->query("SELECT id, username, full_name, phone, role, status FROM tms_users WHERE username = '0328754062' OR username = 'admin' LIMIT 1");
+        $stmt = $this->db->query("SELECT id, username, full_name, phone, role, status FROM tms_users WHERE username = '0328754062' OR username = 'admin' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_users`
         $user = $stmt ? $stmt->fetch_assoc() : array(
             'id' => 1,
             'username' => '0328754062',

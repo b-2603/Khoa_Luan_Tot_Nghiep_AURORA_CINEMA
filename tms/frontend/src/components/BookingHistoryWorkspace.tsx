@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/BookingHistoryWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, movies, theaters, screens, seats
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   Armchair, Building2, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
   CircleDollarSign, Clock3, CreditCard, Film, History, Mail, MapPin, Phone,
@@ -48,12 +54,12 @@ const channelLabel = (value?: string) => ({ POS: 'Quầy POS', WEB: 'Website', A
 const paymentLabel = (value?: string) => ({ CASH: 'Tiền mặt', CARD: 'Thẻ', BANK: 'Chuyển khoản', VNPAY: 'VNPay', MOMO: 'MoMo' }[String(value || '').toUpperCase()] || value || 'Chưa ghi nhận');
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map(part => part[0]).join('').toUpperCase() || 'AU';
 
-function BookingDetailDrawer({ apiBase, id, theaterId, onClose }: { apiBase: string; id: number; theaterId?: number; onClose: () => void }) {
+function BookingDetailDrawer({ apiBase, id, theaterId, onClose }: { apiBase: string; id: number; theaterId?: number; onClose: () => void }) { // Hàm xử lý nghiệp vụ: BookingDetailDrawer
   const [data, setData] = useState<Detail | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const params = new URLSearchParams({ action: 'cinema-booking-detail', id: String(id) });
     if (theaterId) params.set('theater_id', String(theaterId));
@@ -64,7 +70,7 @@ function BookingDetailDrawer({ apiBase, id, theaterId, onClose }: { apiBase: str
     return () => controller.abort();
   }, [apiBase, id, theaterId]);
 
-  useEffect(() => { const handleKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose(); window.addEventListener('keydown', handleKey); return () => window.removeEventListener('keydown', handleKey); }, [onClose]);
+  useEffect(() => { const handleKey = (event: KeyboardEvent) => event.key === 'Escape' && onClose(); window.addEventListener('keydown', handleKey); return () => window.removeEventListener('keydown', handleKey); }, [onClose]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const booking = data?.booking;
   const extras = data ? (data.items.some(item => String(item.item_type).toUpperCase() !== 'TICKET') ? data.items.filter(item => String(item.item_type).toUpperCase() !== 'TICKET') : data.concessions) : [];
 
@@ -90,32 +96,32 @@ function BookingDetailDrawer({ apiBase, id, theaterId, onClose }: { apiBase: str
   </div>;
 }
 
-export default function BookingHistoryWorkspace({ apiBase, role }: { apiBase: string; role?: string }) {
+export default function BookingHistoryWorkspace({ apiBase, role }: { apiBase: string; role?: string }) { // Hàm xử lý nghiệp vụ: BookingHistoryWorkspace
   const [timeline, setTimeline] = useState<Timeline>('all');
-  const [rows, setRows] = useState<BookingRow[]>([]);
+  const [rows, setRows] = useState<BookingRow[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
   const [summary, setSummary] = useState<Summary>(EMPTY_SUMMARY);
   const [pagination, setPagination] = useState<Pagination>({ page: 1, limit: 20, total: 0, pages: 1 });
   const [filters, setFilters] = useState<Filters>(EMPTY_FILTERS);
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [limit, setLimit] = useState(20); // State lưu trạng thái "limit" hiển thị và cập nhật trên giao diện
   const [sort, setSort] = useState<SortKey>('showtime_desc');
-  const [theaterId, setTheaterId] = useState('all');
-  const [query, setQuery] = useState('');
-  const [queryApplied, setQueryApplied] = useState('');
-  const [status, setStatus] = useState('all');
-  const [channel, setChannel] = useState('all');
-  const [paymentMethod, setPaymentMethod] = useState('all');
-  const [movieId, setMovieId] = useState('all');
-  const [screenId, setScreenId] = useState('all');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [refresh, setRefresh] = useState(0);
-  const [selected, setSelected] = useState<{ id: number; theaterId: number } | null>(null);
+  const [theaterId, setTheaterId] = useState('all'); // State lưu trạng thái "theaterId" hiển thị và cập nhật trên giao diện
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [queryApplied, setQueryApplied] = useState(''); // State lưu trạng thái "queryApplied" hiển thị và cập nhật trên giao diện
+  const [status, setStatus] = useState('all'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [channel, setChannel] = useState('all'); // State lưu trạng thái "channel" hiển thị và cập nhật trên giao diện
+  const [paymentMethod, setPaymentMethod] = useState('all'); // State lưu trạng thái "paymentMethod" hiển thị và cập nhật trên giao diện
+  const [movieId, setMovieId] = useState('all'); // State lưu trạng thái "movieId" hiển thị và cập nhật trên giao diện
+  const [screenId, setScreenId] = useState('all'); // State lưu trạng thái "screenId" hiển thị và cập nhật trên giao diện
+  const [from, setFrom] = useState(''); // State lưu trạng thái "from" hiển thị và cập nhật trên giao diện
+  const [to, setTo] = useState(''); // State lưu trạng thái "to" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [refresh, setRefresh] = useState(0); // State lưu trạng thái "refresh" hiển thị và cập nhật trên giao diện
+  const [selected, setSelected] = useState<{ id: number; theaterId: number } | null>(null); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => { const timer = window.setTimeout(() => { setPage(1); setQueryApplied(query.trim()); }, 350); return () => window.clearTimeout(timer); }, [query]);
-  useEffect(() => {
+  useEffect(() => { const timer = window.setTimeout(() => { setPage(1); setQueryApplied(query.trim()); }, 350); return () => window.clearTimeout(timer); }, [query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const params = new URLSearchParams({ action: 'cinema-booking-history', timeline, limit: String(limit), page: String(page), sort });
     if (theaterId !== 'all') params.set('theater_id', theaterId);
@@ -135,7 +141,7 @@ export default function BookingHistoryWorkspace({ apiBase, role }: { apiBase: st
     return () => controller.abort();
   }, [apiBase, timeline, theaterId, queryApplied, status, channel, paymentMethod, movieId, screenId, from, to, page, limit, sort, refresh]);
 
-  const title = useMemo(() => ({ today: 'Lịch chiếu hôm nay', upcoming: 'Booking cho lịch chiếu sắp tới', past: 'Lịch sử suất chiếu đã qua', all: 'Toàn bộ lịch sử đặt vé' }[timeline]), [timeline]);
+  const title = useMemo(() => ({ today: 'Lịch chiếu hôm nay', upcoming: 'Booking cho lịch chiếu sắp tới', past: 'Lịch sử suất chiếu đã qua', all: 'Toàn bộ lịch sử đặt vé' }[timeline]), [timeline]); // Tính toán và ghi nhớ (cache) dữ liệu "title" để tối ưu tốc độ render
   const activeFilterCount = [queryApplied, status !== 'all', channel !== 'all', paymentMethod !== 'all', movieId !== 'all', screenId !== 'all', from, to].filter(Boolean).length;
   const ticketUseRate = summary.issued_ticket_count > 0 ? Math.round(summary.used_ticket_count * 100 / summary.issued_ticket_count) : 0;
   const paidRate = summary.booking_count > 0 ? Math.round(summary.paid_count * 100 / summary.booking_count) : 0;

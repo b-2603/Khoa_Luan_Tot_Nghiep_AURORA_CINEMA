@@ -1,5 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react';
-import { Check, CheckSquare2, ChevronDown, ChevronLeft, ChevronRight, Eye, FileDown, KeyRound, LockKeyhole, MessageSquareText, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, UserCog, Users, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/RbacManagement.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Check, CheckSquare2, ChevronDown, ChevronLeft, ChevronRight, Eye, FileDown, KeyRound, LockKeyhole, MessageSquareText, Pencil, Plus, RefreshCw, RotateCcw, Save, Search, ShieldCheck, SlidersHorizontal, Trash2, UserCog, Users, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './RbacManagement.css';
 
 export type PermissionAction = 'view'|'create'|'update'|'delete'|'approve'|'export';
@@ -38,42 +44,42 @@ const PAGE_SIZE = 8;
 const levelOf = (a:PermissionActions) => !a.view?'none':Object.values(a).every(Boolean)?'full':a.create||a.update||a.delete||a.approve?'manage':'view';
 const levelLabel = (level:string) => level==='full'?'Toàn quyền':level==='manage'?'Vận hành':level==='view'?'Chỉ xem':'Đã chặn';
 
-export default function RbacManagement(props:Props) {
+export default function RbacManagement(props:Props) { // Hàm xử lý nghiệp vụ: RbacManagement
   const {matrix,accounts,apiBase,loading,saving,editing,onEdit,onCancel,onRefresh,onSave,onActions,onNote,notify} = props;
-  const [mode,setMode] = useState<'role'|'account'>('role');
+  const [mode,setMode] = useState<'role'|'account'>('role'); // State lưu trạng thái "mode" hiển thị và cập nhật trên giao diện
   const [role,setRole] = useState<RbacRole>('cinema_admin');
-  const [query,setQuery] = useState('');
+  const [query,setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
   const [filter,setFilter] = useState<FilterMode>('all');
-  const [page,setPage] = useState(1);
-  const [selectedKeys,setSelectedKeys] = useState<string[]>([]);
-  const [expandedKey,setExpandedKey] = useState('');
-  const selectableAccounts = useMemo(()=>accounts.filter(a=>a.role!=='super_admin'),[accounts]);
-  const [accountId,setAccountId] = useState(0);
-  const [accountItems,setAccountItems] = useState<AccountPermission[]>([]);
-  const [accountLoading,setAccountLoading] = useState(false);
-  const [accountEditing,setAccountEditing] = useState(false);
-  const [accountSaving,setAccountSaving] = useState(false);
-  const [accountError,setAccountError] = useState('');
+  const [page,setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [selectedKeys,setSelectedKeys] = useState<string[]>([]); // State lưu trạng thái "selectedKeys" hiển thị và cập nhật trên giao diện
+  const [expandedKey,setExpandedKey] = useState(''); // State lưu trạng thái "expandedKey" hiển thị và cập nhật trên giao diện
+  const selectableAccounts = useMemo(()=>accounts.filter(a=>a.role!=='super_admin'),[accounts]); // Tính toán và ghi nhớ (cache) dữ liệu "selectableAccounts" để tối ưu tốc độ render
+  const [accountId,setAccountId] = useState(0); // State lưu trạng thái "accountId" hiển thị và cập nhật trên giao diện
+  const [accountItems,setAccountItems] = useState<AccountPermission[]>([]); // State lưu trạng thái "accountItems" hiển thị và cập nhật trên giao diện
+  const [accountLoading,setAccountLoading] = useState(false); // State lưu trạng thái "accountLoading" hiển thị và cập nhật trên giao diện
+  const [accountEditing,setAccountEditing] = useState(false); // State lưu trạng thái "accountEditing" hiển thị và cập nhật trên giao diện
+  const [accountSaving,setAccountSaving] = useState(false); // State lưu trạng thái "accountSaving" hiển thị và cập nhật trên giao diện
+  const [accountError,setAccountError] = useState(''); // State lưu trạng thái "accountError" hiển thị và cập nhật trên giao diện
 
-  useEffect(()=>{if(mode==='account'&&!accountId&&selectableAccounts.length)setAccountId(selectableAccounts[0].id);},[mode,accountId,selectableAccounts]);
+  useEffect(()=>{if(mode==='account'&&!accountId&&selectableAccounts.length)setAccountId(selectableAccounts[0].id);},[mode,accountId,selectableAccounts]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const loadAccount = async(id=accountId) => {
     if(!id)return;
     setAccountLoading(true);setAccountError('');
     try {
-      const response=await fetch(`${apiBase}?action=account-permissions&user_id=${id}`,{credentials:'include',cache:'no-store'});
+      const response=await fetch(`${apiBase}?action=account-permissions&user_id=${id}`,{credentials:'include',cache:'no-store'}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.message||'Không thể tải quyền tài khoản.');
       setAccountItems(result.data.items||[]);
     } catch(error) {setAccountError(error instanceof Error?error.message:'Không thể tải quyền tài khoản.');}
     finally {setAccountLoading(false);}
   };
-  useEffect(()=>{if(mode==='account'&&accountId){setAccountEditing(false);void loadAccount(accountId);}},[mode,accountId]);
-  useEffect(()=>{setPage(1);setSelectedKeys([]);setExpandedKey('');},[mode,role,accountId,query,filter]);
+  useEffect(()=>{if(mode==='account'&&accountId){setAccountEditing(false);void loadAccount(accountId);}},[mode,accountId]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  useEffect(()=>{setPage(1);setSelectedKeys([]);setExpandedKey('');},[mode,role,accountId,query,filter]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
   const selectedAccount=selectableAccounts.find(a=>a.id===accountId);
   const allItems:(RbacModule|AccountPermission)[] = mode==='role'?matrix:accountItems;
   const actionsOf=(item:RbacModule|AccountPermission)=>mode==='role'?((item as RbacModule).permissions[role]?.actions||EMPTY):(item as AccountPermission).actions;
-  const filteredRows=useMemo(()=>{
+  const filteredRows=useMemo(()=>{ // Tính toán và ghi nhớ (cache) dữ liệu "filteredRows" để tối ưu tốc độ render
     const keyword=query.trim().toLocaleLowerCase('vi');
     return allItems.filter(item=>{
       const actions=actionsOf(item);
@@ -84,7 +90,7 @@ export default function RbacManagement(props:Props) {
   },[matrix,accountItems,mode,role,query,filter]);
   const totalPages=Math.max(1,Math.ceil(filteredRows.length/PAGE_SIZE));
   const pageRows=filteredRows.slice((page-1)*PAGE_SIZE,page*PAGE_SIZE);
-  useEffect(()=>{if(page>totalPages)setPage(totalPages);},[page,totalPages]);
+  useEffect(()=>{if(page>totalPages)setPage(totalPages);},[page,totalPages]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const grants=mode==='role'?matrix.map(m=>m.permissions[role]).filter(Boolean):accountItems.map(item=>({actions:item.actions} as RbacGrant));
   const accessible=grants.filter(g=>g.actions?.view).length;
   const enabledActions=grants.reduce((sum,g)=>sum+Object.values(g.actions||EMPTY).filter(Boolean).length,0);
@@ -94,14 +100,14 @@ export default function RbacManagement(props:Props) {
   const isSaving=mode==='role'?saving:accountSaving;
   const allPageSelected=pageRows.length>0&&pageRows.every(item=>selectedKeys.includes(item.key));
 
-  const setRoleAction=(module:RbacModule,key:PermissionAction,value:boolean)=>{
+  const setRoleAction=(module:RbacModule,key:PermissionAction,value:boolean)=>{ // Hàm xử lý sự kiện / nghiệp vụ: setRoleAction
     const next={...(module.permissions[role]?.actions||EMPTY),[key]:value};
     if(key!=='view'&&value)next.view=true;
     if(key==='view'&&!value)Object.keys(next).forEach(action=>next[action as PermissionAction]=false);
     onActions(module.key,role,next);
   };
   const updateAccount=(key:string,patch:Partial<AccountPermission>)=>setAccountItems(previous=>previous.map(item=>item.key===key?{...item,...patch}:item));
-  const setAccountAction=(item:AccountPermission,key:PermissionAction,value:boolean)=>{
+  const setAccountAction=(item:AccountPermission,key:PermissionAction,value:boolean)=>{ // Hàm xử lý sự kiện / nghiệp vụ: setAccountAction
     const next={...item.actions,[key]:value};
     if(key!=='view'&&value)next.view=true;
     if(key==='view'&&!value)Object.keys(next).forEach(action=>next[action as PermissionAction]=false);
@@ -117,7 +123,7 @@ export default function RbacManagement(props:Props) {
     if(!accountId)return;
     setAccountSaving(true);
     try {
-      const response=await fetch(`${apiBase}?action=account-permissions`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:accountId,items:accountItems})});
+      const response=await fetch(`${apiBase}?action=account-permissions`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:accountId,items:accountItems})}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.message||'Không thể lưu quyền tài khoản.');
       setAccountEditing(false);notify(result.message);await loadAccount(accountId);onRefresh();

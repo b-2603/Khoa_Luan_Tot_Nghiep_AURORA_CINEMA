@@ -1,3 +1,9 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/chatMediaStore.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * IndexedDB Media Store cho Kênh Chat Nội Bộ Aurora EMS
  * Lưu ảnh, video, âm thanh/giọng nói và tệp đính kèm dung lượng lớn mà không làm tràn localStorage.
@@ -23,7 +29,7 @@ function openDb(): Promise<IDBDatabase> {
 
 const objectUrlCache = new Map<string, string>();
 
-export async function saveChatMediaBlob(mediaId: string, blob: Blob): Promise<string> {
+export async function saveChatMediaBlob(mediaId: string, blob: Blob): Promise<string> { // Hàm xử lý nghiệp vụ: saveChatMediaBlob
   const url = URL.createObjectURL(blob);
   objectUrlCache.set(mediaId, url);
   try {
@@ -41,7 +47,7 @@ export async function saveChatMediaBlob(mediaId: string, blob: Blob): Promise<st
   return url;
 }
 
-export async function getChatMediaUrl(mediaId: string): Promise<string | null> {
+export async function getChatMediaUrl(mediaId: string): Promise<string | null> { // Hàm xử lý nghiệp vụ: getChatMediaUrl
   if (objectUrlCache.has(mediaId)) {
     return objectUrlCache.get(mediaId)!;
   }
@@ -62,13 +68,13 @@ export async function getChatMediaUrl(mediaId: string): Promise<string | null> {
   }
 }
 
-export function formatFileSize(bytes: number): string {
+export function formatFileSize(bytes: number): string { // Hàm xử lý nghiệp vụ: formatFileSize
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-export function formatAudioDuration(sec?: number): string {
+export function formatAudioDuration(sec?: number): string { // Hàm xử lý nghiệp vụ: formatAudioDuration
   if (!sec || !isFinite(sec)) return '0:00';
   const total = Math.max(0, Math.round(sec));
   const m = Math.floor(total / 60);
@@ -81,7 +87,7 @@ export function formatAudioDuration(sec?: number): string {
  * Mã hóa mảng mẫu PCM Float32 thành file WAV chuẩn (16-bit Mono)
  * Tương thích 100% mọi trình duyệt (Chrome, Edge, Safari, Firefox), có sẵn độ dài chính xác và phát ngay không lỗi codec.
  */
-export function encodePcmToWavBlob(chunks: Float32Array[], sourceSampleRate: number, targetSampleRate = 16000): Blob {
+export function encodePcmToWavBlob(chunks: Float32Array[], sourceSampleRate: number, targetSampleRate = 16000): Blob { // Hàm xử lý nghiệp vụ: encodePcmToWavBlob
   const totalLength = chunks.reduce((sum, c) => sum + c.length, 0);
   const merged = new Float32Array(totalLength);
   let offset = 0;
@@ -108,7 +114,7 @@ export function encodePcmToWavBlob(chunks: Float32Array[], sourceSampleRate: num
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);
 
-  const writeStr = (pos: number, str: string) => {
+  const writeStr = (pos: number, str: string) => { // Hàm xử lý sự kiện / nghiệp vụ: writeStr
     for (let i = 0; i < str.length; i++) {
       view.setUint8(pos + i, str.charCodeAt(i));
     }

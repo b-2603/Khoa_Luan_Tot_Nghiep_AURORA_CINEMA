@@ -1,6 +1,12 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Camera, Trash2, Eye, RefreshCw, X, CheckCircle2, AlertCircle } from 'lucide-react';
-import { startWebcamStream, getAvailableCameras } from '../services/biometrics';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/ProofPhotoCapture.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useRef, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Camera, Trash2, Eye, RefreshCw, X, CheckCircle2, AlertCircle } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { startWebcamStream, getAvailableCameras } from '../services/biometrics'; // Nạp module/thành phần từ ../services/biometrics
 
 interface ProofPhotoCaptureProps {
   proofImage?: string;
@@ -13,18 +19,18 @@ export const ProofPhotoCapture: React.FC<ProofPhotoCaptureProps> = ({
   onImageChange,
   staffInfo,
 }) => {
-  const [isCameraOpen, setIsCameraOpen] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
-  const [isViewingZoom, setIsViewingZoom] = useState(false);
-  const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]);
-  const [selectedCameraId, setSelectedCameraId] = useState<string>('');
-  const [activeCameraName, setActiveCameraName] = useState<string>('');
+  const [isCameraOpen, setIsCameraOpen] = useState(false); // State lưu trạng thái "isCameraOpen" hiển thị và cập nhật trên giao diện
+  const [cameraError, setCameraError] = useState<string | null>(null); // State lưu trạng thái "cameraError" hiển thị và cập nhật trên giao diện
+  const [isViewingZoom, setIsViewingZoom] = useState(false); // State lưu trạng thái "isViewingZoom" hiển thị và cập nhật trên giao diện
+  const [availableCameras, setAvailableCameras] = useState<MediaDeviceInfo[]>([]); // State lưu trạng thái "availableCameras" hiển thị và cập nhật trên giao diện
+  const [selectedCameraId, setSelectedCameraId] = useState<string>(''); // State lưu trạng thái "selectedCameraId" hiển thị và cập nhật trên giao diện
+  const [activeCameraName, setActiveCameraName] = useState<string>(''); // State lưu trạng thái "activeCameraName" hiển thị và cập nhật trên giao diện
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   // Tắt camera khi unmount hoặc người dùng đóng
-  const stopCamera = () => {
+  const stopCamera = () => { // Hàm xử lý sự kiện / nghiệp vụ: stopCamera
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -33,14 +39,14 @@ export const ProofPhotoCapture: React.FC<ProofPhotoCaptureProps> = ({
     setCameraError(null);
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     return () => {
       stopCamera();
     };
   }, []);
 
   // Mở webcam máy tính/laptop trực tiếp
-  const startCamera = async (targetDeviceId?: string) => {
+  const startCamera = async (targetDeviceId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: startCamera
     setCameraError(null);
     setIsCameraOpen(true);
 
@@ -70,7 +76,7 @@ export const ProofPhotoCapture: React.FC<ProofPhotoCaptureProps> = ({
   };
 
   // Đổi camera khi người dùng chọn camera khác
-  const handleCameraChange = async (newDeviceId: string) => {
+  const handleCameraChange = async (newDeviceId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCameraChange
     setSelectedCameraId(newDeviceId);
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((t) => t.stop());
@@ -80,7 +86,7 @@ export const ProofPhotoCapture: React.FC<ProofPhotoCaptureProps> = ({
   };
 
   // Chụp ảnh liền lập tức từ video stream của laptop/thiết bị
-  const capturePhoto = () => {
+  const capturePhoto = () => { // Hàm xử lý sự kiện / nghiệp vụ: capturePhoto
     if (!videoRef.current) return;
     const video = videoRef.current;
 

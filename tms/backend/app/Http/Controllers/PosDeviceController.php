@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/PosDeviceController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: theaters, pos_shifts, pos_devices
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
-class PosDeviceController
+class PosDeviceController // Lớp Controller/Service xử lý nghiệp vụ: PosDeviceController
 {
     private $db;
 
@@ -15,7 +21,7 @@ class PosDeviceController
         $this->ensureSchema();
         $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : 'GET';
         if ($method === 'GET') $this->listing();
-        if ($method !== 'POST' && $method !== 'PUT') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        if ($method !== 'POST' && $method !== 'PUT') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $input = requestJson();
         $operation = isset($input['operation']) ? strtolower(trim((string)$input['operation'])) : 'save';
@@ -23,7 +29,7 @@ class PosDeviceController
         if ($operation === 'approve' || $operation === 'reject') $this->review($input, $user, $operation);
         if ($operation === 'status') $this->changeStatus($input, $user);
         if ($operation === 'rotate_token') $this->rotateToken($input, $user);
-        jsonResponse(array('success'=>false,'message'=>'Thao tác thiết bị POS không hợp lệ.'),422);
+        jsonResponse(array('success'=>false,'message'=>'Thao tác thiết bị POS không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function heartbeat()
@@ -32,14 +38,14 @@ class PosDeviceController
         $input = requestJson();
         $code = isset($input['device_code']) ? strtoupper(trim((string)$input['device_code'])) : '';
         $token = isset($input['device_token']) ? trim((string)$input['device_token']) : '';
-        if ($code === '' || $token === '') jsonResponse(array('success'=>false,'message'=>'Thiếu mã thiết bị hoặc khóa kích hoạt.'),422);
+        if ($code === '' || $token === '') jsonResponse(array('success'=>false,'message'=>'Thiếu mã thiết bị hoặc khóa kích hoạt.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $codeEsc = $this->db->real_escape_string($code);
         $device = $this->one("SELECT * FROM tms_pos_devices WHERE device_code='{$codeEsc}' LIMIT 1");
         if (!$device || empty($device['activation_token_hash']) || hash('sha256',$token) !== $device['activation_token_hash']) {
-            jsonResponse(array('success'=>false,'message'=>'Thông tin xác thực thiết bị không hợp lệ.'),401);
+            jsonResponse(array('success'=>false,'message'=>'Thông tin xác thực thiết bị không hợp lệ.'),401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($device['approval_status'] === 'rejected' || $device['status'] === 'inactive') {
-            jsonResponse(array('success'=>false,'message'=>'Thiết bị đang bị từ chối hoặc đã ngừng hoạt động.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Thiết bị đang bị từ chối hoặc đã ngừng hoạt động.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $ip = isset($_SERVER['REMOTE_ADDR']) ? substr((string)$_SERVER['REMOTE_ADDR'],0,45) : '';
         $version = isset($input['app_version']) ? substr(trim((string)$input['app_version']),0,40) : '';
@@ -48,8 +54,8 @@ class PosDeviceController
         $sets = array("last_seen_at=NOW()","last_ip='{$ipEsc}'","updated_at=NOW()");
         if ($version !== '') $sets[] = "app_version='{$versionEsc}'";
         if ($os !== '') $sets[] = "os_name='{$osEsc}'";
-        if (!$this->db->query("UPDATE tms_pos_devices SET ".implode(',',$sets)." WHERE id=".(int)$device['id'])) {
-            jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhận heartbeat thiết bị.'),500);
+        if (!$this->db->query("UPDATE tms_pos_devices SET ".implode(',',$sets)." WHERE id=".(int)$device['id'])) { // Cập nhật dữ liệu (UPDATE) trên bảng `tms_pos_devices`
+            jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhận heartbeat thiết bị.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $shouldLog = empty($device['last_seen_at']) || strtotime($device['last_seen_at']) < time()-1800;
         if ($shouldLog) $this->log((int)$device['id'],'HEARTBEAT','Thiết bị kết nối đến Aurora TMS từ '.$ip,'POS Device');
@@ -98,7 +104,7 @@ class PosDeviceController
             FROM pos_counters pc LEFT JOIN pos_counter_roles pcr ON pcr.code=pc.counter_role_code ORDER BY pc.theater_id,pc.sort_order,pc.counter_code");
         $logs = $this->all("SELECT l.id,l.device_id,l.action_name,l.detail,l.actor_name,l.created_at,d.device_code,d.name device_name
             FROM tms_pos_device_logs l INNER JOIN tms_pos_devices d ON d.id=l.device_id ORDER BY l.created_at DESC,l.id DESC LIMIT 40");
-        jsonResponse(array('success'=>true,'data'=>array('devices'=>$devices,'summary'=>$summary,'theaters'=>$theaters,'counters'=>$counters,'logs'=>$logs,'source'=>'aurora_db','refreshed_at'=>date('Y-m-d H:i:s'))));
+        jsonResponse(array('success'=>true,'data'=>array('devices'=>$devices,'summary'=>$summary,'theaters'=>$theaters,'counters'=>$counters,'logs'=>$logs,'source'=>'aurora_db','refreshed_at'=>date('Y-m-d H:i:s')))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function save($input, $user)
@@ -114,78 +120,78 @@ class PosDeviceController
         $version = isset($input['app_version']) ? trim((string)$input['app_version']) : '';
         $os = isset($input['os_name']) ? trim((string)$input['os_name']) : '';
         $notes = isset($input['notes']) ? trim((string)$input['notes']) : '';
-        if ($theaterId <= 0 || !$this->one("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1")) jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn rạp hợp lệ.'),422);
-        if ($counterId <= 0 || !$this->one("SELECT id FROM pos_counters WHERE id={$counterId} AND theater_id={$theaterId} LIMIT 1")) jsonResponse(array('success'=>false,'message'=>'Quầy POS không thuộc rạp đã chọn.'),422);
-        if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{3,49}$/',$code)) jsonResponse(array('success'=>false,'message'=>'Mã thiết bị cần từ 4–50 ký tự, chỉ gồm chữ hoa, số, gạch ngang hoặc gạch dưới.'),422);
-        if (strlen($name)<3 || strlen($name)>120) jsonResponse(array('success'=>false,'message'=>'Tên thiết bị cần từ 3–120 ký tự.'),422);
-        if ($ip !== '' && !filter_var($ip,FILTER_VALIDATE_IP)) jsonResponse(array('success'=>false,'message'=>'Địa chỉ IP không hợp lệ.'),422);
-        if ($mac !== '' && !preg_match('/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/',$mac)) jsonResponse(array('success'=>false,'message'=>'Địa chỉ MAC phải có dạng AA:BB:CC:DD:EE:FF.'),422);
+        if ($theaterId <= 0 || !$this->one("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1")) jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn rạp hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($counterId <= 0 || !$this->one("SELECT id FROM pos_counters WHERE id={$counterId} AND theater_id={$theaterId} LIMIT 1")) jsonResponse(array('success'=>false,'message'=>'Quầy POS không thuộc rạp đã chọn.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (!preg_match('/^[A-Z0-9][A-Z0-9_-]{3,49}$/',$code)) jsonResponse(array('success'=>false,'message'=>'Mã thiết bị cần từ 4–50 ký tự, chỉ gồm chữ hoa, số, gạch ngang hoặc gạch dưới.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (strlen($name)<3 || strlen($name)>120) jsonResponse(array('success'=>false,'message'=>'Tên thiết bị cần từ 3–120 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($ip !== '' && !filter_var($ip,FILTER_VALIDATE_IP)) jsonResponse(array('success'=>false,'message'=>'Địa chỉ IP không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($mac !== '' && !preg_match('/^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$/',$mac)) jsonResponse(array('success'=>false,'message'=>'Địa chỉ MAC phải có dạng AA:BB:CC:DD:EE:FF.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $codeEsc=$this->db->real_escape_string($code);$nameEsc=$this->db->real_escape_string(substr($name,0,120));
         $ipEsc=$this->db->real_escape_string(substr($ip,0,45));$macEsc=$this->db->real_escape_string(substr($mac,0,50));
         $versionEsc=$this->db->real_escape_string(substr($version,0,40));$osEsc=$this->db->real_escape_string(substr($os,0,80));$notesEsc=$this->db->real_escape_string(substr($notes,0,1000));
         $duplicate = $this->one("SELECT id FROM tms_pos_devices WHERE device_code='{$codeEsc}' AND id<>".$id." LIMIT 1");
-        if ($duplicate) jsonResponse(array('success'=>false,'message'=>'Mã thiết bị đã tồn tại trong aurora_db.'),409);
+        if ($duplicate) jsonResponse(array('success'=>false,'message'=>'Mã thiết bị đã tồn tại trong aurora_db.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $token = '';
         if ($id > 0) {
             $current = $this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");
-            if (!$current) jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404);
-            if (!$this->db->query("UPDATE tms_pos_devices SET theater_id={$theaterId},counter_id={$counterId},device_code='{$codeEsc}',name='{$nameEsc}',ip_address='{$ipEsc}',mac_address='{$macEsc}',app_version='{$versionEsc}',os_name='{$osEsc}',notes='{$notesEsc}',updated_at=NOW() WHERE id={$id}")) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật thiết bị: '.$this->db->error),500);
+            if (!$current) jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if (!$this->db->query("UPDATE tms_pos_devices SET theater_id={$theaterId},counter_id={$counterId},device_code='{$codeEsc}',name='{$nameEsc}',ip_address='{$ipEsc}',mac_address='{$macEsc}',app_version='{$versionEsc}',os_name='{$osEsc}',notes='{$notesEsc}',updated_at=NOW() WHERE id={$id}")) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật thiết bị: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $this->log($id,'DEVICE_UPDATED','Cập nhật hồ sơ, cấu hình mạng và quầy vận hành.',$user['full_name']);
             $message='Đã cập nhật thiết bị '.$code.'.';
         } else {
             $token=$this->generateToken();$hash=$this->db->real_escape_string(hash('sha256',$token));$actor=$this->db->real_escape_string($user['full_name']);
-            if (!$this->db->query("INSERT INTO tms_pos_devices (theater_id,counter_id,device_code,name,ip_address,mac_address,app_version,os_name,status,approval_status,activation_token_hash,notes,created_by,created_at,updated_at) VALUES ({$theaterId},{$counterId},'{$codeEsc}','{$nameEsc}','{$ipEsc}','{$macEsc}','{$versionEsc}','{$osEsc}','inactive','pending','{$hash}','{$notesEsc}','{$actor}',NOW(),NOW())")) jsonResponse(array('success'=>false,'message'=>'Không thể tạo thiết bị: '.$this->db->error),500);
+            if (!$this->db->query("INSERT INTO tms_pos_devices (theater_id,counter_id,device_code,name,ip_address,mac_address,app_version,os_name,status,approval_status,activation_token_hash,notes,created_by,created_at,updated_at) VALUES ({$theaterId},{$counterId},'{$codeEsc}','{$nameEsc}','{$ipEsc}','{$macEsc}','{$versionEsc}','{$osEsc}','inactive','pending','{$hash}','{$notesEsc}','{$actor}',NOW(),NOW())")) jsonResponse(array('success'=>false,'message'=>'Không thể tạo thiết bị: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $id=(int)$this->db->insert_id;
             $this->log($id,'DEVICE_CREATED','Đăng ký thiết bị mới và chuyển vào hàng chờ phê duyệt.',$user['full_name']);
             $message='Đã đăng ký thiết bị '.$code.' vào hàng chờ phê duyệt.';
         }
         writeTmsAuditLog($this->db,$isNew?'POS_DEVICE_CREATED':'POS_DEVICE_SAVED',$message,array('module'=>'pos_devices','entity_type'=>'pos_device','entity_id'=>$id,'severity'=>'success','metadata'=>array('device_code'=>$code,'theater_id'=>$theaterId)));
-        jsonResponse(array('success'=>true,'message'=>$message,'data'=>array('id'=>$id,'activation_token'=>$token)));
+        jsonResponse(array('success'=>true,'message'=>$message,'data'=>array('id'=>$id,'activation_token'=>$token))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function review($input, $user, $operation)
     {
         $id=isset($input['id'])?(int)$input['id']:0;$device=$this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");
-        if (!$device) jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404);
-        if ($device['approval_status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Thiết bị không còn ở trạng thái chờ phê duyệt.'),409);
+        if (!$device) jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($device['approval_status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Thiết bị không còn ở trạng thái chờ phê duyệt.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $actor=$this->db->real_escape_string($user['full_name']);$actorId=(int)$user['id'];$token='';
         if ($operation==='approve') {
             $hash=$device['activation_token_hash'];
             if ($hash==='') { $token=$this->generateToken();$hash=$this->db->real_escape_string(hash('sha256',$token)); }
-            if (!$this->db->query("UPDATE tms_pos_devices SET approval_status='approved',status='active',approved_by_id={$actorId},approved_by='{$actor}',approved_at=NOW(),rejection_reason='',activation_token_hash='{$hash}',updated_at=NOW() WHERE id={$id} AND approval_status='pending'")) jsonResponse(array('success'=>false,'message'=>'Không thể phê duyệt thiết bị.'),500);
+            if (!$this->db->query("UPDATE tms_pos_devices SET approval_status='approved',status='active',approved_by_id={$actorId},approved_by='{$actor}',approved_at=NOW(),rejection_reason='',activation_token_hash='{$hash}',updated_at=NOW() WHERE id={$id} AND approval_status='pending'")) jsonResponse(array('success'=>false,'message'=>'Không thể phê duyệt thiết bị.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $message='Đã phê duyệt và kích hoạt thiết bị '.$device['device_code'].'.';$action='DEVICE_APPROVED';
         } else {
-            $reason=isset($input['reason'])?trim((string)$input['reason']):'';if($reason==='')jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập lý do từ chối.'),422);
+            $reason=isset($input['reason'])?trim((string)$input['reason']):'';if($reason==='')jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập lý do từ chối.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $reasonEsc=$this->db->real_escape_string(substr($reason,0,500));
-            if (!$this->db->query("UPDATE tms_pos_devices SET approval_status='rejected',status='inactive',approved_by_id={$actorId},approved_by='{$actor}',approved_at=NOW(),rejection_reason='{$reasonEsc}',updated_at=NOW() WHERE id={$id} AND approval_status='pending'")) jsonResponse(array('success'=>false,'message'=>'Không thể từ chối thiết bị.'),500);
+            if (!$this->db->query("UPDATE tms_pos_devices SET approval_status='rejected',status='inactive',approved_by_id={$actorId},approved_by='{$actor}',approved_at=NOW(),rejection_reason='{$reasonEsc}',updated_at=NOW() WHERE id={$id} AND approval_status='pending'")) jsonResponse(array('success'=>false,'message'=>'Không thể từ chối thiết bị.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $message='Đã từ chối thiết bị '.$device['device_code'].'.';$action='DEVICE_REJECTED';
         }
         $this->log($id,$action,$message,$user['full_name']);
         writeTmsAuditLog($this->db,$action,$message,array('module'=>'pos_devices','entity_type'=>'pos_device','entity_id'=>$id,'severity'=>$operation==='approve'?'success':'warning'));
-        jsonResponse(array('success'=>true,'message'=>$message,'data'=>array('activation_token'=>$token)));
+        jsonResponse(array('success'=>true,'message'=>$message,'data'=>array('activation_token'=>$token))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function changeStatus($input, $user)
     {
         $id=isset($input['id'])?(int)$input['id']:0;$status=isset($input['status'])?trim((string)$input['status']):'';
-        if(!in_array($status,array('active','inactive','maintenance'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái thiết bị không hợp lệ.'),422);
-        $device=$this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");if(!$device)jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404);
-        if($status==='active'&&$device['approval_status']!=='approved')jsonResponse(array('success'=>false,'message'=>'Chỉ thiết bị đã duyệt mới được kích hoạt.'),409);
-        if(!$this->db->query("UPDATE tms_pos_devices SET status='{$status}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật trạng thái thiết bị.'),500);
+        if(!in_array($status,array('active','inactive','maintenance'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái thiết bị không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $device=$this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");if(!$device)jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if($status==='active'&&$device['approval_status']!=='approved')jsonResponse(array('success'=>false,'message'=>'Chỉ thiết bị đã duyệt mới được kích hoạt.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if(!$this->db->query("UPDATE tms_pos_devices SET status='{$status}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật trạng thái thiết bị.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $labels=array('active'=>'Kích hoạt','inactive'=>'Ngừng hoạt động','maintenance'=>'Chuyển sang bảo trì');$message=$labels[$status].' thiết bị '.$device['device_code'].'.';
         $this->log($id,'STATUS_CHANGED',$message,$user['full_name']);
         writeTmsAuditLog($this->db,'POS_DEVICE_STATUS_CHANGED',$message,array('module'=>'pos_devices','entity_type'=>'pos_device','entity_id'=>$id,'severity'=>$status==='active'?'success':'warning'));
-        jsonResponse(array('success'=>true,'message'=>$message));
+        jsonResponse(array('success'=>true,'message'=>$message)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function rotateToken($input, $user)
     {
-        $id=isset($input['id'])?(int)$input['id']:0;$device=$this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");if(!$device)jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404);
+        $id=isset($input['id'])?(int)$input['id']:0;$device=$this->one("SELECT * FROM tms_pos_devices WHERE id={$id} LIMIT 1");if(!$device)jsonResponse(array('success'=>false,'message'=>'Thiết bị không tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $token=$this->generateToken();$hash=$this->db->real_escape_string(hash('sha256',$token));
-        if(!$this->db->query("UPDATE tms_pos_devices SET activation_token_hash='{$hash}',last_seen_at=NULL,last_ip='',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cấp lại khóa thiết bị.'),500);
+        if(!$this->db->query("UPDATE tms_pos_devices SET activation_token_hash='{$hash}',last_seen_at=NULL,last_ip='',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cấp lại khóa thiết bị.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->log($id,'TOKEN_ROTATED','Cấp lại khóa kích hoạt; khóa cũ đã mất hiệu lực.',$user['full_name']);
         writeTmsAuditLog($this->db,'POS_DEVICE_TOKEN_ROTATED','Cấp lại khóa kích hoạt cho '.$device['device_code'].'.',array('module'=>'pos_devices','entity_type'=>'pos_device','entity_id'=>$id,'severity'=>'warning'));
-        jsonResponse(array('success'=>true,'message'=>'Đã cấp lại khóa kích hoạt cho '.$device['device_code'].'.','data'=>array('activation_token'=>$token)));
+        jsonResponse(array('success'=>true,'message'=>'Đã cấp lại khóa kích hoạt cho '.$device['device_code'].'.','data'=>array('activation_token'=>$token))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function ensureSchema()
@@ -227,7 +233,7 @@ class PosDeviceController
     private function requireSuperAdmin()
     {
         $user=requireAdmin();$role=AdminController::normalizeRole($user['role']);
-        if($role!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được quản lý và phê duyệt thiết bị POS.'),403);
+        if($role!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được quản lý và phê duyệt thiết bị POS.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         return $user;
     }
 
@@ -240,7 +246,7 @@ class PosDeviceController
     private function log($deviceId,$action,$detail,$actor)
     {
         $actionEsc=$this->db->real_escape_string(substr($action,0,60));$detailEsc=$this->db->real_escape_string(substr($detail,0,800));$actorEsc=$this->db->real_escape_string(substr($actor,0,120));
-        $this->db->query("INSERT INTO tms_pos_device_logs (device_id,action_name,detail,actor_name,created_at) VALUES (".(int)$deviceId.",'{$actionEsc}','{$detailEsc}','{$actorEsc}',NOW())");
+        $this->db->query("INSERT INTO tms_pos_device_logs (device_id,action_name,detail,actor_name,created_at) VALUES (".(int)$deviceId.",'{$actionEsc}','{$detailEsc}','{$actorEsc}',NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `tms_pos_device_logs`
     }
 
     private function one($sql){$result=$this->db->query($sql);if(!$result)jsonResponse(array('success'=>false,'message'=>'Lỗi dữ liệu thiết bị POS: '.$this->db->error),500);$row=$result->fetch_assoc();return $row?$row:array();}

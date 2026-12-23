@@ -1,6 +1,12 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, ClipboardCheck, History, RefreshCw, Send, X } from 'lucide-react';
-import { formatVietnameseDate } from './VietnameseDateInput';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/PromotionReviewDialog.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { type ReactNode, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertTriangle, Check, ClipboardCheck, History, RefreshCw, Send, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './PromotionReviewDialog.css';
 
 export type Decision = 'approved' | 'revision_requested';
@@ -40,15 +46,15 @@ const date = (value?: string | null) => value && !value.startsWith('0000-') ? fo
 const time = (value?: string | null) => value && !value.startsWith('0000-') ? `${date(value)} · ${value.slice(11,16)}` : '—';
 const money = (value: string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 
-export default function PromotionReviewDialog({ detail, title, loading, error, canReview, offer, badges, preview, onRetry, onClose, onReview }: Props) {
+export default function PromotionReviewDialog({ detail, title, loading, error, canReview, offer, badges, preview, onRetry, onClose, onReview }: Props) { // Hàm xử lý nghiệp vụ: PromotionReviewDialog
   const dialog = useRef<HTMLDialogElement>(null);
-  const busy = useRef(false);
-  const [saving, setSaving] = useState(false);
+  const busy = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "busy" không gây render lại
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
   const [decision, setDecision] = useState<Decision>();
-  const [note, setNote] = useState('');
-  const [saveError, setSaveError] = useState('');
-  const [mustReload, setMustReload] = useState(false);
-  useEffect(() => {
+  const [note, setNote] = useState(''); // State lưu trạng thái "note" hiển thị và cập nhật trên giao diện
+  const [saveError, setSaveError] = useState(''); // State lưu trạng thái "saveError" hiển thị và cập nhật trên giao diện
+  const [mustReload, setMustReload] = useState(false); // State lưu trạng thái "mustReload" hiển thị và cập nhật trên giao diện
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
@@ -57,7 +63,7 @@ export default function PromotionReviewDialog({ detail, title, loading, error, c
   const reviewing = canReview && detail?.approval_status === 'pending_approval';
   const canSubmit = reviewing && !mustReload && !!decision && (decision === 'approved' ? !issues.length : !!note.trim());
 
-  async function submit() {
+  async function submit() { // Hàm xử lý nghiệp vụ: submit
     if (!canSubmit || !decision || busy.current) return;
     busy.current = true;
     setSaving(true);
@@ -151,9 +157,9 @@ export default function PromotionReviewDialog({ detail, title, loading, error, c
   </dialog>;
 }
 
-function Facts({ values }: { values: [string,string][] }) {
+function Facts({ values }: { values: [string,string][] }) { // Hàm xử lý nghiệp vụ: Facts
   return <dl className="promo-review-facts">{values.map(([key,value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}</dl>;
 }
-function Copy({ title, value }: { title: string; value: string | null }) {
+function Copy({ title, value }: { title: string; value: string | null }) { // Hàm xử lý nghiệp vụ: Copy
   return <div className="promo-review-copy"><h4>{title}</h4><p className={value?.trim() ? '' : 'promo-review-muted'}>{value?.trim() || 'Chưa được bổ sung.'}</p></div>;
 }

@@ -1,4 +1,10 @@
-import { CalendarDays, Clock3, MapPin, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/BookingConfirmationModal.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { CalendarDays, Clock3, MapPin, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 type Props = {
   movie: any;
@@ -9,7 +15,7 @@ type Props = {
   onConfirm: () => void;
 };
 
-function formatShowtime(value?: string) {
+function formatShowtime(value?: string) { // Hàm xử lý nghiệp vụ: formatShowtime
   const date = value ? new Date(value.replace(' ', 'T')) : null;
   if (!date || Number.isNaN(date.getTime())) return { date: 'Đang cập nhật', time: 'Đang cập nhật' };
 
@@ -19,7 +25,7 @@ function formatShowtime(value?: string) {
   };
 }
 
-export default function BookingConfirmationModal({ movie, showtime, theater, language, onClose, onConfirm }: Props) {
+export default function BookingConfirmationModal({ movie, showtime, theater, language, onClose, onConfirm }: Props) { // Hàm xử lý nghiệp vụ: BookingConfirmationModal
   const schedule = formatShowtime(showtime.starts_at);
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
 

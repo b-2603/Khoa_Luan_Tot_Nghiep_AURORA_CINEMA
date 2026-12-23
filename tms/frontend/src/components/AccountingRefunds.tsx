@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Loader2, RefreshCw, RotateCcw, Search, WalletCards } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AccountingRefunds.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: refunds
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CheckCircle2, ChevronLeft, ChevronRight, Clock3, Loader2, RefreshCw, RotateCcw, Search, WalletCards } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AccountingRefunds.css';
 
 type RefundRow = {
@@ -26,28 +32,28 @@ type Props = {
 
 type Meta = { page: number; total: number; total_pages: number; capabilities: { can_complete: boolean } };
 const money = (value: unknown) => Number(value || 0).toLocaleString('vi-VN') + ' đ';
-const dateTime = (value?: string) => {
+const dateTime = (value?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: dateTime
   if (!value) return '—';
   const match = value.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
   return match ? match[4] + ':' + match[5] + ' · ' + match[3] + '/' + match[2] + '/' + match[1] : value;
 };
-const today = () => {
+const today = () => { // Hàm xử lý sự kiện / nghiệp vụ: today
   const date = new Date();
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 };
 
-export default function AccountingRefunds({ apiBase, notify, requestConfirm }: Props) {
-  const [status, setStatus] = useState<'approved' | 'completed'>('approved');
-  const [rows, setRows] = useState<RefundRow[]>([]);
+export default function AccountingRefunds({ apiBase, notify, requestConfirm }: Props) { // Hàm xử lý nghiệp vụ: AccountingRefunds
+  const [status, setStatus] = useState<'approved' | 'completed'>('approved'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [rows, setRows] = useState<RefundRow[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
   const [meta, setMeta] = useState<Meta>({ page: 1, total: 0, total_pages: 1, capabilities: { can_complete: false } });
-  const [query, setQuery] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState(today());
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [processingId, setProcessingId] = useState<number | null>(null);
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [from, setFrom] = useState(''); // State lưu trạng thái "from" hiển thị và cập nhật trên giao diện
+  const [to, setTo] = useState(today()); // State lưu trạng thái "to" hiển thị và cập nhật trên giao diện
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [processingId, setProcessingId] = useState<number | null>(null); // State lưu trạng thái "processingId" hiển thị và cập nhật trên giao diện
 
-  const load = useCallback(async () => {
+  const load = useCallback(async () => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams({
@@ -60,7 +66,7 @@ export default function AccountingRefunds({ apiBase, notify, requestConfirm }: P
       });
       if (from) params.set('from', from);
       if (query.trim()) params.set('q', query.trim());
-      const response = await fetch(apiBase + '?' + params, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(apiBase + '?' + params, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải danh sách hoàn tiền.');
       setRows(Array.isArray(result.data) ? result.data : []);
@@ -78,14 +84,14 @@ export default function AccountingRefunds({ apiBase, notify, requestConfirm }: P
     }
   }, [apiBase, status, page, from, to, query, notify]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  const switchStatus = (next: 'approved' | 'completed') => {
+  const switchStatus = (next: 'approved' | 'completed') => { // Hàm xử lý sự kiện / nghiệp vụ: switchStatus
     setStatus(next);
     setPage(1);
   };
 
-  const completeRefund = (row: RefundRow) => {
+  const completeRefund = (row: RefundRow) => { // Hàm xử lý sự kiện / nghiệp vụ: completeRefund
     requestConfirm(
       'Xác nhận đã hoàn ' + money(row.amount) + ' cho giao dịch ' + row.transaction_code + '? Chỉ xác nhận sau khi khoản tiền đã được hoàn thực tế.',
       async () => {

@@ -1,6 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { QuizQuestion, Course, CourseModule, Quiz } from '../types';
-import { getCourses, saveCourse, getQuizzes } from '../services/storage';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/ManagerQuizCreatorPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useEffect, useMemo } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { QuizQuestion, Course, CourseModule, Quiz } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getCourses, saveCourse, getQuizzes } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
 import {
   fetchCourses,
   fetchQuizzes,
@@ -10,7 +16,7 @@ import {
   deleteCourseApi,
   saveQuizApi,
 } from '../services/apiClient';
-import { generateAiQuizFromTopic } from '../services/openai';
+import { generateAiQuizFromTopic } from '../services/openai'; // Nạp module/thành phần từ ../services/openai
 import {
   Sparkles, CheckCircle2, RefreshCw, Trash2, BookOpen, Plus, Search,
   Eye, Edit3, Clock, Award, Video, FileText, X, Check, AlertCircle,
@@ -80,7 +86,7 @@ const AI_QUICK_PROMPTS = [
 ];
 
 // ─── Helper: Level badge color ────────────────────────────────────
-const levelBadge = (level?: string) => {
+const levelBadge = (level?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: levelBadge
   if (!level) return 'bg-slate-100 text-slate-600 border-slate-200';
   if (level.includes('Bắt Buộc')) return 'bg-rose-50 text-rose-700 border-rose-200';
   if (level.includes('CTKM') || level.includes('Khuyến Mãi')) return 'bg-amber-50 text-amber-700 border-amber-200';
@@ -88,7 +94,7 @@ const levelBadge = (level?: string) => {
   return 'bg-slate-100/80 text-slate-700 border-slate-200';
 };
 
-const contentTypeMeta = (type: string) => {
+const contentTypeMeta = (type: string) => { // Hàm xử lý sự kiện / nghiệp vụ: contentTypeMeta
   switch (type) {
     case 'video':
       return { label: 'Video SOP', icon: <Video className="w-3.5 h-3.5" />, cls: 'bg-sky-50 text-sky-700 border-sky-200' };
@@ -104,7 +110,7 @@ const contentTypeMeta = (type: string) => {
 };
 
 // Tự động chuyển link YouTube watch/youtu.be sang embed URL
-const normalizeEmbedUrl = (url: string): string => {
+const normalizeEmbedUrl = (url: string): string => { // Hàm xử lý sự kiện / nghiệp vụ: normalizeEmbedUrl
   const trimmed = url.trim();
   if (!trimmed) return '';
   const watchMatch = trimmed.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
@@ -116,18 +122,18 @@ const normalizeEmbedUrl = (url: string): string => {
 
 export const ManagerQuizCreatorPage: React.FC = () => {
   // Navigation Tabs
-  const [activeTab, setActiveTab] = useState<'list' | 'create_course' | 'create_quiz'>('list');
+  const [activeTab, setActiveTab] = useState<'list' | 'create_course' | 'create_quiz'>('list'); // State lưu trạng thái "activeTab" hiển thị và cập nhật trên giao diện
 
   // Core Data
-  const [courses, setCourses] = useState<Course[]>(getCourses());
-  const [quizzes, setQuizzes] = useState<Quiz[]>(getQuizzes());
-  const [approvedPromos, setApprovedPromos] = useState<LivePromotionItem[]>([]);
-  const [loadingPromos, setLoadingPromos] = useState(false);
+  const [courses, setCourses] = useState<Course[]>(getCourses()); // State lưu trạng thái "courses" hiển thị và cập nhật trên giao diện
+  const [quizzes, setQuizzes] = useState<Quiz[]>(getQuizzes()); // State lưu trạng thái "quizzes" hiển thị và cập nhật trên giao diện
+  const [approvedPromos, setApprovedPromos] = useState<LivePromotionItem[]>([]); // State lưu trạng thái "approvedPromos" hiển thị và cập nhật trên giao diện
+  const [loadingPromos, setLoadingPromos] = useState(false); // State lưu trạng thái "loadingPromos" hiển thị và cập nhật trên giao diện
 
   // Search & Filter for Tab 1
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedDeptFilter, setSelectedDeptFilter] = useState('all');
-  const [selectedLevelFilter, setSelectedLevelFilter] = useState('all');
+  const [searchTerm, setSearchTerm] = useState(''); // State lưu trạng thái "searchTerm" hiển thị và cập nhật trên giao diện
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState('all'); // State lưu trạng thái "selectedDeptFilter" hiển thị và cập nhật trên giao diện
+  const [selectedLevelFilter, setSelectedLevelFilter] = useState('all'); // State lưu trạng thái "selectedLevelFilter" hiển thị và cập nhật trên giao diện
 
   // Course Detail Preview Modal
   const [previewCourse, setPreviewCourse] = useState<Course | null>(null);
@@ -135,23 +141,23 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   // =========================================================================
   // TAB 2: COURSE CREATION & EDITING STATE
   // =========================================================================
-  const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
-  const [courseTitle, setCourseTitle] = useState('');
-  const [courseCategory, setCourseCategory] = useState<string>('Box ticket');
-  const [courseLevel, setCourseLevel] = useState<string>('Tiêu Chuẩn SOP');
-  const [courseDescription, setCourseDescription] = useState('');
-  const [courseDuration, setCourseDuration] = useState<number>(45);
-  const [instructorName, setInstructorName] = useState('Phạm Thu Hương');
-  const [instructorTitle, setInstructorTitle] = useState('Quản lý Đào tạo & Nhân sự Rạp');
-  const [courseThumbnail, setCourseThumbnail] = useState(PRESET_THUMBNAILS[0].url);
-  const [examCheckpoints, setExamCheckpoints] = useState<string[]>([
+  const [editingCourseId, setEditingCourseId] = useState<string | null>(null); // State lưu trạng thái "editingCourseId" hiển thị và cập nhật trên giao diện
+  const [courseTitle, setCourseTitle] = useState(''); // State lưu trạng thái "courseTitle" hiển thị và cập nhật trên giao diện
+  const [courseCategory, setCourseCategory] = useState<string>('Box ticket'); // State lưu trạng thái "courseCategory" hiển thị và cập nhật trên giao diện
+  const [courseLevel, setCourseLevel] = useState<string>('Tiêu Chuẩn SOP'); // State lưu trạng thái "courseLevel" hiển thị và cập nhật trên giao diện
+  const [courseDescription, setCourseDescription] = useState(''); // State lưu trạng thái "courseDescription" hiển thị và cập nhật trên giao diện
+  const [courseDuration, setCourseDuration] = useState<number>(45); // State lưu trạng thái "courseDuration" hiển thị và cập nhật trên giao diện
+  const [instructorName, setInstructorName] = useState('Phạm Thu Hương'); // State lưu trạng thái "instructorName" hiển thị và cập nhật trên giao diện
+  const [instructorTitle, setInstructorTitle] = useState('Quản lý Đào tạo & Nhân sự Rạp'); // State lưu trạng thái "instructorTitle" hiển thị và cập nhật trên giao diện
+  const [courseThumbnail, setCourseThumbnail] = useState(PRESET_THUMBNAILS[0].url); // State lưu trạng thái "courseThumbnail" hiển thị và cập nhật trên giao diện
+  const [examCheckpoints, setExamCheckpoints] = useState<string[]>([ // State lưu trạng thái "examCheckpoints" hiển thị và cập nhật trên giao diện
     'Quy chuẩn tác phong chuẩn mực và chào đón 3 giây Aurora Look',
     'Thực hành an toàn lao động và xử lý tình huống phục vụ khách hàng',
   ]);
-  const [checkpointInput, setCheckpointInput] = useState('');
+  const [checkpointInput, setCheckpointInput] = useState(''); // State lưu trạng thái "checkpointInput" hiển thị và cập nhật trên giao diện
 
   // Modules within the course
-  const [modules, setModules] = useState<CourseModule[]>([
+  const [modules, setModules] = useState<CourseModule[]>([ // State lưu trạng thái "modules" hiển thị và cập nhật trên giao diện
     {
       id: `m-${Date.now()}-1`,
       title: 'Chương 1: Quy chuẩn chào đón và tác phong nghiệp vụ chuẩn Aurora',
@@ -168,63 +174,63 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   ]);
 
   // Sub-modal for adding/editing a single module
-  const [moduleModalOpen, setModuleModalOpen] = useState(false);
-  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
-  const [modTitle, setModTitle] = useState('');
-  const [modType, setModType] = useState<'video' | 'slide' | 'document' | 'interactive'>('video');
-  const [modDuration, setModDuration] = useState('15 phút');
-  const [modUrl, setModUrl] = useState('https://www.youtube.com/embed/iPAfLiNepws');
-  const [modSummary, setModSummary] = useState('');
-  const [modTakeawayInput, setModTakeawayInput] = useState('');
-  const [modTakeaways, setModTakeaways] = useState<string[]>([]);
-  const [modStepInput, setModStepInput] = useState('');
-  const [modSteps, setModSteps] = useState<string[]>([]);
-  const [modNotes, setModNotes] = useState('');
-  const [showAdvancedModFields, setShowAdvancedModFields] = useState(false);
+  const [moduleModalOpen, setModuleModalOpen] = useState(false); // State lưu trạng thái "moduleModalOpen" hiển thị và cập nhật trên giao diện
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null); // State lưu trạng thái "editingModuleId" hiển thị và cập nhật trên giao diện
+  const [modTitle, setModTitle] = useState(''); // State lưu trạng thái "modTitle" hiển thị và cập nhật trên giao diện
+  const [modType, setModType] = useState<'video' | 'slide' | 'document' | 'interactive'>('video'); // State lưu trạng thái "modType" hiển thị và cập nhật trên giao diện
+  const [modDuration, setModDuration] = useState('15 phút'); // State lưu trạng thái "modDuration" hiển thị và cập nhật trên giao diện
+  const [modUrl, setModUrl] = useState('https://www.youtube.com/embed/iPAfLiNepws'); // State lưu trạng thái "modUrl" hiển thị và cập nhật trên giao diện
+  const [modSummary, setModSummary] = useState(''); // State lưu trạng thái "modSummary" hiển thị và cập nhật trên giao diện
+  const [modTakeawayInput, setModTakeawayInput] = useState(''); // State lưu trạng thái "modTakeawayInput" hiển thị và cập nhật trên giao diện
+  const [modTakeaways, setModTakeaways] = useState<string[]>([]); // State lưu trạng thái "modTakeaways" hiển thị và cập nhật trên giao diện
+  const [modStepInput, setModStepInput] = useState(''); // State lưu trạng thái "modStepInput" hiển thị và cập nhật trên giao diện
+  const [modSteps, setModSteps] = useState<string[]>([]); // State lưu trạng thái "modSteps" hiển thị và cập nhật trên giao diện
+  const [modNotes, setModNotes] = useState(''); // State lưu trạng thái "modNotes" hiển thị và cập nhật trên giao diện
+  const [showAdvancedModFields, setShowAdvancedModFields] = useState(false); // State lưu trạng thái "showAdvancedModFields" hiển thị và cập nhật trên giao diện
 
   // =========================================================================
   // TAB 3: QUIZ CREATION STATE
   // =========================================================================
-  const [selectedCourseForQuiz, setSelectedCourseForQuiz] = useState<string>(courses[0]?.id || '');
-  const [quizTitle, setQuizTitle] = useState('');
-  const [quizDuration, setQuizDuration] = useState<number>(15);
-  const [quizPassScore, setQuizPassScore] = useState<number>(80);
-  const [generatedQuestions, setGeneratedQuestions] = useState<QuizQuestion[]>([]);
+  const [selectedCourseForQuiz, setSelectedCourseForQuiz] = useState<string>(courses[0]?.id || ''); // State lưu trạng thái "selectedCourseForQuiz" hiển thị và cập nhật trên giao diện
+  const [quizTitle, setQuizTitle] = useState(''); // State lưu trạng thái "quizTitle" hiển thị và cập nhật trên giao diện
+  const [quizDuration, setQuizDuration] = useState<number>(15); // State lưu trạng thái "quizDuration" hiển thị và cập nhật trên giao diện
+  const [quizPassScore, setQuizPassScore] = useState<number>(80); // State lưu trạng thái "quizPassScore" hiển thị và cập nhật trên giao diện
+  const [generatedQuestions, setGeneratedQuestions] = useState<QuizQuestion[]>([]); // State lưu trạng thái "generatedQuestions" hiển thị và cập nhật trên giao diện
 
   // Unified Creation Studio mode
-  const [quizCreatorMode, setQuizCreatorMode] = useState<'ai' | 'manual'>('ai');
+  const [quizCreatorMode, setQuizCreatorMode] = useState<'ai' | 'manual'>('ai'); // State lưu trạng thái "quizCreatorMode" hiển thị và cập nhật trên giao diện
 
   // AI Generation
-  const [topicPrompt, setTopicPrompt] = useState('');
-  const [aiQuestionCount, setAiQuestionCount] = useState<number>(4);
-  const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const [topicPrompt, setTopicPrompt] = useState(''); // State lưu trạng thái "topicPrompt" hiển thị và cập nhật trên giao diện
+  const [aiQuestionCount, setAiQuestionCount] = useState<number>(4); // State lưu trạng thái "aiQuestionCount" hiển thị và cập nhật trên giao diện
+  const [isAiGenerating, setIsAiGenerating] = useState(false); // State lưu trạng thái "isAiGenerating" hiển thị và cập nhật trên giao diện
 
   // Manual Question Builder State
-  const [manualQuestionText, setManualQuestionText] = useState('');
-  const [manualOptions, setManualOptions] = useState<string[]>(['', '', '', '']);
-  const [manualCorrectIndex, setManualCorrectIndex] = useState<number>(0);
-  const [manualExplanation, setManualExplanation] = useState('');
+  const [manualQuestionText, setManualQuestionText] = useState(''); // State lưu trạng thái "manualQuestionText" hiển thị và cập nhật trên giao diện
+  const [manualOptions, setManualOptions] = useState<string[]>(['', '', '', '']); // State lưu trạng thái "manualOptions" hiển thị và cập nhật trên giao diện
+  const [manualCorrectIndex, setManualCorrectIndex] = useState<number>(0); // State lưu trạng thái "manualCorrectIndex" hiển thị và cập nhật trên giao diện
+  const [manualExplanation, setManualExplanation] = useState(''); // State lưu trạng thái "manualExplanation" hiển thị và cập nhật trên giao diện
 
   // In-place Question Editing & Filtering
-  const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null);
-  const [editQText, setEditQText] = useState('');
-  const [editQOptions, setEditQOptions] = useState<string[]>(['', '', '', '']);
-  const [editQCorrectIndex, setEditQCorrectIndex] = useState<number>(0);
-  const [editQExplanation, setEditQExplanation] = useState('');
-  const [questionSearch, setQuestionSearch] = useState('');
+  const [editingQuestionIdx, setEditingQuestionIdx] = useState<number | null>(null); // State lưu trạng thái "editingQuestionIdx" hiển thị và cập nhật trên giao diện
+  const [editQText, setEditQText] = useState(''); // State lưu trạng thái "editQText" hiển thị và cập nhật trên giao diện
+  const [editQOptions, setEditQOptions] = useState<string[]>(['', '', '', '']); // State lưu trạng thái "editQOptions" hiển thị và cập nhật trên giao diện
+  const [editQCorrectIndex, setEditQCorrectIndex] = useState<number>(0); // State lưu trạng thái "editQCorrectIndex" hiển thị và cập nhật trên giao diện
+  const [editQExplanation, setEditQExplanation] = useState(''); // State lưu trạng thái "editQExplanation" hiển thị và cập nhật trên giao diện
+  const [questionSearch, setQuestionSearch] = useState(''); // State lưu trạng thái "questionSearch" hiển thị và cập nhật trên giao diện
 
   // Collapsible question indexes
-  const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set([0]));
+  const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set([0])); // State lưu trạng thái "expandedQuestions" hiển thị và cập nhật trên giao diện
 
   // Toast
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
-  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
+  const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
   // Sync data on mount
-  const loadApprovedPromos = async () => {
+  const loadApprovedPromos = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadApprovedPromos
     setLoadingPromos(true);
     try {
       const list = await fetchLivePromotionsApi();
@@ -234,7 +240,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     Promise.all([fetchCourses(), fetchQuizzes()]).then(([courseData, quizData]) => {
       if (courseData && courseData.length > 0) setCourses(courseData);
       if (quizData && quizData.length > 0) setQuizzes(quizData);
@@ -242,14 +248,14 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     void loadApprovedPromos();
   }, []);
 
-  const formatPromoDiscount = (p: LivePromotionItem) => {
+  const formatPromoDiscount = (p: LivePromotionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: formatPromoDiscount
     const val = Number(p.discount_value || 0);
     if (val <= 0) return 'Quà tặng / Ưu đãi đặc biệt';
     if (p.discount_type === 'percent' && val <= 100) return `Giảm ${val}%`;
     return `Giảm ${val.toLocaleString('vi-VN')}đ`;
   };
 
-  const handleCreateCourseFromPromo = (promo: LivePromotionItem) => {
+  const handleCreateCourseFromPromo = (promo: LivePromotionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCreateCourseFromPromo
     const discountText = formatPromoDiscount(promo);
     const period = promo.start_date || promo.end_date
       ? `${promo.start_date || 'Hiện tại'} → ${promo.end_date || 'Không giới hạn'}`
@@ -298,7 +304,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     showToast(`Đã nạp kế hoạch CTKM "${promo.name}" vào trình soạn bài học!`, 'info');
   };
 
-  const handleCreateQuizFromPromo = (promo: LivePromotionItem) => {
+  const handleCreateQuizFromPromo = (promo: LivePromotionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCreateQuizFromPromo
     const discountText = formatPromoDiscount(promo);
     const period = promo.start_date || promo.end_date
       ? `${promo.start_date || 'Hiện tại'} đến ${promo.end_date || 'Không giới hạn'}`
@@ -322,7 +328,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   };
 
   // Update quiz state cleanly when target course changes
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const targetCourse = courses.find(c => c.id === selectedCourseForQuiz);
     if (!targetCourse) return;
 
@@ -355,7 +361,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   // =========================================================================
   // HANDLERS FOR COURSE LIST (TAB 1)
   // =========================================================================
-  const filteredCourses = useMemo(() => {
+  const filteredCourses = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "filteredCourses" để tối ưu tốc độ render
     return courses.filter(course => {
       const q = searchTerm.toLowerCase().trim();
       const matchSearch =
@@ -376,13 +382,13 @@ export const ManagerQuizCreatorPage: React.FC = () => {
 
   const hasActiveFilters = searchTerm.trim() !== '' || selectedDeptFilter !== 'all' || selectedLevelFilter !== 'all';
 
-  const handleResetFilters = () => {
+  const handleResetFilters = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleResetFilters
     setSearchTerm('');
     setSelectedDeptFilter('all');
     setSelectedLevelFilter('all');
   };
 
-  const handleDeleteCourse = async (id: string, title: string) => {
+  const handleDeleteCourse = async (id: string, title: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteCourse
     if (window.confirm(`Bạn có chắc chắn muốn xóa khóa học "${title}"?`)) {
       await deleteCourseApi(id);
       const freshCourses = await fetchCourses();
@@ -393,7 +399,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     }
   };
 
-  const handleEditCourseClick = (course: Course) => {
+  const handleEditCourseClick = (course: Course) => { // Hàm xử lý sự kiện / nghiệp vụ: handleEditCourseClick
     setEditingCourseId(course.id);
     setCourseTitle(course.title);
     setCourseCategory(course.category || 'Box ticket');
@@ -416,7 +422,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setActiveTab('create_course');
   };
 
-  const handleStartCreateNewCourse = () => {
+  const handleStartCreateNewCourse = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStartCreateNewCourse
     setEditingCourseId(null);
     setCourseTitle('');
     setCourseCategory('Box ticket');
@@ -448,7 +454,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   // =========================================================================
   // HANDLERS FOR COURSE CREATION & MODULES (TAB 2)
   // =========================================================================
-  const handleOpenAddModule = () => {
+  const handleOpenAddModule = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenAddModule
     setEditingModuleId(null);
     setModTitle('');
     setModType('video');
@@ -464,7 +470,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setModuleModalOpen(true);
   };
 
-  const handleOpenEditModule = (mod: CourseModule) => {
+  const handleOpenEditModule = (mod: CourseModule) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenEditModule
     setEditingModuleId(mod.id);
     setModTitle(mod.title);
     setModType(mod.contentType || 'video');
@@ -480,7 +486,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setModuleModalOpen(true);
   };
 
-  const handleSaveModule = (e: React.FormEvent) => {
+  const handleSaveModule = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveModule
     e.preventDefault();
     if (!modTitle.trim()) return;
 
@@ -507,7 +513,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setModuleModalOpen(false);
   };
 
-  const handleRemoveModule = (modId: string) => {
+  const handleRemoveModule = (modId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleRemoveModule
     if (modules.length <= 1) {
       showToast('Khóa học cần có ít nhất 1 bài giảng (Module).', 'error');
       return;
@@ -515,7 +521,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setModules(prev => prev.filter(m => m.id !== modId));
   };
 
-  const handleMoveModule = (index: number, direction: -1 | 1) => {
+  const handleMoveModule = (index: number, direction: -1 | 1) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMoveModule
     const target = index + direction;
     if (target < 0 || target >= modules.length) return;
     setModules(prev => {
@@ -525,28 +531,28 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     });
   };
 
-  const handleAddTakeaway = () => {
+  const handleAddTakeaway = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleAddTakeaway
     if (modTakeawayInput.trim()) {
       setModTakeaways(prev => [...prev, modTakeawayInput.trim()]);
       setModTakeawayInput('');
     }
   };
 
-  const handleAddStep = () => {
+  const handleAddStep = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleAddStep
     if (modStepInput.trim()) {
       setModSteps(prev => [...prev, modStepInput.trim()]);
       setModStepInput('');
     }
   };
 
-  const handleAddCheckpoint = () => {
+  const handleAddCheckpoint = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleAddCheckpoint
     if (checkpointInput.trim()) {
       setExamCheckpoints(prev => [...prev, checkpointInput.trim()]);
       setCheckpointInput('');
     }
   };
 
-  const handleSaveFullCourse = async (e: React.FormEvent) => {
+  const handleSaveFullCourse = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveFullCourse
     e.preventDefault();
     if (!courseTitle.trim()) {
       showToast('Vui lòng nhập tên khóa học!', 'error');
@@ -603,7 +609,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   };
 
   // Readiness checklist for Tab 2
-  const courseReadiness = useMemo(() => {
+  const courseReadiness = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "courseReadiness" để tối ưu tốc độ render
     const checks = [
       { label: 'Tên khóa học rõ ràng', done: courseTitle.trim().length >= 5 },
       { label: 'Mô tả & mục tiêu đào tạo', done: courseDescription.trim().length >= 15 },
@@ -617,7 +623,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   // =========================================================================
   // HANDLERS FOR QUIZ GENERATION & MANUAL QUESTIONS (TAB 3)
   // =========================================================================
-  const handleGenerateWithAi = async () => {
+  const handleGenerateWithAi = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleGenerateWithAi
     if (!topicPrompt.trim()) {
       showToast('Vui lòng nhập chủ đề hoặc yêu cầu nghiệp vụ cần AI tạo câu hỏi!', 'error');
       return;
@@ -649,7 +655,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     }
   };
 
-  const handleAddManualQuestion = (e: React.FormEvent) => {
+  const handleAddManualQuestion = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleAddManualQuestion
     e.preventDefault();
     if (!manualQuestionText.trim()) return;
     if (manualOptions.some(opt => !opt.trim())) {
@@ -675,7 +681,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     showToast('Đã thêm câu hỏi mới vào bộ đề!', 'success');
   };
 
-  const handleStartEditQuestion = (idx: number, q: QuizQuestion) => {
+  const handleStartEditQuestion = (idx: number, q: QuizQuestion) => { // Hàm xử lý sự kiện / nghiệp vụ: handleStartEditQuestion
     setEditingQuestionIdx(idx);
     setEditQText(q.questionText);
     setEditQOptions([...q.options, '', '', '', ''].slice(0, 4));
@@ -684,7 +690,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setExpandedQuestions(prev => new Set(prev).add(idx));
   };
 
-  const handleSaveEditedQuestion = (idx: number) => {
+  const handleSaveEditedQuestion = (idx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveEditedQuestion
     if (!editQText.trim() || editQOptions.some(o => !o.trim())) {
       showToast('Vui lòng nhập đầy đủ câu hỏi và 4 phương án!', 'error');
       return;
@@ -706,7 +712,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     showToast(`Đã cập nhật Câu ${idx + 1}.`, 'success');
   };
 
-  const handleDuplicateQuestion = (idx: number) => {
+  const handleDuplicateQuestion = (idx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDuplicateQuestion
     const source = generatedQuestions[idx];
     if (!source) return;
     const copy: QuizQuestion = {
@@ -722,7 +728,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     showToast(`Đã nhân bản Câu ${idx + 1}.`, 'info');
   };
 
-  const handleMoveQuestion = (idx: number, direction: -1 | 1) => {
+  const handleMoveQuestion = (idx: number, direction: -1 | 1) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMoveQuestion
     const target = idx + direction;
     if (target < 0 || target >= generatedQuestions.length) return;
     setEditingQuestionIdx(null);
@@ -733,7 +739,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     });
   };
 
-  const handleSaveQuiz = async () => {
+  const handleSaveQuiz = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveQuiz
     if (generatedQuestions.length === 0) {
       showToast('Đề thi cần có ít nhất 1 câu hỏi trắc nghiệm!', 'error');
       return;
@@ -778,7 +784,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     setActiveTab('list');
   };
 
-  const toggleQuestion = (idx: number) => {
+  const toggleQuestion = (idx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleQuestion
     setExpandedQuestions(prev => {
       const next = new Set(prev);
       if (next.has(idx)) next.delete(idx);
@@ -790,7 +796,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
   const allQuestionsExpanded =
     generatedQuestions.length > 0 && expandedQuestions.size >= generatedQuestions.length;
 
-  const handleToggleAllQuestions = () => {
+  const handleToggleAllQuestions = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleToggleAllQuestions
     if (allQuestionsExpanded) {
       setExpandedQuestions(new Set());
     } else {
@@ -798,7 +804,7 @@ export const ManagerQuizCreatorPage: React.FC = () => {
     }
   };
 
-  const visibleQuestions = useMemo(() => {
+  const visibleQuestions = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "visibleQuestions" để tối ưu tốc độ render
     const q = questionSearch.toLowerCase().trim();
     return generatedQuestions
       .map((item, idx) => ({ item, idx }))

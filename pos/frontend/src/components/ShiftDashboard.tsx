@@ -1,5 +1,11 @@
-import { useState, useEffect } from 'react';
-import { ArrowRight, CalendarDays, CheckCircle, Clock3, IdCard, LogOut, MapPin, Monitor, PowerOff, RefreshCw, ShoppingBag, WalletCards, X, AlertTriangle } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/frontend/src/components/ShiftDashboard.tsx
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { ArrowRight, CalendarDays, CheckCircle, Clock3, IdCard, LogOut, MapPin, Monitor, PowerOff, RefreshCw, ShoppingBag, WalletCards, X, AlertTriangle } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 export interface ShiftInfo {
   cinemaName: string;
@@ -21,14 +27,14 @@ interface ShiftDashboardProps {
 }
 
 // Hàm tính số giây còn lại từ thời điểm hiện tại đến 23:59:59 của ngày
-const getSecondsUntilEndOfDay = () => {
+const getSecondsUntilEndOfDay = () => { // Hàm xử lý sự kiện / nghiệp vụ: getSecondsUntilEndOfDay
   const now = new Date();
   const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
   const diffInSeconds = Math.max(0, Math.floor((endOfDay.getTime() - now.getTime()) / 1000));
   return diffInSeconds;
 };
 
-export default function ShiftDashboard({
+export default function ShiftDashboard({ // Hàm xử lý nghiệp vụ: ShiftDashboard
   shiftData,
   onSalesClick,
   onLogout,
@@ -50,13 +56,13 @@ export default function ShiftDashboard({
     remainingSeconds: shiftData?.remainingSeconds ?? getSecondsUntilEndOfDay(),
   });
 
-  const [remainingTime, setRemainingTime] = useState<number>(() => getSecondsUntilEndOfDay());
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [notification, setNotification] = useState<string | null>(null);
-  const [showCloseModal, setShowCloseModal] = useState(false);
+  const [remainingTime, setRemainingTime] = useState<number>(() => getSecondsUntilEndOfDay()); // State lưu trạng thái "remainingTime" hiển thị và cập nhật trên giao diện
+  const [isRefreshing, setIsRefreshing] = useState(false); // State lưu trạng thái "isRefreshing" hiển thị và cập nhật trên giao diện
+  const [notification, setNotification] = useState<string | null>(null); // State lưu trạng thái "notification" hiển thị và cập nhật trên giao diện
+  const [showCloseModal, setShowCloseModal] = useState(false); // State lưu trạng thái "showCloseModal" hiển thị và cập nhật trên giao diện
 
   // Cập nhật khi props shiftData thay đổi
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (shiftData) {
       setData((prev) => ({
         ...prev,
@@ -66,7 +72,7 @@ export default function ShiftDashboard({
   }, [shiftData]);
 
   // Bộ đếm ngược thời gian từ thời điểm hiện tại đến 23:59:59
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     // Cập nhật thời gian chính xác
     setRemainingTime(getSecondsUntilEndOfDay());
 
@@ -78,7 +84,7 @@ export default function ShiftDashboard({
   }, []);
 
   // Format số giây còn lại thành "Xh : Ym : Zs"
-  const formatRemainingTime = (totalSeconds: number) => {
+  const formatRemainingTime = (totalSeconds: number) => { // Hàm xử lý sự kiện / nghiệp vụ: formatRemainingTime
     const hours = Math.floor(totalSeconds / 3600);
     const minutes = Math.floor((totalSeconds % 3600) / 60);
     const seconds = totalSeconds % 60;
@@ -92,7 +98,7 @@ export default function ShiftDashboard({
   };
   const staffInitials = data.staffName.split(/\s+/).filter(Boolean).slice(-2).map(part => part.charAt(0)).join('').toUpperCase();
 
-  const handleReload = () => {
+  const handleReload = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleReload
     setIsRefreshing(true);
     setRemainingTime(getSecondsUntilEndOfDay());
     if (onReload) {
@@ -105,7 +111,7 @@ export default function ShiftDashboard({
     }, 500);
   };
 
-  const handleConfirmCloseShift = () => {
+  const handleConfirmCloseShift = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleConfirmCloseShift
     setShowCloseModal(false);
     setData((prev) => ({ ...prev, status: 'Đã kết phiên' }));
     setNotification('Đã đóng và kết thúc phiên làm việc thành công!');

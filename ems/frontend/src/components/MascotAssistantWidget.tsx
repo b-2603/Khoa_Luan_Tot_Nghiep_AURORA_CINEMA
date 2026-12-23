@@ -1,13 +1,19 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/MascotAssistantWidget.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useRef, useEffect, useCallback } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   X, Maximize2, Send, Sparkles, User, RefreshCw,
   ChevronRight, Volume2, VolumeX, Copy, Check
 } from 'lucide-react';
-import { useCinemaAiChat } from '../hooks/useCinemaAiChat';
-import { AiMessageRenderer } from './AiMessageRenderer';
-import { AiAssistantModal } from './AiAssistantModal';
-import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D';
-import { emsAsset } from '../services/apiClient';
+import { useCinemaAiChat } from '../hooks/useCinemaAiChat'; // Nạp module/thành phần từ ../hooks/useCinemaAiChat
+import { AiMessageRenderer } from './AiMessageRenderer'; // Nạp module/thành phần từ ./AiMessageRenderer
+import { AiAssistantModal } from './AiAssistantModal'; // Nạp module/thành phần từ ./AiAssistantModal
+import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D'; // Nạp module/thành phần từ ./AuroraMascot3D
+import { emsAsset } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 interface MascotAssistantWidgetProps {
   userRole: string;
@@ -112,7 +118,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
       ];
 
   // Preload cả 7 dáng 3D thật để chuyển dáng tức thì không giật
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     Object.values(REAL_3D_POSES).forEach(p => {
       const img = new Image();
       img.src = p.src;
@@ -124,12 +130,12 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
   );
   const mascotSize = isMobile ? 60 : 86;
 
-  const [position, setPosition] = useState<{ x: number; y: number }>(() => {
+  const [position, setPosition] = useState<{ x: number; y: number }>(() => { // State lưu trạng thái "position" hiển thị và cập nhật trên giao diện
     const mobile = typeof window !== 'undefined' && window.innerWidth < 640;
     const size = mobile ? 60 : 86;
     if (!mobile) {
       try {
-        const saved = localStorage.getItem('aurora_mascot_pos');
+        const saved = localStorage.getItem('aurora_mascot_pos'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
         if (saved) {
           const parsed = JSON.parse(saved);
           if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
@@ -147,14 +153,14 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     };
   });
 
-  const [isDragging, setIsDragging] = useState(false);
-  const [isHovered, setIsHovered] = useState(false);
-  const [isMiniChatOpen, setIsMiniChatOpen] = useState(false);
-  const [isWalking, setIsWalking] = useState(false);
-  const [facingLeft, setFacingLeft] = useState(false);
-  const [justReplied, setJustReplied] = useState(false);
+  const [isDragging, setIsDragging] = useState(false); // State lưu trạng thái "isDragging" hiển thị và cập nhật trên giao diện
+  const [isHovered, setIsHovered] = useState(false); // State lưu trạng thái "isHovered" hiển thị và cập nhật trên giao diện
+  const [isMiniChatOpen, setIsMiniChatOpen] = useState(false); // State lưu trạng thái "isMiniChatOpen" hiển thị và cập nhật trên giao diện
+  const [isWalking, setIsWalking] = useState(false); // State lưu trạng thái "isWalking" hiển thị và cập nhật trên giao diện
+  const [facingLeft, setFacingLeft] = useState(false); // State lưu trạng thái "facingLeft" hiển thị và cập nhật trên giao diện
+  const [justReplied, setJustReplied] = useState(false); // State lưu trạng thái "justReplied" hiển thị và cập nhật trên giao diện
   const [idlePose, setIdlePose] = useState<MascotPoseKey>('wave');
-  const [showGreeting, setShowGreeting] = useState<boolean>(() => {
+  const [showGreeting, setShowGreeting] = useState<boolean>(() => { // State lưu trạng thái "showGreeting" hiển thị và cập nhật trên giao diện
     try {
       return sessionStorage.getItem('aurora_greeting_closed') !== '1';
     } catch {
@@ -162,22 +168,22 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     }
   });
 
-  const prevMsgCountRef = useRef(messages.length);
-  const posRef = useRef(position);
+  const prevMsgCountRef = useRef(messages.length); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "prevMsgCountRef" không gây render lại
+  const posRef = useRef(position); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "posRef" không gây render lại
   posRef.current = position;
-  const dragStartOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const dragStartClient = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const hasDraggedRef = useRef(false);
+  const dragStartOffset = useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "dragStartOffset" không gây render lại
+  const dragStartClient = useRef<{ x: number; y: number }>({ x: 0, y: 0 }); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "dragStartClient" không gây render lại
+  const hasDraggedRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "hasDraggedRef" không gây render lại
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
 
   // Cố định linh vật đứng yên tại góc dưới phải (không tự đi lung tung gây rối trên mobile/PC)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setIsWalking(false);
     setFacingLeft(false);
   }, []);
 
   // Luân phiên dáng 3D thật (vẫy tay -> bắn tim -> làm duyên -> nhảy múa -> chính diện)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const cycle: MascotPoseKey[] = ['wave', 'heart', 'cute', 'dance', 'idle'];
     let idx = 0;
     const timer = window.setInterval(() => {
@@ -188,7 +194,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
   }, []);
 
   // Ăn mừng khi AI vừa trả lời xong
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (messages.length > prevMsgCountRef.current) {
       const last = messages[messages.length - 1];
       if (last && last.sender !== 'user') {
@@ -215,8 +221,8 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
 
   const pose = REAL_3D_POSES[activePoseKey];
 
-  useEffect(() => {
-    const handleResize = () => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const handleResize = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleResize
       const mobile = window.innerWidth < 640;
       const size = mobile ? 60 : 86;
       setIsMobile(mobile);
@@ -233,7 +239,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isMiniChatOpen) {
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -241,7 +247,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     }
   }, [isMiniChatOpen, messages, loading]);
 
-  const handlePointerDown = (clientX: number, clientY: number) => {
+  const handlePointerDown = (clientX: number, clientY: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handlePointerDown
     setIsDragging(true);
     hasDraggedRef.current = false;
     dragStartClient.current = { x: clientX, y: clientY };
@@ -251,7 +257,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     };
   };
 
-  const handlePointerMove = useCallback(
+  const handlePointerMove = useCallback( // Khai báo hàm xử lý "handlePointerMove" có cache tham chiếu
     (clientX: number, clientY: number) => {
       if (!isDragging) return;
       const dx = clientX - dragStartClient.current.x;
@@ -265,7 +271,7 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     [isDragging, mascotSize]
   );
 
-  const handlePointerUp = useCallback(() => {
+  const handlePointerUp = useCallback(() => { // Khai báo hàm xử lý "handlePointerUp" có cache tham chiếu
     if (!isDragging) return;
     setIsDragging(false);
 
@@ -273,13 +279,13 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
       setIsMiniChatOpen((prev) => !prev);
       setShowGreeting(false);
     } else {
-      localStorage.setItem('aurora_mascot_pos', JSON.stringify(posRef.current));
+      localStorage.setItem('aurora_mascot_pos', JSON.stringify(posRef.current)); // Lưu dữ liệu tạm vào localStorage trình duyệt
     }
   }, [isDragging]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isDragging) return;
-    const onPointerMove = (e: PointerEvent) => {
+    const onPointerMove = (e: PointerEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: onPointerMove
       e.preventDefault();
       handlePointerMove(e.clientX, e.clientY);
     };
@@ -295,14 +301,14 @@ export const MascotAssistantWidget: React.FC<MascotAssistantWidgetProps> = ({
     };
   }, [isDragging, handlePointerMove, handlePointerUp]);
 
-  const handleMiniSubmit = (e: React.FormEvent) => {
+  const handleMiniSubmit = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMiniSubmit
     e.preventDefault();
     if (query.trim() && !loading) {
       sendMessage(query.trim());
     }
   };
 
-  const computeMiniChatPosition = (): React.CSSProperties => {
+  const computeMiniChatPosition = (): React.CSSProperties => { // Hàm xử lý sự kiện / nghiệp vụ: computeMiniChatPosition
     if (isMobile) {
       return {
         right: '10px',

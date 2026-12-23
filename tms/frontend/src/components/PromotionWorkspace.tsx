@@ -1,9 +1,15 @@
-import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BadgeCheck, Check, CheckCircle2, ChevronRight, Clock3, Edit3, Eye, Gift, ImagePlus, Megaphone, Package, Pause, Plus, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Sparkles, Tag, Ticket, Trash2, UploadCloud, Users, X } from 'lucide-react';
-import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/PromotionWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: theaters, promotions
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertTriangle, BadgeCheck, Check, CheckCircle2, ChevronRight, Clock3, Edit3, Eye, Gift, ImagePlus, Megaphone, Package, Pause, Plus, RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Sparkles, Tag, Ticket, Trash2, UploadCloud, Users, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './PromotionWorkspace.css';
 import './PromotionApprovalWorkspace.css';
-import PromotionReviewDialog, { type Decision, type ReviewDetail } from './PromotionReviewDialog';
+import PromotionReviewDialog, { type Decision, type ReviewDetail } from './PromotionReviewDialog'; // Nạp module/thành phần từ ./PromotionReviewDialog
 
 type Row = Record<string, any> & { id: number };
 type ConfirmAction = (message: string, action: () => void | Promise<void>, title?: string, confirmLabel?: string) => void;
@@ -39,50 +45,50 @@ const date = (value: any) => formatVietnameseDate(value ? String(value) : '', '�
 const benefitTypeLabel:Record<string,string>={percent:'Giảm theo phần trăm',amount:'Giảm số tiền cố định',gift_product:'Tặng sản phẩm / combo',buy_x_get_y:'Mua X tặng Y',free_ticket:'Tặng vé xem phim',membership_bonus:'Tặng điểm / nâng hạng',other:'Quyền lợi khác'};
 const offer = (row: Row) => {const type=row.benefit_type||row.discount_type;if(type==='percent')return `${Number(row.discount_value)}%`;if(type==='amount')return money(row.discount_value);if(type==='gift_product')return `Tặng ${Number(row.gift_quantity||1)} ${row.gift_product_name||row.benefit_title||'quà tặng'}`;return row.benefit_title||benefitTypeLabel[type]||'Quyền lợi đặc biệt'};
 
-async function request(apiBase: string, suffix: string, options?: RequestInit, action = 'marketing-promotions') {
-  const response = await fetch(`${apiBase}?action=${action}${suffix}`, { credentials: 'include', cache: 'no-store', ...options });
+async function request(apiBase: string, suffix: string, options?: RequestInit, action = 'marketing-promotions') { // Hàm xử lý nghiệp vụ: request
+  const response = await fetch(`${apiBase}?action=${action}${suffix}`, { credentials: 'include', cache: 'no-store', ...options }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const result = await response.json();
   if (!response.ok || !result.success) throw new Error(result.message || 'Không thể xử lý chương trình khuyến mãi.');
   return result;
 }
 
-function ApprovalBadge({ value }: { value: string }) {
+function ApprovalBadge({ value }: { value: string }) { // Hàm xử lý nghiệp vụ: ApprovalBadge
   const Icon = value === 'approved' ? CheckCircle2 : value === 'pending_approval' ? Clock3 : value === 'revision_requested' ? AlertTriangle : Edit3;
   return <span className={`promo-badge approval ${value}`}><Icon />{approvalLabel[value] || value}</span>;
 }
 
-function PublicationBadge({ value }: { value: string }) {
+function PublicationBadge({ value }: { value: string }) { // Hàm xử lý nghiệp vụ: PublicationBadge
   return <span className={`promo-badge publication ${value || 'draft'}`}><i />{publicationLabel[value] || 'Chưa phát hành'}</span>;
 }
 
-function PromotionPreview({ row }: { row: Row }) {
+function PromotionPreview({ row }: { row: Row }) { // Hàm xử lý nghiệp vụ: PromotionPreview
   return <div className="promo-customer-preview" style={{ '--promo-color': row.theme_color || '#D99A1B' } as React.CSSProperties}>
     <div className="promo-preview-art">{row.image_url ? <img src={row.image_url} alt="" /> : <><Gift /><strong>{offer(row)}</strong></>}<span>{row.badge_text || 'ƯU ĐÃI AURORA'}</span></div>
     <div><small>XEM TRƯỚC TRÊN CUSTOMER</small><h3>{row.name || 'Tên chương trình khuyến mãi'}</h3><p>{row.description || 'Mô tả ngắn sẽ hiển thị tại trang Ưu đãi.'}</p><code>{row.promotion_code || 'MÃ-ƯU-ĐÃI'}</code></div>
   </div>;
 }
 
-export function MarketingPromotionWorkspace({ apiBase, notify, requestConfirm }: Props) {
-  const [rows, setRows] = useState<Row[]>([]), [summary, setSummary] = useState<any>({}), [loading, setLoading] = useState(true);
+export function MarketingPromotionWorkspace({ apiBase, notify, requestConfirm }: Props) { // Hàm xử lý nghiệp vụ: MarketingPromotionWorkspace
+  const [rows, setRows] = useState<Row[]>([]), [summary, setSummary] = useState<any>({}), [loading, setLoading] = useState(true); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
   const [giftProducts,setGiftProducts]=useState<Row[]>([]),[uploading,setUploading]=useState(false);const imageInputRef=useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState(''), [filter, setFilter] = useState('all'), [editing, setEditing] = useState(false), [viewing, setViewing] = useState<Row | null>(null);
-  const [form, setForm] = useState<any>(emptyForm()), [saving, setSaving] = useState(false), [step, setStep] = useState(1);
-  const load = useCallback(async () => {
+  const [form, setForm] = useState<any>(emptyForm()), [saving, setSaving] = useState(false), [step, setStep] = useState(1); // State lưu trạng thái "form" hiển thị và cập nhật trên giao diện
+  const load = useCallback(async () => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams(); if (query) params.set('q', query); if (filter !== 'all') params.set('approval_status', filter);
       const result = await request(apiBase, `&${params.toString()}`); setRows(result.data || []); setSummary(result.meta?.summary || {});setGiftProducts(result.meta?.gift_products||[]);
     } catch (error) { notify(error instanceof Error ? error.message : 'Không thể tải kế hoạch khuyến mãi.'); } finally { setLoading(false); }
   }, [apiBase, filter, notify, query]);
-  useEffect(() => { const timer = setTimeout(() => void load(), query ? 250 : 0); return () => clearTimeout(timer); }, [load, query]);
+  useEffect(() => { const timer = setTimeout(() => void load(), query ? 250 : 0); return () => clearTimeout(timer); }, [load, query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const openEditor = (row?: Row) => { const value=row?{...emptyForm(),...row,benefit_type:row.benefit_type||row.discount_type||'percent',is_featured:Boolean(Number(row.is_featured))}:emptyForm();setForm(value); setStep(1); setEditing(true); };
   const uploadImage=async(event:ChangeEvent<HTMLInputElement>)=>{const file=event.target.files?.[0];event.target.value='';if(!file)return;const data=new FormData();data.append('image',file);setUploading(true);try{const response=await fetch(`${apiBase}?action=promotion-image`,{method:'POST',credentials:'include',body:data});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message);setForm((current:any)=>({...current,image_url:result.data.url}));notify(result.message)}catch(error){notify(error instanceof Error?error.message:'Không thể tải ảnh chương trình.')}finally{setUploading(false)}};
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: submit
     event.preventDefault(); setSaving(true);
     try { const result = await request(apiBase, '', { method: form.id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...form, operation: 'save' }) }); notify(result.message); setEditing(false); await load(); }
     catch (error) { notify(error instanceof Error ? error.message : 'Không thể lưu kế hoạch.'); } finally { setSaving(false); }
   };
-  const action = (row: Row, operation: string) => {
+  const action = (row: Row, operation: string) => { // Hàm xử lý sự kiện / nghiệp vụ: action
     const labels: Record<string, [string, string, string]> = {
       submit: ['Gửi kế hoạch này đến Quản lý tổng để xem xét?', 'Gửi phê duyệt', 'Gửi Quản lý tổng'],
       withdraw: ['Thu hồi hồ sơ đang chờ duyệt về bản nháp?', 'Thu hồi kế hoạch', 'Thu hồi'],
@@ -143,7 +149,7 @@ export function MarketingPromotionWorkspace({ apiBase, notify, requestConfirm }:
   </div>;
 }
 
-function PromotionDetail({ row, onClose }: { row: Row; onClose: () => void }) {
+function PromotionDetail({ row, onClose }: { row: Row; onClose: () => void }) { // Hàm xử lý nghiệp vụ: PromotionDetail
   const monetary=['percent','amount'].includes(row.benefit_type||row.discount_type);
   return <div className="promo-modal-backdrop" onMouseDown={event => event.currentTarget === event.target && onClose()}><article className="promo-detail">
     <header><div><span>HỒ SƠ KHUYẾN MÃI · {row.promotion_code}</span><h2>{row.name}</h2><p><ApprovalBadge value={row.approval_status}/><PublicationBadge value={row.publication_status}/></p></div><button onClick={onClose}><X/></button></header>
@@ -156,21 +162,21 @@ function PromotionDetail({ row, onClose }: { row: Row; onClose: () => void }) {
   </article></div>;
 }
 
-export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initialStatus = 'pending_approval' }: Pick<Props, 'apiBase' | 'notify'> & { initialStatus?: string; canReview: boolean }) {
-  const [rows,setRows] = useState<Row[]>([]);
-  const [summary,setSummary] = useState<Record<string,number>>({});
-  const [loading,setLoading] = useState(true);
-  const [query,setQuery] = useState('');
-  const [status,setStatus] = useState(initialStatus);
-  const [selection,setSelection] = useState<{ id: number; name: string }>();
+export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initialStatus = 'pending_approval' }: Pick<Props, 'apiBase' | 'notify'> & { initialStatus?: string; canReview: boolean }) { // Hàm xử lý nghiệp vụ: PromotionApprovalWorkspace
+  const [rows,setRows] = useState<Row[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [summary,setSummary] = useState<Record<string,number>>({}); // State lưu trạng thái "summary" hiển thị và cập nhật trên giao diện
+  const [loading,setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [query,setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [status,setStatus] = useState(initialStatus); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [selection,setSelection] = useState<{ id: number; name: string }>(); // State lưu trạng thái "selection" hiển thị và cập nhật trên giao diện
   const [detail,setDetail] = useState<ReviewDetail>();
-  const [detailLoading,setDetailLoading] = useState(false);
-  const [detailError,setDetailError] = useState('');
-  const [detailVersion,setDetailVersion] = useState(0);
+  const [detailLoading,setDetailLoading] = useState(false); // State lưu trạng thái "detailLoading" hiển thị và cập nhật trên giao diện
+  const [detailError,setDetailError] = useState(''); // State lưu trạng thái "detailError" hiển thị và cập nhật trên giao diện
+  const [detailVersion,setDetailVersion] = useState(0); // State lưu trạng thái "detailVersion" hiển thị và cập nhật trên giao diện
   const approveRequest = useCallback((suffix: string, options?: RequestInit) =>
     request(apiBase, suffix, options, 'promotion-plan-approvals'), [apiBase]);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal) => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -185,13 +191,13 @@ export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initial
     }
   }, [approveRequest, notify, query, status]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const timer = window.setTimeout(() => void load(controller.signal), query ? 250 : 0);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [load, query]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!selection) return;
     const controller = new AbortController();
     setDetailLoading(true);
@@ -204,7 +210,7 @@ export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initial
     return () => controller.abort();
   }, [approveRequest, selection, detailVersion]);
 
-  async function review(decision: Decision, note: string) {
+  async function review(decision: Decision, note: string) { // Hàm xử lý nghiệp vụ: review
     if (!canReview || !detail) throw new Error('Hồ sơ chưa sẵn sàng để xử lý.');
     const result = await approveRequest('', {
       method: 'PUT', headers: { 'Content-Type':'application/json' },
@@ -249,19 +255,19 @@ export function PromotionApprovalWorkspace({ apiBase, notify, canReview, initial
   </div>;
 }
 
-export function PromotionManagementWorkspace({ apiBase, notify, requestConfirm }: Props) {
-  const [rows, setRows] = useState<Row[]>([]);
-  const [summary, setSummary] = useState<any>({});
-  const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('all');
+export function PromotionManagementWorkspace({ apiBase, notify, requestConfirm }: Props) { // Hàm xử lý nghiệp vụ: PromotionManagementWorkspace
+  const [rows, setRows] = useState<Row[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [summary, setSummary] = useState<any>({}); // State lưu trạng thái "summary" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [status, setStatus] = useState('all'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
   const [selected, setSelected] = useState<Row | null>(null);
-  const [theaters, setTheaters] = useState<Row[]>([]);
-  const [editing, setEditing] = useState(false);
-  const [adminForm, setAdminForm] = useState<any>(emptyAdminPromotion());
-  const [saving, setSaving] = useState(false);
+  const [theaters, setTheaters] = useState<Row[]>([]); // State lưu trạng thái "theaters" hiển thị và cập nhật trên giao diện
+  const [editing, setEditing] = useState(false); // State lưu trạng thái "editing" hiển thị và cập nhật trên giao diện
+  const [adminForm, setAdminForm] = useState<any>(emptyAdminPromotion()); // State lưu trạng thái "adminForm" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
 
-  const load = useCallback(async () => {
+  const load = useCallback(async () => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -278,7 +284,7 @@ export function PromotionManagementWorkspace({ apiBase, notify, requestConfirm }
     }
   }, [apiBase, notify, query, status]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const timer = setTimeout(() => void load(), query ? 250 : 0);
     return () => clearTimeout(timer);
   }, [load, query]);
@@ -290,7 +296,7 @@ export function PromotionManagementWorkspace({ apiBase, notify, requestConfirm }
     ['paused', 'Tạm dừng', summary.paused]
   ];
 
-  const toggleRecipient = (role:string) => {
+  const toggleRecipient = (role:string) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleRecipient
     const exists=adminForm.assignments.some((item:any)=>item.recipient_role===role);
     const option=adminRecipientOptions.find(item=>item[0]===role);
     setAdminForm({...adminForm,assignments:exists?adminForm.assignments.filter((item:any)=>item.recipient_role!==role):[...adminForm.assignments,{recipient_role:role,theater_id:0,responsibility:option?.[2]||'',due_date:adminForm.start_date}]});

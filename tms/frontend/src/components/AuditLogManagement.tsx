@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AuditLogManagement.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: movies
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   Activity, AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
   Clock3, Eye, FileClock, FilterX, Fingerprint, Search,
@@ -25,43 +31,43 @@ const EMPTY_SUMMARY = { total:0, today:0, last_24h:0, failed:0, unique_users:0 }
 const ROLE_LABELS:Record<string,string> = { super_admin:'Quản lý tổng',cinema_admin:'Quản lý rạp',supervisor:'Giám sát',accounting:'Kế toán',marketing_manager:'Marketing',system:'Hệ thống',guest:'Khách' };
 const MODULE_LABELS:Record<string,string> = { security:'Bảo mật & tài khoản',schedules:'Lịch chiếu',movies:'Phim & phân bổ',finance:'Tài chính',operations:'Vận hành & POS',system:'Hệ thống' };
 
-function formatDateTime(value:string) {
+function formatDateTime(value:string) { // Hàm xử lý nghiệp vụ: formatDateTime
   if (!value) return '—';
   const parsed = new Date(value.replace(' ', 'T') + '+07:00');
   if (Number.isNaN(parsed.getTime())) return value;
   return new Intl.DateTimeFormat('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(parsed);
 }
 
-function actionLabel(value:string) {
+function actionLabel(value:string) { // Hàm xử lý nghiệp vụ: actionLabel
   return value.toLowerCase().split('_').map(word => word.charAt(0).toUpperCase()+word.slice(1)).join(' ');
 }
 
-function severityOf(row:AuditRow) {
+function severityOf(row:AuditRow) { // Hàm xử lý nghiệp vụ: severityOf
   if (row.severity && row.severity !== 'info') return row.severity;
   if ((row.status_code || 0) >= 400 || row.action.includes('FAILED') || row.action.includes('DELETE')) return row.action.includes('DELETE') ? 'warning' : 'error';
   if (row.action.includes('SUCCESS') || row.action.includes('CREATE') || row.action.includes('APPROVE')) return 'success';
   return 'info';
 }
 
-export default function AuditLogManagement({apiBase}:Props) {
-  const [rows,setRows] = useState<AuditRow[]>([]);
-  const [summary,setSummary] = useState(EMPTY_SUMMARY);
-  const [meta,setMeta] = useState({page:1,per_page:20,total:0,total_pages:1});
-  const [options,setOptions] = useState<ResponseShape['filters']>({actions:[],roles:[],modules:[]});
-  const [query,setQuery] = useState('');
-  const [action,setAction] = useState('');
-  const [role,setRole] = useState('');
-  const [module,setModule] = useState('');
-  const [severity,setSeverity] = useState('');
-  const [dateFrom,setDateFrom] = useState('');
-  const [dateTo,setDateTo] = useState('');
-  const [page,setPage] = useState(1);
-  const [loading,setLoading] = useState(true);
-  const [error,setError] = useState('');
-  const [selected,setSelected] = useState<AuditRow|null>(null);
-  const [refreshKey,setRefreshKey] = useState(0);
+export default function AuditLogManagement({apiBase}:Props) { // Hàm xử lý nghiệp vụ: AuditLogManagement
+  const [rows,setRows] = useState<AuditRow[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [summary,setSummary] = useState(EMPTY_SUMMARY); // State lưu trạng thái "summary" hiển thị và cập nhật trên giao diện
+  const [meta,setMeta] = useState({page:1,per_page:20,total:0,total_pages:1}); // State lưu trạng thái "meta" hiển thị và cập nhật trên giao diện
+  const [options,setOptions] = useState<ResponseShape['filters']>({actions:[],roles:[],modules:[]}); // State lưu trạng thái "options" hiển thị và cập nhật trên giao diện
+  const [query,setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [action,setAction] = useState(''); // State lưu trạng thái "action" hiển thị và cập nhật trên giao diện
+  const [role,setRole] = useState(''); // State lưu trạng thái "role" hiển thị và cập nhật trên giao diện
+  const [module,setModule] = useState(''); // State lưu trạng thái "module" hiển thị và cập nhật trên giao diện
+  const [severity,setSeverity] = useState(''); // State lưu trạng thái "severity" hiển thị và cập nhật trên giao diện
+  const [dateFrom,setDateFrom] = useState(''); // State lưu trạng thái "dateFrom" hiển thị và cập nhật trên giao diện
+  const [dateTo,setDateTo] = useState(''); // State lưu trạng thái "dateTo" hiển thị và cập nhật trên giao diện
+  const [page,setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [loading,setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error,setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [selected,setSelected] = useState<AuditRow|null>(null); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
+  const [refreshKey,setRefreshKey] = useState(0); // State lưu trạng thái "refreshKey" hiển thị và cập nhật trên giao diện
 
-  const makeParams = (targetPage:number, perPage=20) => {
+  const makeParams = (targetPage:number, perPage=20) => { // Hàm xử lý sự kiện / nghiệp vụ: makeParams
     const params = new URLSearchParams({action:'audit-log-workspace',page:String(targetPage),per_page:String(perPage)});
     if (query.trim()) params.set('q',query.trim());
     if (action) params.set('event_action',action);
@@ -73,12 +79,12 @@ export default function AuditLogManagement({apiBase}:Props) {
     return params;
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       setLoading(true); setError('');
       try {
-        const response = await fetch(`${apiBase}?${makeParams(page)}`,{credentials:'include',cache:'no-store',signal:controller.signal});
+        const response = await fetch(`${apiBase}?${makeParams(page)}`,{credentials:'include',cache:'no-store',signal:controller.signal}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const result:ResponseShape = await response.json();
         if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải nhật ký hệ thống.');
         setRows(result.data || []); setSummary(result.summary || EMPTY_SUMMARY); setMeta(result.meta); setOptions(result.filters || {actions:[],roles:[],modules:[]});
@@ -90,7 +96,7 @@ export default function AuditLogManagement({apiBase}:Props) {
   },[apiBase,page,query,action,role,module,severity,dateFrom,dateTo,refreshKey]);
 
   const hasFilters = Boolean(query || action || role || module || severity || dateFrom || dateTo);
-  const visibleRange = useMemo(() => ({from:meta.total ? (meta.page-1)*meta.per_page+1 : 0,to:Math.min(meta.page*meta.per_page,meta.total)}),[meta]);
+  const visibleRange = useMemo(() => ({from:meta.total ? (meta.page-1)*meta.per_page+1 : 0,to:Math.min(meta.page*meta.per_page,meta.total)}),[meta]); // Tính toán và ghi nhớ (cache) dữ liệu "visibleRange" để tối ưu tốc độ render
   const setFilter = (setter:(value:string)=>void,value:string) => { setter(value); setPage(1); };
   const resetFilters = () => { setQuery('');setAction('');setRole('');setModule('');setSeverity('');setDateFrom('');setDateTo('');setPage(1); };
 

@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react';
-import { Download, MoreVertical, PlusSquare, Share, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/PwaInstallBanner.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Download, MoreVertical, PlusSquare, Share, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -8,23 +14,23 @@ interface BeforeInstallPromptEvent extends Event {
 
 const DISMISS_KEY = 'aurora_pwa_install_dismissed_session_v1';
 
-export default function PwaInstallBanner() {
+export default function PwaInstallBanner() { // Hàm xử lý nghiệp vụ: PwaInstallBanner
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isIos, setIsIos] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
-  const [dismissed, setDismissed] = useState(() => {
+  const [isIos, setIsIos] = useState(false); // State lưu trạng thái "isIos" hiển thị và cập nhật trên giao diện
+  const [isStandalone, setIsStandalone] = useState(false); // State lưu trạng thái "isStandalone" hiển thị và cập nhật trên giao diện
+  const [dismissed, setDismissed] = useState(() => { // State lưu trạng thái "dismissed" hiển thị và cập nhật trên giao diện
     try {
       return sessionStorage.getItem(DISMISS_KEY) === '1';
     } catch {
       return false;
     }
   });
-  const [showGuideModal, setShowGuideModal] = useState(false);
+  const [showGuideModal, setShowGuideModal] = useState(false); // State lưu trạng thái "showGuideModal" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     // Clear legacy permanent localStorage dismissal so install banner can appear again cleanly
     try {
-      localStorage.removeItem('aurora_pwa_install_dismissed_v1');
+      localStorage.removeItem('aurora_pwa_install_dismissed_v1'); // Xóa dữ liệu tạm khỏi localStorage trình duyệt
     } catch {}
 
     const standalone =
@@ -35,16 +41,16 @@ export default function PwaInstallBanner() {
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIos(/iphone|ipad|ipod/.test(ua));
 
-    const handleBeforeInstall = (e: Event) => {
+    const handleBeforeInstall = (e: Event) => { // Hàm xử lý sự kiện / nghiệp vụ: handleBeforeInstall
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
     };
-    const handleInstalled = () => {
+    const handleInstalled = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleInstalled
       setIsStandalone(true);
       setDeferredPrompt(null);
       setShowGuideModal(false);
     };
-    const handleOpenInstall = async () => {
+    const handleOpenInstall = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenInstall
       setDismissed(false);
       try {
         sessionStorage.removeItem(DISMISS_KEY);
@@ -71,14 +77,14 @@ export default function PwaInstallBanner() {
 
   if (isStandalone) return null;
 
-  const handleDismiss = () => {
+  const handleDismiss = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleDismiss
     setDismissed(true);
     try {
       sessionStorage.setItem(DISMISS_KEY, '1');
     } catch {}
   };
 
-  const handleInstallClick = async () => {
+  const handleInstallClick = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleInstallClick
     if (deferredPrompt) {
       await deferredPrompt.prompt();
       const choice = await deferredPrompt.userChoice;

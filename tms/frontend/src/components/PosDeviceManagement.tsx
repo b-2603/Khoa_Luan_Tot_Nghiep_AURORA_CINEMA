@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/PosDeviceManagement.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: theaters
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   Activity, AlertTriangle, Building2, Check, CheckCircle2, CircleOff,
   Clock3, Copy, Database, Edit3, Eye, KeyRound, Laptop, MapPin, Monitor, MoreHorizontal,
@@ -17,32 +23,32 @@ const dateTime = (value:any) => { if(!value)return 'Chưa ghi nhận'; const d=n
 const connectionLabels:Record<string,string> = { online:'Đang trực tuyến',offline:'Mất kết nối',maintenance:'Đang bảo trì',inactive:'Ngừng hoạt động',unregistered:'Chưa kích hoạt' };
 const approvalLabels:Record<string,string> = { pending:'Chờ phê duyệt',approved:'Đã phê duyệt',rejected:'Đã từ chối' };
 
-export default function PosDeviceManagement({apiBase,initialView='devices',notify,requestConfirm}:{apiBase:string;initialView?:ViewKey;notify:(message:string)=>void;requestConfirm:(message:string,onConfirm:()=>void|Promise<void>,actionLabel?:string,title?:string)=>void}) {
+export default function PosDeviceManagement({apiBase,initialView='devices',notify,requestConfirm}:{apiBase:string;initialView?:ViewKey;notify:(message:string)=>void;requestConfirm:(message:string,onConfirm:()=>void|Promise<void>,actionLabel?:string,title?:string)=>void}) { // Hàm xử lý nghiệp vụ: PosDeviceManagement
   const [view,setView]=useState<ViewKey>(initialView);
-  const [data,setData]=useState<DeviceData|null>(null);
-  const [loading,setLoading]=useState(true);
-  const [query,setQuery]=useState('');
-  const [status,setStatus]=useState('all');
-  const [approval,setApproval]=useState('all');
-  const [theaterId,setTheaterId]=useState(0);
-  const [form,setForm]=useState<DeviceForm|null>(null);
-  const [saving,setSaving]=useState(false);
-  const [selected,setSelected]=useState<Row|null>(null);
-  const [rejecting,setRejecting]=useState<Row|null>(null);
-  const [rejectReason,setRejectReason]=useState('');
-  const [activation,setActivation]=useState<{code:string;token:string}|null>(null);
-  const [error,setError]=useState('');
+  const [data,setData]=useState<DeviceData|null>(null); // State lưu trạng thái "data" hiển thị và cập nhật trên giao diện
+  const [loading,setLoading]=useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [query,setQuery]=useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [status,setStatus]=useState('all'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [approval,setApproval]=useState('all'); // State lưu trạng thái "approval" hiển thị và cập nhật trên giao diện
+  const [theaterId,setTheaterId]=useState(0); // State lưu trạng thái "theaterId" hiển thị và cập nhật trên giao diện
+  const [form,setForm]=useState<DeviceForm|null>(null); // State lưu trạng thái "form" hiển thị và cập nhật trên giao diện
+  const [saving,setSaving]=useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [selected,setSelected]=useState<Row|null>(null); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
+  const [rejecting,setRejecting]=useState<Row|null>(null); // State lưu trạng thái "rejecting" hiển thị và cập nhật trên giao diện
+  const [rejectReason,setRejectReason]=useState(''); // State lưu trạng thái "rejectReason" hiển thị và cập nhật trên giao diện
+  const [activation,setActivation]=useState<{code:string;token:string}|null>(null); // State lưu trạng thái "activation" hiển thị và cập nhật trên giao diện
+  const [error,setError]=useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  useEffect(()=>setView(initialView),[initialView]);
-  const load=useCallback(async()=>{setLoading(true);setError('');try{const p=new URLSearchParams({action:'pos-devices'});if(query.trim())p.set('q',query.trim());if(status!=='all')p.set('status',status);if(approval!=='all')p.set('approval',approval);if(theaterId)p.set('theater_id',String(theaterId));const response=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể tải thiết bị POS.');setData(result.data);setSelected(current=>current?(result.data.devices||[]).find((item:Row)=>Number(item.id)===Number(current.id))||null:null)}catch(reason){setError(reason instanceof Error?reason.message:'Không thể đọc dữ liệu thiết bị từ aurora_db.')}finally{setLoading(false)}},[apiBase,query,status,approval,theaterId]);
-  useEffect(()=>{void load()},[]);
+  useEffect(()=>setView(initialView),[initialView]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  const load=useCallback(async()=>{setLoading(true);setError('');try{const p=new URLSearchParams({action:'pos-devices'});if(query.trim())p.set('q',query.trim());if(status!=='all')p.set('status',status);if(approval!=='all')p.set('approval',approval);if(theaterId)p.set('theater_id',String(theaterId));const response=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể tải thiết bị POS.');setData(result.data);setSelected(current=>current?(result.data.devices||[]).find((item:Row)=>Number(item.id)===Number(current.id))||null:null)}catch(reason){setError(reason instanceof Error?reason.message:'Không thể đọc dữ liệu thiết bị từ aurora_db.')}finally{setLoading(false)}},[apiBase,query,status,approval,theaterId]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{void load()},[]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  const counters=useMemo(()=>data?.counters.filter(item=>Number(item.theater_id)===Number(form?.theater_id))||[],[data,form?.theater_id]);
-  const visibleDevices=useMemo(()=>view==='approvals'?(data?.devices||[]).filter(item=>item.approval_status==='pending'):data?.devices||[],[data,view]);
+  const counters=useMemo(()=>data?.counters.filter(item=>Number(item.theater_id)===Number(form?.theater_id))||[],[data,form?.theater_id]); // Tính toán và ghi nhớ (cache) dữ liệu "counters" để tối ưu tốc độ render
+  const visibleDevices=useMemo(()=>view==='approvals'?(data?.devices||[]).filter(item=>item.approval_status==='pending'):data?.devices||[],[data,view]); // Tính toán và ghi nhớ (cache) dữ liệu "visibleDevices" để tối ưu tốc độ render
   const openCreate=()=>{const firstTheater=Number(data?.theaters[0]?.id||0);const firstCounter=Number(data?.counters.find(item=>Number(item.theater_id)===firstTheater)?.id||0);setForm({...emptyForm,theater_id:firstTheater,counter_id:firstCounter});};
   const openEdit=(device:Row)=>setForm({id:Number(device.id),theater_id:Number(device.theater_id),counter_id:Number(device.counter_id||0),device_code:device.device_code||'',name:device.name||'',ip_address:device.ip_address||'',mac_address:device.mac_address||'',app_version:device.app_version||'',os_name:device.os_name||'',notes:device.notes||''});
 
-  const send=async(payload:Row)=>{const response=await fetch(`${apiBase}?action=pos-devices`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể cập nhật thiết bị.');return result;};
+  const send=async(payload:Row)=>{const response=await fetch(`${apiBase}?action=pos-devices`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể cập nhật thiết bị.');return result;}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const save=async()=>{if(!form)return;setSaving(true);try{const result=await send({operation:'save',...form});notify(result.message);setForm(null);if(result.data?.activation_token)setActivation({code:form.device_code,token:result.data.activation_token});await load()}catch(reason){notify(reason instanceof Error?reason.message:'Không thể lưu thiết bị POS.')}finally{setSaving(false)}};
   const approve=async(device:Row)=>{try{const result=await send({operation:'approve',id:device.id});notify(result.message);if(result.data?.activation_token)setActivation({code:device.device_code,token:result.data.activation_token});await load()}catch(reason){notify(reason instanceof Error?reason.message:'Không thể phê duyệt thiết bị.')}};
   const reject=async()=>{if(!rejecting)return;setSaving(true);try{const result=await send({operation:'reject',id:rejecting.id,reason:rejectReason});notify(result.message);setRejecting(null);setRejectReason('');await load()}catch(reason){notify(reason instanceof Error?reason.message:'Không thể từ chối thiết bị.')}finally{setSaving(false)}};
@@ -69,7 +75,7 @@ export default function PosDeviceManagement({apiBase,initialView='devices',notif
   </div>;
 }
 
-function DeviceTable({rows,loading,onEdit,onView,onApprove,onReject,onStatus,onRotate}:{rows:Row[];loading:boolean;onEdit:(d:Row)=>void;onView:(d:Row)=>void;onApprove:(d:Row)=>void;onReject:(d:Row)=>void;onStatus:(d:Row,s:string)=>void;onRotate:(d:Row)=>void}){
+function DeviceTable({rows,loading,onEdit,onView,onApprove,onReject,onStatus,onRotate}:{rows:Row[];loading:boolean;onEdit:(d:Row)=>void;onView:(d:Row)=>void;onApprove:(d:Row)=>void;onReject:(d:Row)=>void;onStatus:(d:Row,s:string)=>void;onRotate:(d:Row)=>void}){ // Hàm xử lý nghiệp vụ: DeviceTable
   return <section className="posdev-list"><header><div><b>Danh sách thiết bị POS</b><span>{rows.length} thiết bị theo bộ lọc hiện tại</span></div><em><Database/>Nguồn aurora_db</em></header>{loading&&!rows.length?<Loading/>:rows.length?<div className="posdev-table-wrap"><table><thead><tr><th>Thiết bị</th><th>Rạp & quầy</th><th>Mạng</th><th>Phần mềm</th><th>Kết nối</th><th>Phê duyệt</th><th>Hôm nay</th><th></th></tr></thead><tbody>{rows.map(device=><tr key={device.id}><td><button className="posdev-device-cell" onClick={()=>onView(device)}><i className={device.connection_status}><Monitor/></i><span><code>{device.device_code}</code><b>{device.name}</b><small>Tạo {dateTime(device.created_at)}</small></span></button></td><td><b>{device.theater_name}</b><small>{device.counter_name||'Chưa gán quầy'} · {device.counter_role_name||'Chưa xác định nghiệp vụ'}</small></td><td><code>{device.ip_address||'Chưa cấu hình IP'}</code><small>{device.mac_address||'Chưa cấu hình MAC'}</small></td><td><b>{device.app_version||'Chưa xác định'}</b><small>{device.os_name||'Chưa xác định hệ điều hành'}</small></td><td><ConnectionBadge value={device.connection_status}/><small>{device.last_seen_at?`Lần cuối ${dateTime(device.last_seen_at)}`:'Chưa có heartbeat'}</small></td><td><ApprovalBadge value={device.approval_status}/>{device.approved_by&&<small>{device.approved_by}</small>}</td><td><b>{Number(device.today_orders||0)} đơn</b><small>{money(device.today_revenue)}</small></td><td><ActionMenu device={device} onEdit={onEdit} onView={onView} onApprove={onApprove} onReject={onReject} onStatus={onStatus} onRotate={onRotate}/></td></tr>)}</tbody></table></div>:<Empty title="Không có thiết bị phù hợp" text="Thay đổi bộ lọc hoặc đăng ký thiết bị POS mới."/>}</section>;
 }
 

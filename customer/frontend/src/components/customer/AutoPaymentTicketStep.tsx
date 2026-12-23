@@ -1,11 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import QRCode from 'qrcode';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AutoPaymentTicketStep.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: seats
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC)
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import QRCode from 'qrcode'; // Nạp module/thành phần từ qrcode
 import {
   Building2, CalendarDays, Check, CheckCircle2, Clock3, Copy, CreditCard,
   Download, Film, Loader2, MapPin, Popcorn, QrCode, ReceiptText, RefreshCw,
   ShieldCheck, Sparkles, Ticket, User, XCircle, Zap,
 } from 'lucide-react';
-import { saveBookingReceiptPdf, type BookingDetail } from '../../lib/bookingReceiptPdf';
+import { saveBookingReceiptPdf, type BookingDetail } from '../../lib/bookingReceiptPdf'; // Nạp module/thành phần từ ../../lib/bookingReceiptPdf
 
 export type ActiveOnlinePayment = {
   id: number;
@@ -56,27 +62,27 @@ type Props = {
 const fmtMoney = (v: unknown) => `${Number(v || 0).toLocaleString('vi-VN')} đ`;
 const fmtDateTime = (v: unknown) => (v ? new Date(String(v).replace(' ', 'T')).toLocaleString('vi-VN') : '—');
 
-export default function AutoPaymentTicketStep({
+export default function AutoPaymentTicketStep({ // Hàm xử lý nghiệp vụ: AutoPaymentTicketStep
   apiBase, lang, initialPayment, bookingId, bookingCode,
   movieTitle, theaterName, screenName, startsAt, seatsDisplay, onDone,
 }: Props) {
-  const t = useCallback((vi: string, en: string) => (lang === 'en' ? en : vi), [lang]);
+  const t = useCallback((vi: string, en: string) => (lang === 'en' ? en : vi), [lang]); // Khai báo hàm xử lý "t" có cache tham chiếu
   const [payment, setPayment] = useState<ActiveOnlinePayment>(initialPayment);
-  const [tickets, setTickets] = useState<IssuedTicket[]>([]);
+  const [tickets, setTickets] = useState<IssuedTicket[]>([]); // State lưu trạng thái "tickets" hiển thị và cập nhật trên giao diện
   const [bookingDetail, setBookingDetail] = useState<BookingDetail | null>(null);
-  const [ticketQrMap, setTicketQrMap] = useState<Record<string, string>>({});
-  const [inlineQrDataUrl, setInlineQrDataUrl] = useState<string>('');
-  const [copiedField, setCopiedField] = useState<string>('');
-  const [simulating, setSimulating] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const [downloadingPdf, setDownloadingPdf] = useState(false);
-  const [error, setError] = useState('');
-  const [secondsLeft, setSecondsLeft] = useState<number>(() => {
+  const [ticketQrMap, setTicketQrMap] = useState<Record<string, string>>({}); // State lưu trạng thái "ticketQrMap" hiển thị và cập nhật trên giao diện
+  const [inlineQrDataUrl, setInlineQrDataUrl] = useState<string>(''); // State lưu trạng thái "inlineQrDataUrl" hiển thị và cập nhật trên giao diện
+  const [copiedField, setCopiedField] = useState<string>(''); // State lưu trạng thái "copiedField" hiển thị và cập nhật trên giao diện
+  const [simulating, setSimulating] = useState(false); // State lưu trạng thái "simulating" hiển thị và cập nhật trên giao diện
+  const [checking, setChecking] = useState(false); // State lưu trạng thái "checking" hiển thị và cập nhật trên giao diện
+  const [downloadingPdf, setDownloadingPdf] = useState(false); // State lưu trạng thái "downloadingPdf" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [secondsLeft, setSecondsLeft] = useState<number>(() => { // State lưu trạng thái "secondsLeft" hiển thị và cập nhật trên giao diện
     if (!initialPayment.expiresAt) return 600;
     const diff = Math.floor((new Date(initialPayment.expiresAt.replace(' ', 'T')).getTime() - Date.now()) / 1000);
     return Math.max(0, diff);
   });
-  const stoppedRef = useRef(false);
+  const stoppedRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "stoppedRef" không gây render lại
 
   const status = String(payment.status || 'PENDING').toUpperCase();
   const isPaid = status === 'PAID';
@@ -84,7 +90,7 @@ export default function AutoPaymentTicketStep({
   const provider = String(payment.provider || 'VIETQR').toUpperCase();
 
   // Generate QR data URL for non-VietQR inline payloads (VNPAY / MoMo inline QR)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (payment.vietqrUrl || !payment.qrPayload) return;
     let active = true;
     QRCode.toDataURL(payment.qrPayload, { width: 280, margin: 2, color: { dark: '#0d1b2e', light: '#ffffff' } })
@@ -94,7 +100,7 @@ export default function AutoPaymentTicketStep({
   }, [payment.vietqrUrl, payment.qrPayload]);
 
   // Generate scannable QR images for every issued e-ticket as soon as tickets arrive
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!tickets.length) return;
     let active = true;
     Promise.all(
@@ -113,7 +119,7 @@ export default function AutoPaymentTicketStep({
   }, [tickets]);
 
   // Fetch full booking detail (poster, cinema address, customer, concessions, payment proof) as soon as PAID
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isPaid || !bookingId) return;
     let active = true;
     fetch(`${apiBase}?action=booking_detail&id=${bookingId}`, { credentials: 'include', cache: 'no-store' })
@@ -131,7 +137,7 @@ export default function AutoPaymentTicketStep({
   }, [isPaid, bookingId, apiBase]);
 
   // Countdown timer while pending
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!isPending) return;
     const id = window.setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
@@ -140,7 +146,7 @@ export default function AutoPaymentTicketStep({
   }, [isPending]);
 
   // Poll backend every 3 seconds for automatic payment confirmation (SePay / VNPAY / MoMo)
-  const checkStatus = useCallback(async (manual = false) => {
+  const checkStatus = useCallback(async (manual = false) => { // Khai báo hàm xử lý "checkStatus" có cache tham chiếu
     if (manual) setChecking(true);
     try {
       const res = await fetch(`${apiBase}?action=payment_status&txn_ref=${encodeURIComponent(payment.txnRef)}`, {
@@ -171,7 +177,7 @@ export default function AutoPaymentTicketStep({
     }
   }, [apiBase, payment.txnRef, t]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     stoppedRef.current = false;
     if (!isPending) return;
     const poll = window.setInterval(() => {
@@ -183,7 +189,7 @@ export default function AutoPaymentTicketStep({
     };
   }, [isPending, checkStatus]);
 
-  async function handleCopy(label: string, value: string) {
+  async function handleCopy(label: string, value: string) { // Hàm xử lý nghiệp vụ: handleCopy
     try {
       await navigator.clipboard.writeText(value);
       setCopiedField(label);
@@ -191,7 +197,7 @@ export default function AutoPaymentTicketStep({
     } catch {}
   }
 
-  async function handleSimulatePaid() {
+  async function handleSimulatePaid() { // Hàm xử lý nghiệp vụ: handleSimulatePaid
     setSimulating(true);
     setError('');
     try {
@@ -211,7 +217,7 @@ export default function AutoPaymentTicketStep({
     }
   }
 
-  async function handleDownloadPdf() {
+  async function handleDownloadPdf() { // Hàm xử lý nghiệp vụ: handleDownloadPdf
     setDownloadingPdf(true);
     setError('');
     try {

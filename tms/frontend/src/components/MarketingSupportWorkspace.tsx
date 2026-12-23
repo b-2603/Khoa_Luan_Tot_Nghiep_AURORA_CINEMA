@@ -1,4 +1,10 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/MarketingSupportWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   CheckCircle2, Clock3, Headphones, Mail, MessageSquare, Phone, RefreshCw, Search, Send, User, X
 } from 'lucide-react';
@@ -39,7 +45,7 @@ const STATUS_META: Record<string, { label: string; bg: string; color: string; bo
   CLOSED: { label: 'Đã đóng', bg: '#f1f5f9', color: '#475569', border: '#cbd5e1' },
 };
 
-function formatDateTime(value?: string | null) {
+function formatDateTime(value?: string | null) { // Hàm xử lý nghiệp vụ: formatDateTime
   if (!value) return '—';
   const d = new Date(value.replace(' ', 'T'));
   if (Number.isNaN(d.getTime())) return value;
@@ -52,24 +58,24 @@ function formatDateTime(value?: string | null) {
   });
 }
 
-export default function MarketingSupportWorkspace({
+export default function MarketingSupportWorkspace({ // Hàm xử lý nghiệp vụ: MarketingSupportWorkspace
   apiBase,
   notify,
 }: {
   apiBase: string;
   notify: (message: string) => void;
 }) {
-  const [tickets, setTickets] = useState<SupportTicketRow[]>([]);
+  const [tickets, setTickets] = useState<SupportTicketRow[]>([]); // State lưu trạng thái "tickets" hiển thị và cập nhật trên giao diện
   const [summary, setSummary] = useState<Summary>({ total: 0, new: 0, in_progress: 0, replied: 0, resolved: 0 });
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState('ALL');
-  const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [statusFilter, setStatusFilter] = useState('ALL'); // State lưu trạng thái "statusFilter" hiển thị và cập nhật trên giao diện
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
   const [activeTicket, setActiveTicket] = useState<SupportTicketRow | null>(null);
-  const [replyText, setReplyText] = useState('');
-  const [nextStatus, setNextStatus] = useState('REPLIED');
-  const [saving, setSaving] = useState(false);
+  const [replyText, setReplyText] = useState(''); // State lưu trạng thái "replyText" hiển thị và cập nhật trên giao diện
+  const [nextStatus, setNextStatus] = useState('REPLIED'); // State lưu trạng thái "nextStatus" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
 
-  const load = useCallback(async () => {
+  const load = useCallback(async () => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams();
@@ -93,18 +99,18 @@ export default function MarketingSupportWorkspace({
     }
   }, [apiBase, statusFilter, query, notify]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const timer = setTimeout(() => void load(), query ? 250 : 0);
     return () => clearTimeout(timer);
   }, [load, query]);
 
-  function openTicket(row: SupportTicketRow) {
+  function openTicket(row: SupportTicketRow) { // Hàm xử lý nghiệp vụ: openTicket
     setActiveTicket(row);
     setReplyText(row.reply_text || '');
     setNextStatus(row.status === 'NEW' || row.status === 'IN_PROGRESS' ? 'REPLIED' : row.status);
   }
 
-  async function submitReply(e: FormEvent) {
+  async function submitReply(e: FormEvent) { // Hàm xử lý nghiệp vụ: submitReply
     e.preventDefault();
     if (!activeTicket) return;
     if (!replyText.trim() && (nextStatus === 'REPLIED' || nextStatus === 'RESOLVED')) {

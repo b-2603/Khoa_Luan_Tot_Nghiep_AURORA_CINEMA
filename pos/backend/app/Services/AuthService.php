@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/backend/app/Services/AuthService.php
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\Services;
 
@@ -6,7 +12,7 @@ use App\Models\PosUser;
 use mysqli;
 use RuntimeException;
 
-class AuthService
+class AuthService // Lớp Controller/Service xử lý nghiệp vụ: AuthService
 {
     public function __construct(private readonly mysqli $connection)
     {
@@ -21,7 +27,7 @@ class AuthService
             throw new RuntimeException('Tên đăng nhập và mật khẩu không được để trống.');
         }
 
-        $statement = $this->connection->prepare('SELECT id, username, password_hash, full_name, role, status FROM users WHERE username = ? LIMIT 1');
+        $statement = $this->connection->prepare('SELECT id, username, password_hash, full_name, role, status FROM users WHERE username = ? LIMIT 1'); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
         if (!$statement) {
             throw new RuntimeException('Không thể chuẩn bị truy vấn đăng nhập.');
         }
@@ -35,7 +41,7 @@ class AuthService
             throw new RuntimeException('Tên đăng nhập không tồn tại.');
         }
 
-        if (!password_verify($password, $user['password_hash'])) {
+        if (!password_verify($password, $user['password_hash'])) { // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             throw new RuntimeException('Mật khẩu không chính xác.');
         }
 
@@ -54,7 +60,7 @@ class AuthService
 
     public function getUserById(int $id): ?array
     {
-        $statement = $this->connection->prepare('SELECT id, username, full_name, role, status FROM users WHERE id = ? LIMIT 1');
+        $statement = $this->connection->prepare('SELECT id, username, full_name, role, status FROM users WHERE id = ? LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         if (!$statement) {
             return null;
         }
@@ -79,6 +85,6 @@ class AuthService
 
     public static function hashPassword(string $password): string
     {
-        return password_hash($password, PASSWORD_DEFAULT);
+        return password_hash($password, PASSWORD_DEFAULT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     }
 }

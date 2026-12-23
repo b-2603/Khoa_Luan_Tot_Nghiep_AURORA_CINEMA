@@ -1,4 +1,10 @@
-import { CSSProperties, PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/AuroraMascot3D.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { CSSProperties, PointerEvent, useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AuroraMascot3D.css';
 
 export type Mascot3DExpression = 'happy' | 'excited' | 'curious' | 'wink' | 'love' | 'surprised' | 'focused' | 'thinking' | 'sad' | 'announce';
@@ -61,13 +67,13 @@ const POSE_ASSET_MAP: Record<Mascot3DPose, MascotAssetKey> = {
 
 let preloadPromise: Promise<void> | undefined;
 
-function preloadMascotAssets() {
+function preloadMascotAssets() { // Hàm xử lý nghiệp vụ: preloadMascotAssets
   if (preloadPromise) return preloadPromise;
 
   preloadPromise = Promise.all(Object.values(MASCOT_ASSETS).map(source => new Promise<void>(resolve => {
     const image = new Image();
     let settled = false;
-    const finish = () => {
+    const finish = () => { // Hàm xử lý sự kiện / nghiệp vụ: finish
       if (settled) return;
       settled = true;
       resolve();
@@ -116,13 +122,13 @@ const neutralSpring = (): SpringState => ({
   velocityShiftY: 0,
 });
 
-function springAxis(value: number, velocity: number, target: number, delta: number, stiffness: number, damping: number) {
+function springAxis(value: number, velocity: number, target: number, delta: number, stiffness: number, damping: number) { // Hàm xử lý nghiệp vụ: springAxis
   const acceleration = (target - value) * stiffness - velocity * damping;
   const nextVelocity = velocity + acceleration * delta;
   return [value + nextVelocity * delta, nextVelocity] as const;
 }
 
-function resetMotionStyles(root: HTMLDivElement | null) {
+function resetMotionStyles(root: HTMLDivElement | null) { // Hàm xử lý nghiệp vụ: resetMotionStyles
   if (!root) return;
   root.style.setProperty('--tilt-x', '0deg');
   root.style.setProperty('--tilt-y', '0deg');
@@ -136,7 +142,7 @@ function resetMotionStyles(root: HTMLDivElement | null) {
   root.style.setProperty('--shadow-opacity', '.68');
 }
 
-export default function AuroraMascot3D({
+export default function AuroraMascot3D({ // Hàm xử lý nghiệp vụ: AuroraMascot3D
   expression = 'happy',
   pose = 'idle',
   talking = false,
@@ -148,23 +154,23 @@ export default function AuroraMascot3D({
   onEvent,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
-  const pointerRef = useRef({ x: 0, y: 0, active: false });
+  const pointerRef = useRef({ x: 0, y: 0, active: false }); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "pointerRef" không gây render lại
   const springRef = useRef<SpringState>(neutralSpring());
-  const phaseRef = useRef(Math.random() * Math.PI * 2);
-  const talkingRef = useRef(talking);
-  const readyCallbackRef = useRef(onReady);
-  const [assetsReady, setAssetsReady] = useState(false);
-  const [blinking, setBlinking] = useState(false);
-  const [isIntersecting, setIsIntersecting] = useState(true);
-  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden');
-  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const phaseRef = useRef(Math.random() * Math.PI * 2); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "phaseRef" không gây render lại
+  const talkingRef = useRef(talking); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "talkingRef" không gây render lại
+  const readyCallbackRef = useRef(onReady); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "readyCallbackRef" không gây render lại
+  const [assetsReady, setAssetsReady] = useState(false); // State lưu trạng thái "assetsReady" hiển thị và cập nhật trên giao diện
+  const [blinking, setBlinking] = useState(false); // State lưu trạng thái "blinking" hiển thị và cập nhật trên giao diện
+  const [isIntersecting, setIsIntersecting] = useState(true); // State lưu trạng thái "isIntersecting" hiển thị và cập nhật trên giao diện
+  const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || document.visibilityState !== 'hidden'); // State lưu trạng thái "pageVisible" hiển thị và cập nhật trên giao diện
+  const [reducedMotion, setReducedMotion] = useState(() => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches); // State lưu trạng thái "reducedMotion" hiển thị và cập nhật trên giao diện
   const requestedAsset = POSE_ASSET_MAP[pose];
   const [layers, setLayers] = useState<LayerState>({ current: requestedAsset, previous: null, transition: 0 });
 
   talkingRef.current = talking;
   readyCallbackRef.current = onReady;
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let disposed = false;
     preloadMascotAssets().then(() => {
       if (disposed) return;
@@ -174,13 +180,13 @@ export default function AuroraMascot3D({
     return () => { disposed = true; };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setLayers(previous => previous.current === requestedAsset
       ? previous
       : { current: requestedAsset, previous: previous.current, transition: previous.transition + 1 });
   }, [requestedAsset]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!layers.previous) return;
     const transition = layers.transition;
     const timer = window.setTimeout(() => {
@@ -189,7 +195,7 @@ export default function AuroraMascot3D({
     return () => window.clearTimeout(timer);
   }, [layers.previous, layers.transition, reducedMotion]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const root = rootRef.current;
     if (!root || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver(entries => {
@@ -199,13 +205,13 @@ export default function AuroraMascot3D({
     return () => observer.disconnect();
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const onVisibilityChange = () => setPageVisible(document.visibilityState !== 'hidden');
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => document.removeEventListener('visibilitychange', onVisibilityChange);
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const query = window.matchMedia('(prefers-reduced-motion: reduce)');
     const update = () => setReducedMotion(query.matches);
     query.addEventListener?.('change', update);
@@ -217,7 +223,7 @@ export default function AuroraMascot3D({
     ? config.idleAnimation
     : 'float';
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const root = rootRef.current;
     if (!animationActive) {
       springRef.current = neutralSpring();
@@ -227,7 +233,7 @@ export default function AuroraMascot3D({
 
     let frame = 0;
     let previousTime = performance.now();
-    const tick = (time: number) => {
+    const tick = (time: number) => { // Hàm xử lý sự kiện / nghiệp vụ: tick
       const delta = Math.min(.05, Math.max(.001, (time - previousTime) / 1000));
       previousTime = time;
       const pointer = pointerRef.current;
@@ -279,7 +285,7 @@ export default function AuroraMascot3D({
     return () => window.cancelAnimationFrame(frame);
   }, [animationActive, idleAnimation, interactive]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!animationActive || expression === 'wink' || layers.current === 'thanks') {
       setBlinking(false);
       return;
@@ -288,7 +294,7 @@ export default function AuroraMascot3D({
     let blinkTimer = 0;
     let reopenTimer = 0;
     let cancelled = false;
-    const schedule = () => {
+    const schedule = () => { // Hàm xử lý sự kiện / nghiệp vụ: schedule
       blinkTimer = window.setTimeout(() => {
         if (cancelled) return;
         setBlinking(true);
@@ -306,7 +312,7 @@ export default function AuroraMascot3D({
     };
   }, [animationActive, expression, layers.current]);
 
-  const style = useMemo(() => {
+  const style = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "style" để tối ưu tốc độ render
     const scaleFactor = Math.max(.75, Math.min(1.35, Number(config?.scaleFactor) || 1));
     const ambientLight = Math.max(.2, Math.min(1.2, Number(config?.ambientLight) || .6));
     return {
@@ -341,7 +347,7 @@ export default function AuroraMascot3D({
     pointerRef.current.active = true;
   };
 
-  const resetPointer = () => {
+  const resetPointer = () => { // Hàm xử lý sự kiện / nghiệp vụ: resetPointer
     pointerRef.current.x = 0;
     pointerRef.current.y = 0;
     pointerRef.current.active = false;

@@ -1,5 +1,11 @@
-import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
-import { Building2, ChevronLeft, ChevronRight, ClipboardCheck, Landmark, Loader2, RefreshCw, Search, WalletCards, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AccountingReconciliation.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: payments
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC)
+ */
+import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Building2, ChevronLeft, ChevronRight, ClipboardCheck, Landmark, Loader2, RefreshCw, Search, WalletCards, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AccountingReconciliation.css';
 
 export type ReconciliationView = 'transactions' | 'payments';
@@ -30,12 +36,12 @@ type TransactionMeta = Paging & { order_amount: string; payment_amount: string; 
 type Props = { apiBase: string; view: ReconciliationView; canRecord: boolean; onViewChange: (view: ReconciliationView) => void; initialPaymentDate?: string };
 
 const money = (amount: string | number) => `${Number(amount).toLocaleString('vi-VN', { maximumFractionDigits: 2 })} ₫`;
-function cents(amount: string) {
+function cents(amount: string) { // Hàm xử lý nghiệp vụ: cents
   const [whole, fraction = ''] = amount.replace(/^-/, '').split('.');
   const value = BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'));
   return amount.startsWith('-') ? -value : value;
 }
-function moneyCents(amount: bigint) {
+function moneyCents(amount: bigint) { // Hàm xử lý nghiệp vụ: moneyCents
   const absolute = amount < 0n ? -amount : amount;
   const fraction = (absolute % 100n).toString().padStart(2, '0').replace(/0$/, '');
   return `${amount < 0n ? '-' : ''}${(absolute / 100n).toLocaleString('vi-VN')}${fraction === '0' ? '' : `,${fraction}`} ₫`;
@@ -51,7 +57,7 @@ const methodName = (key: string) => methods[key] ?? (key || 'Chưa xác định'
 const displayDay = (value: string) => value.split('-').reverse().join('/');
 const hasActivity = (row: PaymentSummary) => Number(row.system_count) > 0 || row.latest !== null;
 
-function paymentStatus(row: PaymentSummary) {
+function paymentStatus(row: PaymentSummary) { // Hàm xử lý nghiệp vụ: paymentStatus
   if (row.stale) return { label: 'Cần đối soát lại', tone: 'unconfirmed' };
   if (!row.latest) return hasActivity(row)
     ? { label: 'Chưa đối soát', tone: 'missing' }
@@ -72,8 +78,8 @@ async function api<T>(endpoint: string, params?: Record<string, string>, options
 
 function useRequest<T>(endpoint: string, params: Record<string, string>, version = 0) {
   const query = new URLSearchParams(params).toString();
-  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true });
-  useEffect(() => {
+  const [state, setState] = useState<{ data?: T; error?: string; loading: boolean }>({ loading: true }); // State lưu trạng thái "state" hiển thị và cập nhật trên giao diện
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     setState({ loading: true });
     api<T>(`${endpoint}&${query}`, undefined, { signal: controller.signal })
@@ -84,7 +90,7 @@ function useRequest<T>(endpoint: string, params: Record<string, string>, version
   return state;
 }
 
-export default function AccountingReconciliation({ apiBase, view, canRecord, onViewChange, initialPaymentDate }: Props) {
+export default function AccountingReconciliation({ apiBase, view, canRecord, onViewChange, initialPaymentDate }: Props) { // Hàm xử lý nghiệp vụ: AccountingReconciliation
   const endpoint = `${apiBase}?action=accounting-reconciliation`;
   return <section className="recon-workspace" aria-label="Đối soát kế toán">
     <div className="recon-tabs" role="group" aria-label="Chế độ đối soát">
@@ -95,14 +101,14 @@ export default function AccountingReconciliation({ apiBase, view, canRecord, onV
   </section>;
 }
 
-function Transactions({ endpoint }: { endpoint: string }) {
-  const [draft, setDraft] = useState(() => ({ q: '', from: `${today().slice(0, 7)}-01`, to: today(), result: 'all' }));
-  const [filters, setFilters] = useState(draft);
-  const [page, setPage] = useState(1);
-  const [version, setVersion] = useState(0);
+function Transactions({ endpoint }: { endpoint: string }) { // Hàm xử lý nghiệp vụ: Transactions
+  const [draft, setDraft] = useState(() => ({ q: '', from: `${today().slice(0, 7)}-01`, to: today(), result: 'all' })); // State lưu trạng thái "draft" hiển thị và cập nhật trên giao diện
+  const [filters, setFilters] = useState(draft); // State lưu trạng thái "filters" hiển thị và cập nhật trên giao diện
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
   const [selected, setSelected] = useState<Transaction>();
   const { data, error, loading } = useRequest<{ data: Transaction[]; meta: TransactionMeta }>(endpoint, { view: 'transactions', ...filters, page: String(page) }, version);
-  function filter(event: FormEvent) {
+  function filter(event: FormEvent) { // Hàm xử lý nghiệp vụ: filter
     event.preventDefault();
     setFilters({ ...draft, q: draft.q.trim() });
     setPage(1);
@@ -140,8 +146,8 @@ function Transactions({ endpoint }: { endpoint: string }) {
   </>;
 }
 
-function TransactionDetail({ endpoint, row, onClose }: { endpoint: string; row: Transaction; onClose: () => void }) {
-  const [version, setVersion] = useState(0);
+function TransactionDetail({ endpoint, row, onClose }: { endpoint: string; row: Transaction; onClose: () => void }) { // Hàm xử lý nghiệp vụ: TransactionDetail
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
   const { data, loading, error } = useRequest<{ data: Transaction & { payments: Payment[] } }>(endpoint, { view: 'transactions', order_id: row.id }, version);
   return <Dialog title={row.order_code} subtitle="Chi tiết giao dịch và các khoản thanh toán" onClose={onClose}>
     <LoadState loading={loading} error={error} onRetry={() => setVersion(v => v + 1)} />
@@ -156,12 +162,12 @@ function TransactionDetail({ endpoint, row, onClose }: { endpoint: string; row: 
   </Dialog>;
 }
 
-function PaymentReconciliation({ endpoint, canRecord, initialDate }: { endpoint: string; canRecord: boolean; initialDate?: string }) {
-  const [date, setDate] = useState(() => initialDate ?? today());
-  const [version, setVersion] = useState(0);
+function PaymentReconciliation({ endpoint, canRecord, initialDate }: { endpoint: string; canRecord: boolean; initialDate?: string }) { // Hàm xử lý nghiệp vụ: PaymentReconciliation
+  const [date, setDate] = useState(() => initialDate ?? today()); // State lưu trạng thái "date" hiển thị và cập nhật trên giao diện
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
   const [selected, setSelected] = useState<PaymentSummary>();
-  const [notice, setNotice] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [notice, setNotice] = useState(''); // State lưu trạng thái "notice" hiển thị và cập nhật trên giao diện
+  const [showInactive, setShowInactive] = useState(false); // State lưu trạng thái "showInactive" hiển thị và cập nhật trên giao diện
   const { data, error, loading } = useRequest<{ data: PaymentSummary[]; meta: { theater_name: string; date: string; recent_days: PaymentDay[] } }>(endpoint, { view: 'payments', date }, version);
   const active = data?.data.filter(hasActivity) ?? [];
   const inactive = data?.data.filter(row => !hasActivity(row)) ?? [];
@@ -171,7 +177,7 @@ function PaymentReconciliation({ endpoint, canRecord, initialDate }: { endpoint:
   const systemCount = active.reduce((sum, row) => sum + Number(row.system_count), 0);
   const systemTotal = active.reduce((sum, row) => sum + cents(row.system_amount), 0n);
   const needsReview = active.filter(row => !row.latest || row.stale || Number(row.latest.difference) !== 0).length;
-  function selectDate(value: string) {
+  function selectDate(value: string) { // Hàm xử lý nghiệp vụ: selectDate
     if (!value || value > today()) return;
     setDate(value);
     setNotice('');
@@ -229,21 +235,21 @@ function PaymentReconciliation({ endpoint, canRecord, initialDate }: { endpoint:
   </>;
 }
 
-function SettlementDialog({ endpoint, date, summary, canRecord, onClose, onSaved }: {
+function SettlementDialog({ endpoint, date, summary, canRecord, onClose, onSaved }: { // Hàm xử lý nghiệp vụ: SettlementDialog
   endpoint: string; date: string; summary: PaymentSummary; canRecord: boolean; onClose: () => void; onSaved: (message: string) => void;
 }) {
-  const [page, setPage] = useState(1);
-  const [historyPage, setHistoryPage] = useState(1);
-  const [version, setVersion] = useState(0);
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [historyPage, setHistoryPage] = useState(1); // State lưu trạng thái "historyPage" hiển thị và cập nhật trên giao diện
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
   const { data, error, loading } = useRequest<{ data: { payments: Payment[]; history: Revision[]; summary: PaymentSummary }; meta: Paging & { theater_name: string }; history_meta: Paging }>(
     endpoint, { view: 'payment-detail', date, method: summary.method, page: String(page), history_page: String(historyPage) }, version,
   );
-  const [amount, setAmount] = useState(summary.latest?.actual_amount ?? '');
-  const [reference, setReference] = useState(summary.latest?.reference_code ?? '');
-  const [note, setNote] = useState(summary.latest?.note ?? '');
-  const [saveError, setSaveError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const inFlight = useRef(false);
+  const [amount, setAmount] = useState(summary.latest?.actual_amount ?? ''); // State lưu trạng thái "amount" hiển thị và cập nhật trên giao diện
+  const [reference, setReference] = useState(summary.latest?.reference_code ?? ''); // State lưu trạng thái "reference" hiển thị và cập nhật trên giao diện
+  const [note, setNote] = useState(summary.latest?.note ?? ''); // State lưu trạng thái "note" hiển thị và cập nhật trên giao diện
+  const [saveError, setSaveError] = useState(''); // State lưu trạng thái "saveError" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const inFlight = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "inFlight" không gây render lại
   const current = data?.data.summary ?? summary;
   const status = paymentStatus(current);
   const normalizedAmount = amount.trim().replace(',', '.');
@@ -251,7 +257,7 @@ function SettlementDialog({ endpoint, date, summary, canRecord, onClose, onSaved
   const difference = validAmount ? cents(normalizedAmount) - cents(current.system_amount) : 0n;
   const hasDifference = difference !== 0n;
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent) { // Hàm xử lý nghiệp vụ: submit
     event.preventDefault();
     if (!canRecord || !data || inFlight.current || !validAmount || !reference.trim() || (hasDifference && !note.trim())) return;
     setSaving(true);
@@ -311,17 +317,17 @@ function SettlementDialog({ endpoint, date, summary, canRecord, onClose, onSaved
   </Dialog>;
 }
 
-function Theater({ name }: { name?: string }) {
+function Theater({ name }: { name?: string }) { // Hàm xử lý nghiệp vụ: Theater
   return name ? <span className="recon-theater"><Building2 size={16} />{name}</span> : null;
 }
 
-function LoadState({ loading, error, onRetry }: { loading: boolean; error?: string; onRetry: () => void }) {
+function LoadState({ loading, error, onRetry }: { loading: boolean; error?: string; onRetry: () => void }) { // Hàm xử lý nghiệp vụ: LoadState
   if (loading) return <p className="recon-empty small" role="status"><Loader2 size={19} className="recon-spin" />Đang tải dữ liệu…</p>;
   if (error) return <div className="recon-warning" role="alert">{error}<button type="button" className="recon-button" onClick={onRetry}>Thử lại</button></div>;
   return null;
 }
 
-function Pager({ meta, onPage }: { meta: Paging; onPage: (page: number) => void }) {
+function Pager({ meta, onPage }: { meta: Paging; onPage: (page: number) => void }) { // Hàm xử lý nghiệp vụ: Pager
   if (meta.total === 0) return null;
   return <div className="recon-pager"><span>{meta.total} bản ghi · Trang {meta.page}/{meta.pages}</span>
     <div><button type="button" aria-label="Trang trước" className="recon-button" disabled={meta.page <= 1} onClick={() => onPage(meta.page - 1)}><ChevronLeft size={17} /></button>
@@ -331,8 +337,8 @@ function Pager({ meta, onPage }: { meta: Paging; onPage: (page: number) => void 
 
 type PaymentContext = { endpoint: string; date: string; method: string };
 
-function PaymentTable({ rows, detailContext }: { rows: Payment[]; detailContext?: PaymentContext }) {
-  const [expanded, setExpanded] = useState<string>();
+function PaymentTable({ rows, detailContext }: { rows: Payment[]; detailContext?: PaymentContext }) { // Hàm xử lý nghiệp vụ: PaymentTable
+  const [expanded, setExpanded] = useState<string>(); // State lưu trạng thái "expanded" hiển thị và cập nhật trên giao diện
   if (!rows.length) return <p className="recon-empty small">Không có bản ghi thanh toán.</p>;
   return <div className="recon-table-wrap"><table className="recon-table"><thead><tr>
     <th scope="col">Tham chiếu</th><th scope="col">Thời điểm</th><th scope="col">Giao dịch / Phương thức</th><th scope="col" className="num">Số tiền</th>
@@ -349,8 +355,8 @@ function PaymentTable({ rows, detailContext }: { rows: Payment[]; detailContext?
   </td></tr>}</Fragment>)}</tbody></table></div>;
 }
 
-function PaymentEntryDetails({ endpoint, date, method, paymentId }: PaymentContext & { paymentId: string }) {
-  const [version, setVersion] = useState(0);
+function PaymentEntryDetails({ endpoint, date, method, paymentId }: PaymentContext & { paymentId: string }) { // Hàm xử lý nghiệp vụ: PaymentEntryDetails
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
   const { data, error, loading } = useRequest<{ data: PaymentEntry }>(endpoint, { view: 'payment-entry', date, method, payment_id: paymentId }, version);
   const entry = data?.data;
   if (!entry) return <LoadState loading={loading} error={error} onRetry={() => setVersion(value => value + 1)} />;
@@ -390,11 +396,11 @@ function PaymentEntryDetails({ endpoint, date, method, paymentId }: PaymentConte
   </section>;
 }
 
-function Dialog({ title, subtitle, children, onClose, busy = false, action }: {
+function Dialog({ title, subtitle, children, onClose, busy = false, action }: { // Hàm xử lý nghiệp vụ: Dialog
   title: string; subtitle: string; children: ReactNode; onClose: () => void; busy?: boolean; action?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();

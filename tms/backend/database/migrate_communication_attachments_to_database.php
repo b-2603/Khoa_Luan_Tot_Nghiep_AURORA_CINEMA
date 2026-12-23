@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/database/migrate_communication_attachments_to_database.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 /**
  * One-time migration for legacy communication files.
@@ -23,7 +29,7 @@ function storeChunks($db, $attachmentId, $path)
 {
     $handle = @fopen($path, 'rb');
     if (!$handle) return false;
-    $statement = $db->prepare('INSERT INTO aurora_message_attachment_chunks (attachment_id, chunk_index, chunk_size, chunk_data, created_at) VALUES (?, ?, ?, ?, NOW())');
+    $statement = $db->prepare('INSERT INTO aurora_message_attachment_chunks (attachment_id, chunk_index, chunk_size, chunk_data, created_at) VALUES (?, ?, ?, ?, NOW())'); // Thêm bản ghi mới (INSERT) vào bảng `aurora_message_attachment_chunks`
     if (!$statement) { fclose($handle); return false; }
     $index = 0;
     $size = 0;
@@ -46,7 +52,7 @@ function storeChunks($db, $attachmentId, $path)
 
 function databaseChecksum($db, $attachmentId)
 {
-    $result = $db->query('SELECT chunk_data FROM aurora_message_attachment_chunks WHERE attachment_id=' . (int) $attachmentId . ' ORDER BY chunk_index');
+    $result = $db->query('SELECT chunk_data FROM aurora_message_attachment_chunks WHERE attachment_id=' . (int) $attachmentId . ' ORDER BY chunk_index'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `aurora_message_attachment_chunks`
     if (!$result || !$result->num_rows) return null;
     $hash = hash_init('sha256');
     while ($row = $result->fetch_assoc()) hash_update($hash, $row['chunk_data']);
@@ -98,22 +104,22 @@ while ($row = $result->fetch_assoc()) {
         $alreadyStored++;
     } elseif ($path !== '' && is_file($path) && filesize($path) === $expectedSize) {
         $db->begin_transaction();
-        $ok = $db->query("DELETE FROM aurora_message_attachment_chunks WHERE attachment_id={$attachmentId}");
+        $ok = $db->query("DELETE FROM aurora_message_attachment_chunks WHERE attachment_id={$attachmentId}"); // Xóa bản ghi (DELETE) khỏi bảng `aurora_message_attachment_chunks`
         if ($ok) $ok = storeChunks($db, $attachmentId, $path);
-        $sizeCheck = $ok ? $db->query("SELECT COALESCE(SUM(chunk_size),0) total FROM aurora_message_attachment_chunks WHERE attachment_id={$attachmentId}") : false;
+        $sizeCheck = $ok ? $db->query("SELECT COALESCE(SUM(chunk_size),0) total FROM aurora_message_attachment_chunks WHERE attachment_id={$attachmentId}") : false; // Truy vấn đọc dữ liệu (SELECT) từ bảng `aurora_message_attachment_chunks`
         $sizeRow = $sizeCheck ? $sizeCheck->fetch_assoc() : null;
         $databaseChecksum = $ok ? databaseChecksum($db, $attachmentId) : null;
         $fileChecksum = hash_file('sha256', $path);
         $ok = $ok && $sizeRow && (int) $sizeRow['total'] === $expectedSize && $databaseChecksum !== null && hash_equals($fileChecksum, $databaseChecksum);
         if ($ok) {
             $checksum = $db->real_escape_string($fileChecksum);
-            $ok = $db->query("UPDATE aurora_message_attachments SET storage_mode='database', checksum_sha256='{$checksum}' WHERE id={$attachmentId}");
+            $ok = $db->query("UPDATE aurora_message_attachments SET storage_mode='database', checksum_sha256='{$checksum}' WHERE id={$attachmentId}"); // Cập nhật dữ liệu (UPDATE) trên bảng `aurora_message_attachments`
         }
         if (!$ok) {
-            $db->rollback();
+            $db->rollback(); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
             failMigration("Không thể chuyển attachment #{$attachmentId}: " . $db->error);
         }
-        $db->commit();
+        $db->commit(); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
         $migrated++;
     } else {
         $missing++;
@@ -122,7 +128,7 @@ while ($row = $result->fetch_assoc()) {
     }
 
     if ($path !== '' && is_file($path) && @unlink($path)) $deleted++;
-    $db->query("UPDATE aurora_message_attachments SET stored_name='', storage_mode='database' WHERE id={$attachmentId}");
+    $db->query("UPDATE aurora_message_attachments SET stored_name='', storage_mode='database' WHERE id={$attachmentId}"); // Cập nhật dữ liệu (UPDATE) trên bảng `aurora_message_attachments`
 }
 
 echo "Migrated: {$migrated}; already in database: {$alreadyStored}; deleted legacy files: {$deleted}; missing: {$missing}" . PHP_EOL;

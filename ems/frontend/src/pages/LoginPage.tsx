@@ -1,8 +1,14 @@
-import React, { useState } from 'react';
-import { User } from '../types';
-import { loginUserApi } from '../services/authApi';
-import { emsAsset } from '../services/apiClient';
-import { Lock, AlertCircle, CheckCircle2, ArrowRight, Building2, Smartphone, Eye, EyeOff } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/LoginPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { loginUserApi } from '../services/authApi'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { emsAsset } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { Lock, AlertCircle, CheckCircle2, ArrowRight, Building2, Smartphone, Eye, EyeOff } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 interface LoginPageProps {
   onLoginSuccess: (user: User) => void;
@@ -10,17 +16,17 @@ interface LoginPageProps {
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   // Login State: Bắt buộc người dùng nhập thông tin để đăng nhập
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [identifier, setIdentifier] = useState(''); // State lưu trạng thái "identifier" hiển thị và cập nhật trên giao diện
+  const [password, setPassword] = useState(''); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [showPassword, setShowPassword] = useState(false); // State lưu trạng thái "showPassword" hiển thị và cập nhật trên giao diện
 
   // Status Feedback
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(''); // State lưu trạng thái "errorMsg" hiển thị và cập nhật trên giao diện
+  const [successMsg, setSuccessMsg] = useState(''); // State lưu trạng thái "successMsg" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
 
   // Submit Login Handler
-  const handleLoginSubmit = async (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleLoginSubmit
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');

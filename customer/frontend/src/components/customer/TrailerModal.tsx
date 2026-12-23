@@ -1,8 +1,14 @@
-import { PlayCircle, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/TrailerModal.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { PlayCircle, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 type Props = { movie: any; onClose: () => void };
 
-export default function TrailerModal({ movie, onClose }: Props) {
+export default function TrailerModal({ movie, onClose }: Props) { // Hàm xử lý nghiệp vụ: TrailerModal
   // Media URLs are normalized once when loaded from aurora_db. Encoding them
   // again turns "%20" in the project path into "%2520", producing a 404.
   const trailerUrl = movie.trailerUrl ? String(movie.trailerUrl).trim() : '';

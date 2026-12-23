@@ -1,9 +1,15 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AuroraMascotShowcase.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * AuroraMascotShowcase – Trang giới thiệu linh vật 3D Aurora Cinema
  * Standalone showcase page hiển thị đầy đủ các pose & biểu cảm 3D.
  */
-import { useState } from 'react';
-import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D';
+import { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import AuroraMascot3D, { Mascot3DExpression, Mascot3DPose } from './AuroraMascot3D'; // Nạp module/thành phần từ ./AuroraMascot3D
 import './AuroraMascotShowcase.css';
 
 const EXPRESSIONS: { key: Mascot3DExpression; emoji: string; label: string }[] = [
@@ -32,10 +38,10 @@ const POSES: { key: Mascot3DPose; emoji: string; label: string }[] = [
   { key: 'spin',     emoji: '🌀', label: 'Xoay tròn'  },
 ];
 
-export default function AuroraMascotShowcase() {
+export default function AuroraMascotShowcase() { // Hàm xử lý nghiệp vụ: AuroraMascotShowcase
   const [expression, setExpression] = useState<Mascot3DExpression>('happy');
   const [pose, setPose]             = useState<Mascot3DPose>('wave');
-  const [talking, setTalking]       = useState(false);
+  const [talking, setTalking]       = useState(false); // State lưu trạng thái "talking" hiển thị và cập nhật trên giao diện
 
   return (
     <div className="showcase-page">

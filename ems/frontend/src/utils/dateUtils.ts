@@ -1,3 +1,9 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/utils/dateUtils.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * Tiện ích xử lý Ngày/Tháng/Năm động theo thời gian thực (Realtime Dynamic Date)
  * Tự động đồng bộ với ngày hiện tại (Hôm nay) và các ngày tiếp theo trong tuần
@@ -13,7 +19,7 @@ export interface DayInfo {
   isTomorrow: boolean;
 }
 
-export function formatDateToYYYYMMDD(d: Date): string {
+export function formatDateToYYYYMMDD(d: Date): string { // Hàm xử lý nghiệp vụ: formatDateToYYYYMMDD
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
@@ -21,18 +27,18 @@ export function formatDateToYYYYMMDD(d: Date): string {
 }
 
 /** Lấy chuỗi ngày hôm nay YYYY-MM-DD */
-export function getTodayDateString(): string {
+export function getTodayDateString(): string { // Hàm xử lý nghiệp vụ: getTodayDateString
   return formatDateToYYYYMMDD(new Date());
 }
 
 /** Lấy chuỗi ngày mai YYYY-MM-DD */
-export function getTomorrowDateString(): string {
+export function getTomorrowDateString(): string { // Hàm xử lý nghiệp vụ: getTomorrowDateString
   const d = new Date();
   d.setDate(d.getDate() + 1);
   return formatDateToYYYYMMDD(d);
 }
 
-export function getWeekDaysByOffset(weekOffset: number = 1): DayInfo[] {
+export function getWeekDaysByOffset(weekOffset: number = 1): DayInfo[] { // Hàm xử lý nghiệp vụ: getWeekDaysByOffset
   const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
   const shortNames = ['CN', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
   const result: DayInfo[] = [];
@@ -75,14 +81,14 @@ export function getWeekDaysByOffset(weekOffset: number = 1): DayInfo[] {
   return result;
 }
 
-export function getUpcomingDays(_count: number = 7): DayInfo[] {
+export function getUpcomingDays(_count: number = 7): DayInfo[] { // Hàm xử lý nghiệp vụ: getUpcomingDays
   return getWeekDaysByOffset(1);
 }
 
 /**
  * Định dạng nhãn ngày thân thiện bằng tiếng Việt
  */
-export function formatFriendlyDate(dateStr: string): string {
+export function formatFriendlyDate(dateStr: string): string { // Hàm xử lý nghiệp vụ: formatFriendlyDate
   const today = getTodayDateString();
   const tomorrow = getTomorrowDateString();
 
@@ -105,7 +111,7 @@ export function formatFriendlyDate(dateStr: string): string {
  * Định dạng ngày tháng năm theo chuẩn Việt Nam: Ngày trước tháng sau (DD/MM/YYYY)
  * Nhận vào chuỗi YYYY-MM-DD, ISO string, hoặc Date
  */
-export function formatDateDMY(dateInput?: string | Date | null): string {
+export function formatDateDMY(dateInput?: string | Date | null): string { // Hàm xử lý nghiệp vụ: formatDateDMY
   if (!dateInput) return '--/--/----';
   
   if (dateInput instanceof Date) {
@@ -143,7 +149,7 @@ export function formatDateDMY(dateInput?: string | Date | null): string {
 /**
  * Định dạng Ngày giờ theo chuẩn Việt Nam: DD/MM/YYYY HH:mm
  */
-export function formatDateTimeDMY(dateTimeInput?: string | Date | null): string {
+export function formatDateTimeDMY(dateTimeInput?: string | Date | null): string { // Hàm xử lý nghiệp vụ: formatDateTimeDMY
   if (!dateTimeInput) return '--';
   try {
     const d = dateTimeInput instanceof Date ? dateTimeInput : new Date(dateTimeInput);
@@ -175,7 +181,7 @@ export interface ShiftRegistrationWindowInfo {
   message: string;
 }
 
-export function checkShiftRegistrationWindow(customDate?: Date): ShiftRegistrationWindowInfo {
+export function checkShiftRegistrationWindow(customDate?: Date): ShiftRegistrationWindowInfo { // Hàm xử lý nghiệp vụ: checkShiftRegistrationWindow
   const now = customDate || new Date();
   const dayOfWeek = now.getDay(); // 0: CN, 1: T2, 2: T3, 3: T4, 4: T5, 5: T6, 6: T7
   const dayNames = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];

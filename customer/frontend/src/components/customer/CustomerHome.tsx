@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/CustomerHome.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, movies, theaters, seats, promotions, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   ArrowRight, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3,
   Film, Gift, MapPin, Play, Search, ShieldCheck, Smartphone, Sparkles,
@@ -30,7 +36,7 @@ type CustomerHomeProps = {
   onRegister: () => void;
 };
 
-function vietnamToday() {
+function vietnamToday() { // Hàm xử lý nghiệp vụ: vietnamToday
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date());
@@ -38,7 +44,7 @@ function vietnamToday() {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function dateRange() {
+function dateRange() { // Hàm xử lý nghiệp vụ: dateRange
   const base = new Date(`${vietnamToday()}T00:00:00+07:00`);
   return Array.from({ length: 7 }, (_, offset) => {
     const date = new Date(base.getTime() + offset * 86400000);
@@ -48,45 +54,45 @@ function dateRange() {
   });
 }
 
-function timeLabel(value: string) {
+function timeLabel(value: string) { // Hàm xử lý nghiệp vụ: timeLabel
   return String(value || '').slice(11, 16);
 }
 
-function money(value: unknown) {
+function money(value: unknown) { // Hàm xử lý nghiệp vụ: money
   return `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 }
 
-function ratingClass(value: unknown) {
+function ratingClass(value: unknown) { // Hàm xử lý nghiệp vụ: ratingClass
   return `rating-${String(value || 'P').toLowerCase()}`;
 }
 
-export default function CustomerHome({
+export default function CustomerHome({ // Hàm xử lý nghiệp vụ: CustomerHome
   language, user, movies, promotions, theaters, selectedTheaterId, selectedTheaterName,
   onSelectTheater, onOpenMovie, onWatchTrailer, onBook, onOpenSchedule, onOpenMovies,
   onOpenAccount, onRegister,
   onOpenOffers,
 }: CustomerHomeProps) {
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
-  const dates = useMemo(dateRange, []);
-  const [activeMovieTab, setActiveMovieTab] = useState<'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING'>('NOW_SHOWING');
-  const [heroIndex, setHeroIndex] = useState(0);
-  const [isHeroPaused, setIsHeroPaused] = useState(false);
-  const heroTouchStartX = useRef<number | null>(null);
-  const [quickTheaterId, setQuickTheaterId] = useState<number>(selectedTheaterId || 0);
-  const [quickMovieId, setQuickMovieId] = useState<number>(0);
-  const [quickDate, setQuickDate] = useState(dates[0]);
-  const [quickShowtimes, setQuickShowtimes] = useState<any[]>([]);
-  const [quickLoading, setQuickLoading] = useState(false);
-  const [quickError, setQuickError] = useState('');
-  const [quickSearched, setQuickSearched] = useState(false);
-  const [websiteContents, setWebsiteContents] = useState<WebsiteContent[]>([]);
-  const cmsEditorMode = useMemo(() => new URLSearchParams(window.location.search).get('cms_editor') === '1', []);
-  const cmsParentOrigin = useMemo(() => {
+  const dates = useMemo(dateRange, []); // Tính toán và ghi nhớ (cache) dữ liệu "dates" để tối ưu tốc độ render
+  const [activeMovieTab, setActiveMovieTab] = useState<'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING'>('NOW_SHOWING'); // State lưu trạng thái "activeMovieTab" hiển thị và cập nhật trên giao diện
+  const [heroIndex, setHeroIndex] = useState(0); // State lưu trạng thái "heroIndex" hiển thị và cập nhật trên giao diện
+  const [isHeroPaused, setIsHeroPaused] = useState(false); // State lưu trạng thái "isHeroPaused" hiển thị và cập nhật trên giao diện
+  const heroTouchStartX = useRef<number | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "heroTouchStartX" không gây render lại
+  const [quickTheaterId, setQuickTheaterId] = useState<number>(selectedTheaterId || 0); // State lưu trạng thái "quickTheaterId" hiển thị và cập nhật trên giao diện
+  const [quickMovieId, setQuickMovieId] = useState<number>(0); // State lưu trạng thái "quickMovieId" hiển thị và cập nhật trên giao diện
+  const [quickDate, setQuickDate] = useState(dates[0]); // State lưu trạng thái "quickDate" hiển thị và cập nhật trên giao diện
+  const [quickShowtimes, setQuickShowtimes] = useState<any[]>([]); // State lưu trạng thái "quickShowtimes" hiển thị và cập nhật trên giao diện
+  const [quickLoading, setQuickLoading] = useState(false); // State lưu trạng thái "quickLoading" hiển thị và cập nhật trên giao diện
+  const [quickError, setQuickError] = useState(''); // State lưu trạng thái "quickError" hiển thị và cập nhật trên giao diện
+  const [quickSearched, setQuickSearched] = useState(false); // State lưu trạng thái "quickSearched" hiển thị và cập nhật trên giao diện
+  const [websiteContents, setWebsiteContents] = useState<WebsiteContent[]>([]); // State lưu trạng thái "websiteContents" hiển thị và cập nhật trên giao diện
+  const cmsEditorMode = useMemo(() => new URLSearchParams(window.location.search).get('cms_editor') === '1', []); // Tính toán và ghi nhớ (cache) dữ liệu "cmsEditorMode" để tối ưu tốc độ render
+  const cmsParentOrigin = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "cmsParentOrigin" để tối ưu tốc độ render
     try { return document.referrer ? new URL(document.referrer).origin : window.location.origin; }
     catch { return window.location.origin; }
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetch(`${API_URL}?action=website_contents`, { credentials: 'include', cache: 'no-store' })
       .then(response => response.ok ? response.json() : Promise.reject(new Error('CMS unavailable')))
@@ -95,15 +101,15 @@ export default function CustomerHome({
     return () => { active = false; };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (selectedTheaterId) setQuickTheaterId(selectedTheaterId);
   }, [selectedTheaterId]);
 
-  const featuredMovies = useMemo(() => movies
+  const featuredMovies = useMemo(() => movies // Tính toán và ghi nhớ (cache) dữ liệu "featuredMovies" để tối ưu tốc độ render
     .filter(movie => movie.status === 'NOW_SHOWING')
     .sort((a, b) => Number(Boolean(b.isHot)) - Number(Boolean(a.isHot)))
     .slice(0, 4), [movies]);
-  const cmsHeroes = useMemo(() => websiteContents.filter(item => item.placementKey === 'home_hero'), [websiteContents]);
+  const cmsHeroes = useMemo(() => websiteContents.filter(item => item.placementKey === 'home_hero'), [websiteContents]); // Tính toán và ghi nhớ (cache) dữ liệu "cmsHeroes" để tối ưu tốc độ render
   const heroSlides = cmsHeroes.length ? cmsHeroes.map(item => ({ ...item, isCms: true })) : featuredMovies.map(item => ({ ...item, isCms: false }));
   const heroSlide:any = heroSlides[heroIndex] || heroSlides[0];
   const heroMovie = heroSlide?.isCms ? null : heroSlide;
@@ -111,17 +117,17 @@ export default function CustomerHome({
   const cmsOffer = websiteContents.find(item => item.placementKey === 'home_offer');
   const featuredBlock = websiteContents.find(item => item.placementKey === 'home_featured');
 
-  function selectCmsContent(item:WebsiteContent|null,placementKey:string){
+  function selectCmsContent(item:WebsiteContent|null,placementKey:string){ // Hàm xử lý nghiệp vụ: selectCmsContent
     if(!cmsEditorMode)return;
     window.parent.postMessage({type:'aurora-cms-select',contentId:item?.id||0,placementKey},cmsParentOrigin);
   }
 
-  function CmsEditButton({item,placement,label}:{item?:WebsiteContent;placement:string;label:string}){
+  function CmsEditButton({item,placement,label}:{item?:WebsiteContent;placement:string;label:string}){ // Hàm xử lý nghiệp vụ: CmsEditButton
     if(!cmsEditorMode)return null;
     return <button className="customer-cms-edit" onClick={event=>{event.preventDefault();event.stopPropagation();selectCmsContent(item||null,placement)}}><Pencil size={13}/>{item?'Chỉnh sửa':`Thêm ${label}`}</button>;
   }
 
-  function renderAdZone(placementKey:string,label:string){
+  function renderAdZone(placementKey:string,label:string){ // Hàm xử lý nghiệp vụ: renderAdZone
     const items=websiteContents.filter(item=>item.placementKey===placementKey);
     if(!items.length&&!cmsEditorMode)return null;
     return <section className={`home-v2-ad-zone ${items.length?'has-content':'is-empty'}`} data-cms-placement={placementKey}>
@@ -136,11 +142,11 @@ export default function CustomerHome({
   const nextTarget = memberPoints < 500000 ? 500000 : memberPoints < 2000000 ? 2000000 : memberPoints < 5000000 ? 5000000 : 10000000;
   const memberProgress = Math.min(100, Math.round(memberPoints * 100 / nextTarget));
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroIndex >= heroSlides.length) setHeroIndex(0);
   }, [heroSlides.length, heroIndex]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroSlides.length < 2 || isHeroPaused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setTimeout(() => {
       setHeroIndex(index => (index + 1) % heroSlides.length);
@@ -148,15 +154,15 @@ export default function CustomerHome({
     return () => window.clearTimeout(timer);
   }, [heroSlides.length, heroIndex, isHeroPaused]);
 
-  function showPreviousHero() {
+  function showPreviousHero() { // Hàm xử lý nghiệp vụ: showPreviousHero
     setHeroIndex(index => (index - 1 + heroSlides.length) % heroSlides.length);
   }
 
-  function showNextHero() {
+  function showNextHero() { // Hàm xử lý nghiệp vụ: showNextHero
     setHeroIndex(index => (index + 1) % heroSlides.length);
   }
 
-  function openCmsLink(item: WebsiteContent) {
+  function openCmsLink(item: WebsiteContent) { // Hàm xử lý nghiệp vụ: openCmsLink
     recordEvent('VIEW_WEBSITE_CONTENT', 'website_content', item.id, { placement: item.placementKey });
     const target = String(item.buttonUrl || '').trim();
     if (target === '/offers' || target === 'offers') return onOpenOffers();
@@ -165,14 +171,14 @@ export default function CustomerHome({
     if (/^https?:\/\//i.test(target)) window.location.assign(target);
   }
 
-  function recordEvent(eventType: string, entityType = '', entityId = 0, metadata: Record<string, unknown> = {}) {
+  function recordEvent(eventType: string, entityType = '', entityId = 0, metadata: Record<string, unknown> = {}) { // Hàm xử lý nghiệp vụ: recordEvent
     fetch(`${API_URL}?action=home_event`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ eventType, entityType, entityId, metadata }),
     }).catch(() => {});
   }
 
-  async function searchShowtimes() {
+  async function searchShowtimes() { // Hàm xử lý nghiệp vụ: searchShowtimes
     if (!quickTheaterId) {
       setQuickError(t('Vui lòng chọn cụm rạp.', 'Please choose a cinema.'));
       return;
@@ -181,7 +187,7 @@ export default function CustomerHome({
     const params = new URLSearchParams({ theater_id: String(quickTheaterId), date: quickDate });
     if (quickMovieId) params.set('movie_id', String(quickMovieId));
     try {
-      const response = await fetch(`${API_URL}?action=showtimes&${params.toString()}`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${API_URL}?action=showtimes&${params.toString()}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok) throw new Error(result.message || t('Không thể tải suất chiếu.', 'Unable to load showtimes.'));
       setQuickShowtimes(Array.isArray(result.showtimes) ? result.showtimes : []);
@@ -194,7 +200,7 @@ export default function CustomerHome({
     }
   }
 
-  function chooseShowtime(showtime: any) {
+  function chooseShowtime(showtime: any) { // Hàm xử lý nghiệp vụ: chooseShowtime
     const movie = movies.find(item => Number(item.id) === Number(showtime.movie_id));
     const theater = theaters.find(item => Number(item.id) === Number(showtime.theater_id));
     if (!movie) return;

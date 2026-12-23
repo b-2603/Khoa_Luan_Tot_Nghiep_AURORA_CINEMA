@@ -1,11 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/frontend/src/components/PosSalesScreen.tsx
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, movies, seats
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   ArrowLeft, Armchair, Banknote, CalendarDays, Check, ChevronDown, ChevronRight, CircleDollarSign, Clock3, Coffee,
   CreditCard, Film, Gift, ImageIcon, LoaderCircle, LockKeyhole, Minus, Monitor, Package, Plus, Printer, QrCode, RotateCcw, Search, ShoppingCart, Ticket, Trash2, UserCheck,
 } from 'lucide-react';
-import type { PosUser } from '../App';
-import { POS_API_URL } from '../lib/apiConfig';
-import { CUSTOMER_DISPLAY_CHANNEL, CUSTOMER_DISPLAY_STORAGE_KEY, type CustomerDisplayPayload } from './CustomerSeatDisplay';
+import type { PosUser } from '../App'; // Nạp module/thành phần từ ../App
+import { POS_API_URL } from '../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { CUSTOMER_DISPLAY_CHANNEL, CUSTOMER_DISPLAY_STORAGE_KEY, type CustomerDisplayPayload } from './CustomerSeatDisplay'; // Nạp module/thành phần từ ./CustomerSeatDisplay
 
 const API_URL = POS_API_URL;
 
@@ -49,7 +55,7 @@ type Receipt = { code: string; total: number; subtotal?:number; discount?:number
 type SalesWorkspace = 'box_ticket'|'concession'|'merchandise';
 type TicketFlowStep = 'movies'|'seats'|'ticket_types'|'order';
 
-const productCategoryLabel = (category: string) => {
+const productCategoryLabel = (category: string) => { // Hàm xử lý sự kiện / nghiệp vụ: productCategoryLabel
   const key = category.trim().toLocaleUpperCase('vi-VN').replace(/[\s-]+/g, '_');
   const labels: Record<string, string> = {
     BEVERAGE: 'Đồ uống', BEVERAGES: 'Đồ uống', DRINK: 'Đồ uống', DRINKS: 'Đồ uống',
@@ -64,7 +70,7 @@ const money = (value: number) => `${Math.round(value).toLocaleString('vi-VN')} �
 const time = (value: string) => new Date(value.replace(' ', 'T')).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
 const dateLabel = (value: string) => new Date(`${value}T00:00:00`).toLocaleDateString('vi-VN', { weekday: 'short', day: '2-digit', month: '2-digit' });
 
-export default function PosSalesScreen({
+export default function PosSalesScreen({ // Hàm xử lý nghiệp vụ: PosSalesScreen
   user,
   cinemaName = 'AURORA CINEMA',
   staffName = 'Nguyễn Trần Thái Bảo',
@@ -79,65 +85,65 @@ export default function PosSalesScreen({
   onBackToDashboard: () => void;
   onSessionExpired: (message?: string) => void;
 }) {
-  const [dates, setDates] = useState<string[]>([]);
-  const [selectedDate, setSelectedDate] = useState('');
-  const [movies, setMovies] = useState<MovieCatalog[]>([]);
-  const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
-  const [showtimes, setShowtimes] = useState<Showtime[]>([]);
+  const [dates, setDates] = useState<string[]>([]); // State lưu trạng thái "dates" hiển thị và cập nhật trên giao diện
+  const [selectedDate, setSelectedDate] = useState(''); // State lưu trạng thái "selectedDate" hiển thị và cập nhật trên giao diện
+  const [movies, setMovies] = useState<MovieCatalog[]>([]); // State lưu trạng thái "movies" hiển thị và cập nhật trên giao diện
+  const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null); // State lưu trạng thái "selectedMovieId" hiển thị và cập nhật trên giao diện
+  const [showtimes, setShowtimes] = useState<Showtime[]>([]); // State lưu trạng thái "showtimes" hiển thị và cập nhật trên giao diện
   const [selectedShowtime, setSelectedShowtime] = useState<Showtime | null>(null);
   const [ticketFlowStep, setTicketFlowStep] = useState<TicketFlowStep>('movies');
-  const [seats, setSeats] = useState<Seat[]>([]);
+  const [seats, setSeats] = useState<Seat[]>([]); // State lưu trạng thái "seats" hiển thị và cập nhật trên giao diện
   const [seatLayout,setSeatLayout]=useState<SeatLayout>({version:1,columns:12,aisle_after:6,rows:[]});
-  const [selectedSeats, setSelectedSeats] = useState<number[]>([]);
-  const [seatTicketTypes,setSeatTicketTypes]=useState<Record<number,number>>({});
-  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]);
-  const [combos, setCombos] = useState<Combo[]>([]);
-  const [comboQuantities, setComboQuantities] = useState<Record<string, number>>({});
-  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'TRANSFER'>('CASH');
-  const [posQr, setPosQr] = useState<{ txn_ref: string; amount: number; bank_id: string; account_no: string; account_name: string; vietqr_url: string; sepay_enabled: boolean } | null>(null);
-  const [posQrLoading, setPosQrLoading] = useState(false);
-  const [posQrChecking, setPosQrChecking] = useState(false);
-  const posQrSettledRef = useRef(false);
-  const [amountReceived, setAmountReceived] = useState('');
-  const [paymentOpen, setPaymentOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [loadingSeats, setLoadingSeats] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [selectedSeats, setSelectedSeats] = useState<number[]>([]); // State lưu trạng thái "selectedSeats" hiển thị và cập nhật trên giao diện
+  const [seatTicketTypes,setSeatTicketTypes]=useState<Record<number,number>>({}); // State lưu trạng thái "seatTicketTypes" hiển thị và cập nhật trên giao diện
+  const [ticketOptions,setTicketOptions]=useState<TicketOption[]>([]); // State lưu trạng thái "ticketOptions" hiển thị và cập nhật trên giao diện
+  const [combos, setCombos] = useState<Combo[]>([]); // State lưu trạng thái "combos" hiển thị và cập nhật trên giao diện
+  const [comboQuantities, setComboQuantities] = useState<Record<string, number>>({}); // State lưu trạng thái "comboQuantities" hiển thị và cập nhật trên giao diện
+  const [paymentMethod, setPaymentMethod] = useState<'CASH' | 'CARD' | 'TRANSFER'>('CASH'); // State lưu trạng thái "paymentMethod" hiển thị và cập nhật trên giao diện
+  const [posQr, setPosQr] = useState<{ txn_ref: string; amount: number; bank_id: string; account_no: string; account_name: string; vietqr_url: string; sepay_enabled: boolean } | null>(null); // State lưu trạng thái "posQr" hiển thị và cập nhật trên giao diện
+  const [posQrLoading, setPosQrLoading] = useState(false); // State lưu trạng thái "posQrLoading" hiển thị và cập nhật trên giao diện
+  const [posQrChecking, setPosQrChecking] = useState(false); // State lưu trạng thái "posQrChecking" hiển thị và cập nhật trên giao diện
+  const posQrSettledRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "posQrSettledRef" không gây render lại
+  const [amountReceived, setAmountReceived] = useState(''); // State lưu trạng thái "amountReceived" hiển thị và cập nhật trên giao diện
+  const [paymentOpen, setPaymentOpen] = useState(false); // State lưu trạng thái "paymentOpen" hiển thị và cập nhật trên giao diện
+  const [search, setSearch] = useState(''); // State lưu trạng thái "search" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [loadingSeats, setLoadingSeats] = useState(false); // State lưu trạng thái "loadingSeats" hiển thị và cập nhật trên giao diện
+  const [submitting, setSubmitting] = useState(false); // State lưu trạng thái "submitting" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [workspace,setWorkspace]=useState<SalesWorkspace>(user?.capabilities?.sell_tickets?'box_ticket':user?.capabilities?.sell_concessions?'concession':'merchandise');
-  const [ticketMode,setTicketMode]=useState<'sales'|'redeem'>('sales');
-  const [bookingCode,setBookingCode]=useState('');
-  const [booking,setBooking]=useState<Record<string,unknown>|null>(null);
-  const [memberQuery,setMemberQuery]=useState('');
-  const [memberResults,setMemberResults]=useState<Member[]>([]);
-  const [selectedMember,setSelectedMember]=useState<Member|null>(null);
-  const [redeemPoints,setRedeemPoints]=useState(0);
-  const [promotionButtons,setPromotionButtons]=useState<PromotionButton[]>([]);
-  const [selectedPromotionId,setSelectedPromotionId]=useState<number|null>(null);
-  const [productSearch,setProductSearch]=useState('');
-  const [productCategory,setProductCategory]=useState('all');
-  const [seatHoldExpiresAt,setSeatHoldExpiresAt]=useState('');
-  const seatHoldQueue=useRef<Promise<void>>(Promise.resolve());
+  const [ticketMode,setTicketMode]=useState<'sales'|'redeem'>('sales'); // State lưu trạng thái "ticketMode" hiển thị và cập nhật trên giao diện
+  const [bookingCode,setBookingCode]=useState(''); // State lưu trạng thái "bookingCode" hiển thị và cập nhật trên giao diện
+  const [booking,setBooking]=useState<Record<string,unknown>|null>(null); // State lưu trạng thái "booking" hiển thị và cập nhật trên giao diện
+  const [memberQuery,setMemberQuery]=useState(''); // State lưu trạng thái "memberQuery" hiển thị và cập nhật trên giao diện
+  const [memberResults,setMemberResults]=useState<Member[]>([]); // State lưu trạng thái "memberResults" hiển thị và cập nhật trên giao diện
+  const [selectedMember,setSelectedMember]=useState<Member|null>(null); // State lưu trạng thái "selectedMember" hiển thị và cập nhật trên giao diện
+  const [redeemPoints,setRedeemPoints]=useState(0); // State lưu trạng thái "redeemPoints" hiển thị và cập nhật trên giao diện
+  const [promotionButtons,setPromotionButtons]=useState<PromotionButton[]>([]); // State lưu trạng thái "promotionButtons" hiển thị và cập nhật trên giao diện
+  const [selectedPromotionId,setSelectedPromotionId]=useState<number|null>(null); // State lưu trạng thái "selectedPromotionId" hiển thị và cập nhật trên giao diện
+  const [productSearch,setProductSearch]=useState(''); // State lưu trạng thái "productSearch" hiển thị và cập nhật trên giao diện
+  const [productCategory,setProductCategory]=useState('all'); // State lưu trạng thái "productCategory" hiển thị và cập nhật trên giao diện
+  const [seatHoldExpiresAt,setSeatHoldExpiresAt]=useState(''); // State lưu trạng thái "seatHoldExpiresAt" hiển thị và cập nhật trên giao diện
+  const seatHoldQueue=useRef<Promise<void>>(Promise.resolve()); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "seatHoldQueue" không gây render lại
   const customerDisplayChannelRef = useRef<BroadcastChannel | null>(null);
   const customerDisplayPayloadRef = useRef<CustomerDisplayPayload | null>(null);
 
-  async function readApiResponse(response: Response) {
+  async function readApiResponse(response: Response) { // Hàm xử lý nghiệp vụ: readApiResponse
     const result = await response.json();
     if (response.status === 401 || result.code === 'SHIFT_AUTHORIZATION_REQUIRED') onSessionExpired(result.message);
     return result;
   }
 
-  async function loadPromotionButtons(){
+  async function loadPromotionButtons(){ // Hàm xử lý nghiệp vụ: loadPromotionButtons
     try{const response=await fetch(`${API_URL}?action=pos_promotions`,{credentials:'include',cache:'no-store'});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);const rows=result.data as PromotionButton[];setPromotionButtons(rows);setSelectedPromotionId(current=>current&&rows.some(item=>item.id===current)?current:null)}
     catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể tải CTKM tại rạp.')}
   }
 
-  async function loadCatalog(date = '',area:SalesWorkspace=workspace) {
+  async function loadCatalog(date = '',area:SalesWorkspace=workspace) { // Hàm xử lý nghiệp vụ: loadCatalog
     setLoading(true); setError('');
     try {
-      const response = await fetch(`${API_URL}?action=sales_catalog&area=${area}${date ? `&date=${date}` : ''}`, { credentials: 'include' });
+      const response = await fetch(`${API_URL}?action=sales_catalog&area=${area}${date ? `&date=${date}` : ''}`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải dữ liệu bán hàng.');
       const data = result.data;
@@ -150,11 +156,11 @@ export default function PosSalesScreen({
     finally { setLoading(false); }
   }
 
-  useEffect(() => { void loadCatalog('',workspace); }, [workspace]);
+  useEffect(() => { void loadCatalog('',workspace); }, [workspace]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  useEffect(()=>{void loadPromotionButtons()},[]);
+  useEffect(()=>{void loadPromotionButtons()},[]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!selectedShowtime) { setSeats([]); setSelectedSeats([]); setSeatTicketTypes({});setTicketOptions([]);return; }
     setLoadingSeats(true); setSelectedSeats([]);setSeatTicketTypes({});setError('');
     fetch(`${API_URL}?action=sales_seats&showtime_id=${selectedShowtime.id}`, { credentials: 'include' })
@@ -164,11 +170,11 @@ export default function PosSalesScreen({
       .finally(() => setLoadingSeats(false));
   }, [selectedShowtime]);
 
-  useEffect(()=>{if(!selectedShowtime||selectedSeats.length===0)return;const timer=window.setInterval(()=>syncSeatHold(selectedShowtime.id,selectedSeats),4*60*1000);return()=>window.clearInterval(timer)},[selectedShowtime,selectedSeats]);
+  useEffect(()=>{if(!selectedShowtime||selectedSeats.length===0)return;const timer=window.setInterval(()=>syncSeatHold(selectedShowtime.id,selectedSeats),4*60*1000);return()=>window.clearInterval(timer)},[selectedShowtime,selectedSeats]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  const visibleMovies = useMemo(() => movies.filter(item => item.title.toLowerCase().includes(search.trim().toLowerCase())), [movies, search]);
-  const movieShowtimes = useMemo(() => showtimes.filter(item => item.movie_id === selectedMovieId), [selectedMovieId, showtimes]);
-  const seatRows = useMemo(() => {
+  const visibleMovies = useMemo(() => movies.filter(item => item.title.toLowerCase().includes(search.trim().toLowerCase())), [movies, search]); // Tính toán và ghi nhớ (cache) dữ liệu "visibleMovies" để tối ưu tốc độ render
+  const movieShowtimes = useMemo(() => showtimes.filter(item => item.movie_id === selectedMovieId), [selectedMovieId, showtimes]); // Tính toán và ghi nhớ (cache) dữ liệu "movieShowtimes" để tối ưu tốc độ render
+  const seatRows = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "seatRows" để tối ưu tốc độ render
     const grouped = new Map<string, Seat[]>();
     seats.forEach(seat => {
       const rowSeats = grouped.get(seat.row) || [];
@@ -203,46 +209,46 @@ export default function PosSalesScreen({
   const total = Math.max(0,totalBeforePoints-loyaltyDiscount);
   const received = paymentMethod === 'CASH' ? Number(amountReceived || 0) : total;
   const change = Math.max(0, received - total);
-  const productCategories=useMemo(()=>Array.from(new Set(combos.map(product=>product.category))).sort(),[combos]);
-  const visibleProducts=useMemo(()=>combos.filter(product=>(productCategory==='all'||product.category===productCategory)&&(`${product.name} ${product.code} ${product.category}`).toLowerCase().includes(productSearch.trim().toLowerCase())),[combos,productCategory,productSearch]);
-  const cartProducts=useMemo(()=>combos.filter(product=>(comboQuantities[product.code]||0)>0),[combos,comboQuantities]);
+  const productCategories=useMemo(()=>Array.from(new Set(combos.map(product=>product.category))).sort(),[combos]); // Tính toán và ghi nhớ (cache) dữ liệu "productCategories" để tối ưu tốc độ render
+  const visibleProducts=useMemo(()=>combos.filter(product=>(productCategory==='all'||product.category===productCategory)&&(`${product.name} ${product.code} ${product.category}`).toLowerCase().includes(productSearch.trim().toLowerCase())),[combos,productCategory,productSearch]); // Tính toán và ghi nhớ (cache) dữ liệu "visibleProducts" để tối ưu tốc độ render
+  const cartProducts=useMemo(()=>combos.filter(product=>(comboQuantities[product.code]||0)>0),[combos,comboQuantities]); // Tính toán và ghi nhớ (cache) dữ liệu "cartProducts" để tối ưu tốc độ render
   const cartCount=cartProducts.reduce((sum,product)=>sum+(comboQuantities[product.code]||0),0);
   const unifiedCartCount=selectedSeats.length+cartCount;
-  const cashSuggestions=useMemo(()=>{if(total<=0)return[];const values=[total,Math.ceil(total/10000)*10000,Math.ceil(total/50000)*50000,Math.ceil(total/100000)*100000];return Array.from(new Set(values)).slice(0,4)},[total]);
+  const cashSuggestions=useMemo(()=>{if(total<=0)return[];const values=[total,Math.ceil(total/10000)*10000,Math.ceil(total/50000)*50000,Math.ceil(total/100000)*100000];return Array.from(new Set(values)).slice(0,4)},[total]); // Tính toán và ghi nhớ (cache) dữ liệu "cashSuggestions" để tối ưu tốc độ render
   const promotionUnavailableReason=(promotion:PromotionButton)=>{const eligible=promotion.applies_to==='ticket'?ticketTotal:promotion.applies_to==='combo'?comboTotal:beforePromotionTotal;if(eligible<=0)return promotion.applies_to==='ticket'?'Chỉ áp dụng cho vé':'Chỉ áp dụng cho bắp nước/hàng hóa';if(beforePromotionTotal<Number(promotion.min_order_amount||0))return `Đơn tối thiểu ${money(Number(promotion.min_order_amount))}`;if(promotion.audience!=='all'&&!selectedMember)return 'Cần chọn thành viên Aurora';return''};
 
-  function syncSeatHold(showtimeId:number,seatIds:number[]){
-    seatHoldQueue.current=seatHoldQueue.current.then(async()=>{const response=await fetch(`${API_URL}?action=sales_seat_hold`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({showtime_id:showtimeId,seat_ids:seatIds})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message||'Không thể giữ ghế.');setSeatHoldExpiresAt(result.data?.expires_at||'')}).catch(requestError=>{setError(requestError instanceof Error?requestError.message:'Không thể giữ ghế trong aurora_db.')});
+  function syncSeatHold(showtimeId:number,seatIds:number[]){ // Hàm xử lý nghiệp vụ: syncSeatHold
+    seatHoldQueue.current=seatHoldQueue.current.then(async()=>{const response=await fetch(`${API_URL}?action=sales_seat_hold`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({showtime_id:showtimeId,seat_ids:seatIds})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message||'Không thể giữ ghế.');setSeatHoldExpiresAt(result.data?.expires_at||'')}).catch(requestError=>{setError(requestError instanceof Error?requestError.message:'Không thể giữ ghế trong aurora_db.')}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   }
 
-  function toggleSeat(seat: Seat) {
+  function toggleSeat(seat: Seat) { // Hàm xử lý nghiệp vụ: toggleSeat
     if (!seat.available||!selectedShowtime) return;
     setSelectedSeats(current => {let next=current;if(current.includes(seat.id)){setSeatTicketTypes(types=>{const nextTypes={...types};delete nextTypes[seat.id];return nextTypes});next=current.filter(id => id !== seat.id)}else if(current.length<12){const initialType=seat.type==='COUPLE'&&coupleTicket?coupleTicket.id:defaultTicket?.id||0;setSeatTicketTypes(types=>({...types,[seat.id]:initialType}));next=[...current,seat.id]}syncSeatHold(selectedShowtime.id,next);return next});
   }
 
   function clearOrder() { if(selectedShowtime)syncSeatHold(selectedShowtime.id,[]);setSelectedMovieId(null);setSelectedShowtime(null);setTicketFlowStep('movies');setSelectedSeats([]);setSeatTicketTypes({});setComboQuantities({});setAmountReceived('');setPaymentOpen(false);setReceipt(null);setError('');setSelectedMember(null);setRedeemPoints(0);setMemberQuery('');setMemberResults([]);setSelectedPromotionId(null);setSeatHoldExpiresAt(''); }
 
-  function chooseMovie(movieId:number){
+  function chooseMovie(movieId:number){ // Hàm xử lý nghiệp vụ: chooseMovie
     if(selectedShowtime)syncSeatHold(selectedShowtime.id,[]);setSelectedMovieId(movieId);setSelectedShowtime(null);setSelectedSeats([]);setSeatTicketTypes({});setSeatHoldExpiresAt('');setTicketFlowStep('movies');setError('');
   }
 
-  function chooseShowtime(showtime:Showtime){
+  function chooseShowtime(showtime:Showtime){ // Hàm xử lý nghiệp vụ: chooseShowtime
     if(selectedShowtime&&selectedShowtime.id!==showtime.id)syncSeatHold(selectedShowtime.id,[]);setSelectedShowtime(showtime);setSelectedSeats([]);setSeatTicketTypes({});setSeatHoldExpiresAt('');setTicketFlowStep('seats');setError('');
   }
 
-  function confirmSeats(){
+  function confirmSeats(){ // Hàm xử lý nghiệp vụ: confirmSeats
     if(selectedSeats.length===0){setError('Vui lòng chọn ít nhất một ghế trước khi tiếp tục.');return;}
     setTicketFlowStep('ticket_types');setError('');
   }
 
-  function finishTicketTypes(){
+  function finishTicketTypes(){ // Hàm xử lý nghiệp vụ: finishTicketTypes
     if(selectedSeatObjects.some(seat=>!ticketForSeat(seat))){setError('Vui lòng chọn loại vé cho tất cả ghế.');return;}
     setTicketFlowStep('order');setError('');
   }
 
   async function lookupMember(){if(memberQuery.trim().length<3)return;setSubmitting(true);setError('');try{const response=await fetch(`${API_URL}?action=member_lookup&q=${encodeURIComponent(memberQuery.trim())}`,{credentials:'include'});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setMemberResults(result.data||[]);if(!(result.data||[]).length)setError('Không tìm thấy thành viên Aurora phù hợp.');}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể tra cứu thành viên.');}finally{setSubmitting(false)}}
 
-  async function submitOrder(paymentRef?: string) {
+  async function submitOrder(paymentRef?: string) { // Hàm xử lý nghiệp vụ: submitOrder
     if (ticketFlowStep !== 'order') { setError('Vui lòng hoàn tất chọn ghế và loại vé trước khi thanh toán.'); return; }
     if (!selectedShowtime || selectedSeats.length === 0) { setError('Vui lòng chọn suất chiếu và ít nhất một ghế.'); return; }
     if (paymentMethod === 'CASH' && received < total) { setError('Số tiền khách đưa chưa đủ.'); return; }
@@ -250,7 +256,7 @@ export default function PosSalesScreen({
     try {
       await seatHoldQueue.current;
       const resolvedMethod = paymentMethod === 'TRANSFER' && paymentRef ? 'VIETQR' : paymentMethod;
-      const response = await fetch(`${API_URL}?action=sales_order`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ showtime_id: selectedShowtime.id, seat_ids: selectedSeats, tickets:selectedSeatObjects.map(seat=>({seat_id:seat.id,ticket_type_id:ticketForSeat(seat)?.id||0})),combos: Object.entries(comboQuantities).filter(([, quantity]) => quantity > 0).map(([code, quantity]) => ({ code, quantity })), customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId, payment_method: resolvedMethod, payment_ref: paymentRef || '', amount_received: received }) });
+      const response = await fetch(`${API_URL}?action=sales_order`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ showtime_id: selectedShowtime.id, seat_ids: selectedSeats, tickets:selectedSeatObjects.map(seat=>({seat_id:seat.id,ticket_type_id:ticketForSeat(seat)?.id||0})),combos: Object.entries(comboQuantities).filter(([, quantity]) => quantity > 0).map(([code, quantity]) => ({ code, quantity })), customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId, payment_method: resolvedMethod, payment_ref: paymentRef || '', amount_received: received }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await readApiResponse(response);
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể hoàn tất giao dịch.');
       setReceipt(result.data);setPaymentOpen(false);setPosQr(null);setSelectedSeats([]);setSeatTicketTypes({});setComboQuantities({});setAmountReceived('');
@@ -258,7 +264,7 @@ export default function PosSalesScreen({
     finally { setSubmitting(false); }
   }
 
-  async function submitProductOrder(paymentRef?: string){
+  async function submitProductOrder(paymentRef?: string){ // Hàm xử lý nghiệp vụ: submitProductOrder
     if(total<=0){setError('Vui lòng chọn ít nhất một sản phẩm.');return;}if(paymentMethod==='CASH'&&received<total){setError('Số tiền khách đưa chưa đủ.');return;}setSubmitting(true);setError('');
     const resolvedMethod = paymentMethod === 'TRANSFER' && paymentRef ? 'VIETQR' : paymentMethod;
     try{const response=await fetch(`${API_URL}?action=product_order`,{method:'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({sales_area:workspace,items:Object.entries(comboQuantities).filter(([,q])=>q>0).map(([code,quantity])=>({code,quantity})),customer_id:selectedMember?.id||null,redeem_points:appliedRedeemPoints,promotion_deployment_id:selectedPromotionId,payment_method:resolvedMethod,payment_ref:paymentRef||'',amount_received:received})});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setReceipt(result.data);setPaymentOpen(false);setPosQr(null);setComboQuantities({});setAmountReceived('');setRedeemPoints(0);setSelectedPromotionId(null);await loadCatalog(selectedDate,workspace);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không thể hoàn tất đơn hàng.');}finally{setSubmitting(false);}
@@ -267,7 +273,7 @@ export default function PosSalesScreen({
   async function submitCurrentOrder(paymentRef?: string){if(selectedSeats.length>0){await submitOrder(paymentRef);return;}await submitProductOrder(paymentRef)}
 
   // Tự động tạo mã VietQR thật khi thu ngân chọn "Chuyển khoản" trên màn hình thanh toán POS
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!paymentOpen || paymentMethod !== 'TRANSFER' || total < 1000) {
       setPosQr(null);
       posQrSettledRef.current = false;
@@ -288,13 +294,13 @@ export default function PosSalesScreen({
   }, [paymentOpen, paymentMethod, total]);
 
   // Tự động kiểm tra SePay mỗi 3 giây → khách chuyển tiền thật xong tự động chốt đơn & in vé ngay!
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!paymentOpen || paymentMethod !== 'TRANSFER' || !posQr || !posQr.sepay_enabled) return;
     let active = true;
     const poll = window.setInterval(async () => {
       if (!active || posQrSettledRef.current || submitting) return;
       try {
-        const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' });
+        const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const json = await readApiResponse(res);
         if (active && json.success && json.data?.paid && !posQrSettledRef.current) {
           posQrSettledRef.current = true;
@@ -306,11 +312,11 @@ export default function PosSalesScreen({
     return () => { active = false; window.clearInterval(poll); };
   }, [paymentOpen, paymentMethod, posQr, submitting]);
 
-  async function manualCheckPosQr() {
+  async function manualCheckPosQr() { // Hàm xử lý nghiệp vụ: manualCheckPosQr
     if (!posQr || posQrChecking || submitting) return;
     setPosQrChecking(true); setError('');
     try {
-      const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' });
+      const res = await fetch(`${API_URL}?action=pos_vietqr_check&txn_ref=${encodeURIComponent(posQr.txn_ref)}&amount=${posQr.amount}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const json = await readApiResponse(res);
       if (json.success && json.data?.paid && !posQrSettledRef.current) {
         posQrSettledRef.current = true;
@@ -322,14 +328,14 @@ export default function PosSalesScreen({
     finally { setPosQrChecking(false); }
   }
 
-  function openPayment(){
+  function openPayment(){ // Hàm xử lý nghiệp vụ: openPayment
     if(selectedSeats.length>0&&ticketFlowStep!=='order'){setWorkspace('box_ticket');setError('Vui lòng hoàn tất loại vé trước khi thanh toán.');return;}
     if(total<=0){setError('Giỏ hàng chưa có sản phẩm để thanh toán.');return;}
     setError('');void loadPromotionButtons();setPaymentOpen(true);
   }
 
   async function lookupBooking(){setSubmitting(true);setError('');setBooking(null);try{const response=await fetch(`${API_URL}?action=online_booking_lookup&code=${encodeURIComponent(bookingCode.trim())}`,{credentials:'include'});const result=await readApiResponse(response);if(!response.ok||!result.success)throw new Error(result.message);setBooking(result.data);}catch(requestError){setError(requestError instanceof Error?requestError.message:'Không tìm thấy vé.');}finally{setSubmitting(false);}}
-  function printRedeemedTicket(item: Record<string, unknown>) {
+  function printRedeemedTicket(item: Record<string, unknown>) { // Hàm xử lý nghiệp vụ: printRedeemedTicket
     const win = window.open('', '_blank', 'width=420,height=680');
     if (!win) {
       setError('Trình duyệt đang chặn cửa sổ in vé (Popup). Vui lòng cho phép mở popup để in vé.');
@@ -389,10 +395,10 @@ export default function PosSalesScreen({
   function updateProductQuantity(product:Combo,delta:number){setError('');setComboQuantities(current=>{const next=Math.max(0,Math.min(product.stock_quantity,(current[product.code]||0)+delta));return{...current,[product.code]:next}})}
   function startNewProductOrder(){clearOrder();void loadCatalog(selectedDate,workspace)}
 
-  const pushCustomerDisplay = (payload: CustomerDisplayPayload) => {
+  const pushCustomerDisplay = (payload: CustomerDisplayPayload) => { // Hàm xử lý sự kiện / nghiệp vụ: pushCustomerDisplay
     customerDisplayPayloadRef.current = payload;
     try {
-      localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(payload)); // Lưu dữ liệu tạm vào localStorage trình duyệt
     } catch {
       // ignore storage quota errors
     }
@@ -403,7 +409,7 @@ export default function PosSalesScreen({
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (typeof BroadcastChannel === 'undefined') return;
     const ch = new BroadcastChannel(CUSTOMER_DISPLAY_CHANNEL);
     customerDisplayChannelRef.current = ch;
@@ -420,7 +426,7 @@ export default function PosSalesScreen({
         updatedAt: Date.now(),
       };
       try {
-        localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(welcomePayload));
+        localStorage.setItem(CUSTOMER_DISPLAY_STORAGE_KEY, JSON.stringify(welcomePayload)); // Lưu dữ liệu tạm vào localStorage trình duyệt
       } catch {
         // ignore
       }
@@ -434,7 +440,7 @@ export default function PosSalesScreen({
     };
   }, [cinemaName, counter]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (paymentOpen) {
       const checkoutItems = combos
         .filter((combo) => (comboQuantities[combo.code] || 0) > 0)
@@ -513,7 +519,7 @@ export default function PosSalesScreen({
     memberDiscount, selectedPromotion, promotionDiscount, loyaltyDiscount, total, selectedMember,
   ]);
 
-  const openCustomerDisplay = () => {
+  const openCustomerDisplay = () => { // Hàm xử lý sự kiện / nghiệp vụ: openCustomerDisplay
     const url = `${window.location.pathname}?display=customer`;
     window.open(url, 'aurora_pos_customer_display', 'width=1280,height=800,menubar=no,toolbar=no,location=no');
     if (customerDisplayPayloadRef.current) {

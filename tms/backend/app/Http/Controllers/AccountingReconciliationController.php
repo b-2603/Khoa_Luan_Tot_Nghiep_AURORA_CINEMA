@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AccountingReconciliationController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, theaters, screens, seats, pos_shifts, payments
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
 
-class AccountingReconciliationController
+class AccountingReconciliationController // Lớp Controller/Service xử lý nghiệp vụ: AccountingReconciliationController
 {
     private $db;
     private $theaterId;
@@ -72,7 +78,7 @@ class AccountingReconciliationController
 
     private function fail($message, $status)
     {
-        jsonResponse(array('success'=>false,'message'=>$message), $status);
+        jsonResponse(array('success'=>false,'message'=>$message), $status); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function query($sql)
@@ -115,7 +121,7 @@ class AccountingReconciliationController
 
     private function theaterName()
     {
-        $row = $this->row("SELECT name FROM theaters WHERE id={$this->theaterId}");
+        $row = $this->row("SELECT name FROM theaters WHERE id={$this->theaterId}"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         return $row ? $row['name'] : '';
     }
 
@@ -135,8 +141,8 @@ class AccountingReconciliationController
             $order = $this->row("SELECT o.id,o.order_code,o.status,o.channel,o.payment_method,o.total_amount,o.created_at
                 FROM {$this->orders} WHERE {$scope} AND o.id={$id}");
             if (!$order) throw new Exception('Không tìm thấy giao dịch trong phạm vi rạp.', 404);
-            $order['payments'] = $this->rows("SELECT id,method,amount,reference_code,created_at FROM payments WHERE order_id={$id} ORDER BY id");
-            jsonResponse(array('success'=>true,'data'=>$order));
+            $order['payments'] = $this->rows("SELECT id,method,amount,reference_code,created_at FROM payments WHERE order_id={$id} ORDER BY id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `payments`
+            jsonResponse(array('success'=>true,'data'=>$order)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $from = $this->dateParam($_GET, 'from', date('Y-m-01'));
@@ -167,8 +173,8 @@ class AccountingReconciliationController
             COALESCE(SUM(payment_amount),0) payment_amount,COALESCE(SUM(result IN ('missing','mismatch','unconfirmed')),0) issues
             FROM ({$comparison}) r{$whereResult}");
         $page = $this->pagination($total['total']);
-        $data = $this->rows("SELECT * FROM ({$comparison}) r{$whereResult} ORDER BY created_at DESC,id DESC LIMIT {$page['offset']},{$page['size']}");
-        jsonResponse(array('success'=>true,'data'=>$data,'meta'=>array_merge($total,$page,array('theater_name'=>$this->theaterName()))));
+        $data = $this->rows("SELECT * FROM ({$comparison}) r{$whereResult} ORDER BY created_at DESC,id DESC LIMIT {$page['offset']},{$page['size']}"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
+        jsonResponse(array('success'=>true,'data'=>$data,'meta'=>array_merge($total,$page,array('theater_name'=>$this->theaterName())))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function paymentSource($date = null, $joins = '')
@@ -232,9 +238,9 @@ class AccountingReconciliationController
         if (!isset($channels[$method])) throw new Exception('Không tìm thấy phương thức trong ngày đã chọn.',404);
         $source = $this->paymentSource($date)." AND UPPER(TRIM(p.method))='{$method}'";
         $scope = $this->snapshotScope($date)." AND payment_method='{$method}'";
-        $total = $this->row("SELECT COUNT(*) total {$source}");
+        $total = $this->row("SELECT COUNT(*) total {$source}"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
         $page = $this->pagination($total['total']);
-        $historyTotal = $this->row("SELECT COUNT(*) total FROM tms_payment_reconciliations WHERE {$scope}");
+        $historyTotal = $this->row("SELECT COUNT(*) total FROM tms_payment_reconciliations WHERE {$scope}"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_payment_reconciliations`
         $historyPage = $this->pagination($historyTotal['total'], 'history_page');
         $history = $this->rows("SELECT *,actual_amount-system_amount difference FROM tms_payment_reconciliations
             WHERE {$scope} ORDER BY revision DESC LIMIT {$historyPage['offset']},{$historyPage['size']}");
@@ -266,7 +272,7 @@ class AccountingReconciliationController
         $reference = $this->db->real_escape_string($entry['reference_code']);
         $entry['provider'] = $reference === '' ? null : $this->row("SELECT provider,provider_transaction_no,bank_code,paid_at
             FROM online_payment_transactions WHERE order_id={$orderId} AND txn_ref='{$reference}' AND status='PAID' LIMIT 1");
-        jsonResponse(array('success'=>true,'data'=>$entry));
+        jsonResponse(array('success'=>true,'data'=>$entry)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function record($actor)
@@ -287,10 +293,10 @@ class AccountingReconciliationController
         $count = isset($input['system_count']) ? (int)$input['system_count'] : -1;
         $scope = $this->snapshotScope($date)." AND payment_method='{$method}'";
 
-        $this->query('START TRANSACTION');
+        $this->query('START TRANSACTION'); // Bắt đầu giao dịch ACID MySQL InnoDB (đảm bảo toàn vẹn dữ liệu)
         try {
-            $this->row("SELECT id FROM theaters WHERE id={$this->theaterId} FOR UPDATE");
-            $current = $this->row("SELECT revision FROM tms_payment_reconciliations WHERE {$scope} ORDER BY revision DESC LIMIT 1");
+            $this->row("SELECT id FROM theaters WHERE id={$this->theaterId} FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
+            $current = $this->row("SELECT revision FROM tms_payment_reconciliations WHERE {$scope} ORDER BY revision DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_payment_reconciliations`
             $source = $this->paymentSource($date)." AND UPPER(TRIM(p.method))='{$method}'";
             $system = $this->row("SELECT COUNT(*) system_count,COALESCE(SUM(p.amount),0.00) system_amount,
                 CAST(CAST({$amount} AS DECIMAL(16,2))-COALESCE(SUM(p.amount),0.00) AS DECIMAL(17,2)) difference {$source}");
@@ -321,12 +327,12 @@ class AccountingReconciliationController
             $details = $this->db->real_escape_string($date.' | '.$method.' | '.$next.' | '.$systemAmount.' | '.$amount);
             $this->query("INSERT INTO audit_logs (user_id,username,role,action,module,entity_type,entity_id,details,ip_address)
                 VALUES ({$actorId},'{$username}','accounting','PAYMENT_RECONCILIATION_RECORDED','transactions_refunds','payment_reconciliation','{$id}','{$details}','{$ip}')");
-            $this->query('COMMIT');
+            $this->query('COMMIT'); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
         } catch (Exception $error) {
-            $this->db->query('ROLLBACK');
+            $this->db->query('ROLLBACK'); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
             throw $error;
         }
-        jsonResponse(array('success'=>true,'message'=>'Đã lưu số liệu đối soát.','data'=>array('id'=>$id,'revision'=>$next)),201);
+        jsonResponse(array('success'=>true,'message'=>'Đã lưu số liệu đối soát.','data'=>array('id'=>$id,'revision'=>$next)),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function decimal($value)

@@ -1,19 +1,25 @@
-import React, { useState, useEffect } from 'react';
-import { Sun, Moon } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/ThemeToggle.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Sun, Moon } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 export const ThemeToggle: React.FC = () => {
-  const [isDark, setIsDark] = useState<boolean>(() => {
-    return localStorage.getItem('aurora_ems_theme') === 'dark';
+  const [isDark, setIsDark] = useState<boolean>(() => { // State lưu trạng thái "isDark" hiển thị và cập nhật trên giao diện
+    return localStorage.getItem('aurora_ems_theme') === 'dark'; // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
   });
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const root = document.documentElement;
     if (isDark) {
       root.classList.add('dark');
-      localStorage.setItem('aurora_ems_theme', 'dark');
+      localStorage.setItem('aurora_ems_theme', 'dark'); // Lưu dữ liệu tạm vào localStorage trình duyệt
     } else {
       root.classList.remove('dark');
-      localStorage.setItem('aurora_ems_theme', 'light');
+      localStorage.setItem('aurora_ems_theme', 'light'); // Lưu dữ liệu tạm vào localStorage trình duyệt
     }
   }, [isDark]);
 

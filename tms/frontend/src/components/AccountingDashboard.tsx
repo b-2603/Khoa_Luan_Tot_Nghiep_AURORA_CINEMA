@@ -1,5 +1,11 @@
-import { type FormEvent, useEffect, useState } from 'react';
-import { ArrowRight, Building2, CalendarRange, CircleDollarSign, ClipboardCheck, FileCheck2, Receipt, RefreshCw, RotateCcw, WalletCards } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AccountingDashboard.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: refunds
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC)
+ */
+import { type FormEvent, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { ArrowRight, Building2, CalendarRange, CircleDollarSign, ClipboardCheck, FileCheck2, Receipt, RefreshCw, RotateCcw, WalletCards } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AccountingDashboard.css';
 
 type Period = { from: string; to: string };
@@ -43,7 +49,7 @@ const methods: Record<string, string> = {
 const methodName = (method: string) => methods[method.toUpperCase()] || method;
 const orderStates: Record<string, string> = { PAID: 'Đã thanh toán', REFUNDED: 'Đã hoàn tiền', CANCELLED: 'Đã hủy', PENDING: 'Chờ thanh toán' };
 
-function chartBuckets(data: Dashboard): Trend[] {
+function chartBuckets(data: Dashboard): Trend[] { // Hàm xử lý nghiệp vụ: chartBuckets
   const grouped = data.period.group_by === 'month';
   const start = grouped ? `${data.period.from.slice(0, 7)}-01` : data.period.from;
   const cursor = new Date(`${start}T12:00:00Z`);
@@ -58,15 +64,15 @@ function chartBuckets(data: Dashboard): Trend[] {
   return rows;
 }
 
-export default function AccountingDashboard({ apiBase, onInvoices, onTransactions, onRefunds, onReconciliation, onReports }: Props) {
-  const [draft, setDraft] = useState(month);
-  const [period, setPeriod] = useState(draft);
+export default function AccountingDashboard({ apiBase, onInvoices, onTransactions, onRefunds, onReconciliation, onReports }: Props) { // Hàm xử lý nghiệp vụ: AccountingDashboard
+  const [draft, setDraft] = useState(month); // State lưu trạng thái "draft" hiển thị và cập nhật trên giao diện
+  const [period, setPeriod] = useState(draft); // State lưu trạng thái "period" hiển thị và cập nhật trên giao diện
   const [data, setData] = useState<Dashboard>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [version, setVersion] = useState(0);
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const params = new URLSearchParams({ action: 'accounting-dashboard', ...period });
     setLoading(true);
@@ -82,7 +88,7 @@ export default function AccountingDashboard({ apiBase, onInvoices, onTransaction
     return () => controller.abort();
   }, [apiBase, period, version]);
 
-  function apply(next: Period) {
+  function apply(next: Period) { // Hàm xử lý nghiệp vụ: apply
     setDraft(next);
     setPeriod({ ...next });
   }
@@ -165,18 +171,18 @@ export default function AccountingDashboard({ apiBase, onInvoices, onTransaction
   </div>;
 }
 
-function Metric({ icon: Icon, color, label, value, note }: { icon: typeof Receipt; color: string; label: string; value: string; note: string }) {
+function Metric({ icon: Icon, color, label, value, note }: { icon: typeof Receipt; color: string; label: string; value: string; note: string }) { // Hàm xử lý nghiệp vụ: Metric
   return <article className="acct-panel acct-metric"><span className={`acct-icon ${color}`}><Icon size={20} /></span>
     <div><span>{label}</span><strong>{value}</strong><small>{note}</small></div></article>;
 }
 
-function Work({ icon: Icon, label, value, note, onOpen }: { icon: typeof Receipt; label: string; value?: string; note: string; onOpen?: () => void }) {
+function Work({ icon: Icon, label, value, note, onOpen }: { icon: typeof Receipt; label: string; value?: string; note: string; onOpen?: () => void }) { // Hàm xử lý nghiệp vụ: Work
   const content = <><span className="acct-icon blue"><Icon size={17} /></span><span><b>{label}</b><small>{note}</small></span><strong>{value === undefined ? '—' : count(value)}</strong></>;
   return <li>{onOpen ? <button type="button" onClick={onOpen}>{content}<ArrowRight size={15} /></button> : <div>{content}</div>}</li>;
 }
 
-function TrendChart({ data }: { data: Dashboard }) {
-  const [selected, setSelected] = useState('');
+function TrendChart({ data }: { data: Dashboard }) { // Hàm xử lý nghiệp vụ: TrendChart
+  const [selected, setSelected] = useState(''); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
   const rows = chartBuckets(data);
   const max = Math.max(0, ...rows.flatMap(row => [Number(row.sales_amount), Number(row.receipt_amount)]));
   const min = Math.min(0, ...rows.flatMap(row => [Number(row.sales_amount), Number(row.receipt_amount)]));

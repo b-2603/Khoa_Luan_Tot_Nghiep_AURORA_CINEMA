@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/backend/routes/api.php
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, theaters, seats
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
 
 use App\Http\Controllers\CustomerController;
 use Illuminate\Support\Facades\Route;

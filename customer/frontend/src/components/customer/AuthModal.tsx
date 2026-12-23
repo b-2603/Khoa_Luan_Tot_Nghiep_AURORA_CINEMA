@@ -1,5 +1,11 @@
-import { FormEvent, useState, useEffect } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AuthModal.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
+import { FormEvent, useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   Ticket, Percent, Crown, ShieldCheck,
   User, Mail, Phone, Lock, Eye, EyeOff, RotateCw, Facebook, X,
@@ -30,7 +36,7 @@ type AuthModalProps = {
 
 const API_URL = CUSTOMER_API_URL;
 
-export default function AuthModal({
+export default function AuthModal({ // Hàm xử lý nghiệp vụ: AuthModal
   mode: initialMode,
   onClose,
   onAuthenticated,
@@ -39,55 +45,55 @@ export default function AuthModal({
   notice = ''
 }: AuthModalProps) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
-  const [showTermsModal, setShowTermsModal] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
-  const [captchaCode, setCaptchaCode] = useState('41132');
-  const [captchaInput, setCaptchaInput] = useState('');
-  const [error, setError] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fullName, setFullName] = useState(''); // State lưu trạng thái "fullName" hiển thị và cập nhật trên giao diện
+  const [email, setEmail] = useState(''); // State lưu trạng thái "email" hiển thị và cập nhật trên giao diện
+  const [phone, setPhone] = useState(''); // State lưu trạng thái "phone" hiển thị và cập nhật trên giao diện
+  const [password, setPassword] = useState(''); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [confirmPassword, setConfirmPassword] = useState(''); // State lưu trạng thái "confirmPassword" hiển thị và cập nhật trên giao diện
+  const [showPassword, setShowPassword] = useState(false); // State lưu trạng thái "showPassword" hiển thị và cập nhật trên giao diện
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false); // State lưu trạng thái "showConfirmPassword" hiển thị và cập nhật trên giao diện
+  const [agreeTerms, setAgreeTerms] = useState(true); // State lưu trạng thái "agreeTerms" hiển thị và cập nhật trên giao diện
+  const [showTermsModal, setShowTermsModal] = useState(false); // State lưu trạng thái "showTermsModal" hiển thị và cập nhật trên giao diện
+  const [rememberMe, setRememberMe] = useState(false); // State lưu trạng thái "rememberMe" hiển thị và cập nhật trên giao diện
+  const [captchaCode, setCaptchaCode] = useState('41132'); // State lưu trạng thái "captchaCode" hiển thị và cập nhật trên giao diện
+  const [captchaInput, setCaptchaInput] = useState(''); // State lưu trạng thái "captchaInput" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [isSubmitting, setIsSubmitting] = useState(false); // State lưu trạng thái "isSubmitting" hiển thị và cập nhật trên giao diện
   const [socialProvider, setSocialProvider] = useState<OAuthProvider | null>(null);
   const [oauthStatus, setOauthStatus] = useState<OAuthStatus | null>(null);
-  const [showForgotModal, setShowForgotModal] = useState(false);
+  const [showForgotModal, setShowForgotModal] = useState(false); // State lưu trạng thái "showForgotModal" hiển thị và cập nhật trên giao diện
   const [forgotStep, setForgotStep] = useState<ForgotStep>('request');
-  const [forgotIdentifier, setForgotIdentifier] = useState('');
-  const [forgotRequestId, setForgotRequestId] = useState('');
-  const [forgotCode, setForgotCode] = useState('');
-  const [forgotResetToken, setForgotResetToken] = useState('');
-  const [forgotPassword, setForgotPassword] = useState('');
-  const [forgotConfirmPassword, setForgotConfirmPassword] = useState('');
-  const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [forgotError, setForgotError] = useState('');
-  const [forgotMessage, setForgotMessage] = useState('');
-  const [forgotLoading, setForgotLoading] = useState(false);
-  const [forgotSeconds, setForgotSeconds] = useState(0);
-  const [developmentCode, setDevelopmentCode] = useState('');
+  const [forgotIdentifier, setForgotIdentifier] = useState(''); // State lưu trạng thái "forgotIdentifier" hiển thị và cập nhật trên giao diện
+  const [forgotRequestId, setForgotRequestId] = useState(''); // State lưu trạng thái "forgotRequestId" hiển thị và cập nhật trên giao diện
+  const [forgotCode, setForgotCode] = useState(''); // State lưu trạng thái "forgotCode" hiển thị và cập nhật trên giao diện
+  const [forgotResetToken, setForgotResetToken] = useState(''); // State lưu trạng thái "forgotResetToken" hiển thị và cập nhật trên giao diện
+  const [forgotPassword, setForgotPassword] = useState(''); // State lưu trạng thái "forgotPassword" hiển thị và cập nhật trên giao diện
+  const [forgotConfirmPassword, setForgotConfirmPassword] = useState(''); // State lưu trạng thái "forgotConfirmPassword" hiển thị và cập nhật trên giao diện
+  const [showForgotPassword, setShowForgotPassword] = useState(false); // State lưu trạng thái "showForgotPassword" hiển thị và cập nhật trên giao diện
+  const [forgotError, setForgotError] = useState(''); // State lưu trạng thái "forgotError" hiển thị và cập nhật trên giao diện
+  const [forgotMessage, setForgotMessage] = useState(''); // State lưu trạng thái "forgotMessage" hiển thị và cập nhật trên giao diện
+  const [forgotLoading, setForgotLoading] = useState(false); // State lưu trạng thái "forgotLoading" hiển thị và cập nhật trên giao diện
+  const [forgotSeconds, setForgotSeconds] = useState(0); // State lưu trạng thái "forgotSeconds" hiển thị và cập nhật trên giao diện
+  const [developmentCode, setDevelopmentCode] = useState(''); // State lưu trạng thái "developmentCode" hiển thị và cập nhật trên giao diện
 
   // Sync mode when prop changes
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setMode(initialMode);
     setError(initialError);
   }, [initialMode, initialError]);
 
   // Generate random captcha
-  function generateCaptcha() {
+  function generateCaptcha() { // Hàm xử lý nghiệp vụ: generateCaptcha
     const randomCode = Math.floor(10000 + Math.random() * 90000).toString();
     setCaptchaCode(randomCode);
     setCaptchaInput('');
   }
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     generateCaptcha();
   }, [mode]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     fetch(`${API_URL}?action=oauth_status`, { credentials: 'include', cache: 'no-store', signal: controller.signal })
       .then(response => response.ok ? response.json() : Promise.reject(new Error('OAuth status unavailable')))
@@ -98,13 +104,13 @@ export default function AuthModal({
     return () => controller.abort();
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!showForgotModal || forgotSeconds <= 0 || forgotStep === 'success') return;
     const timer = window.setInterval(() => setForgotSeconds(value => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
   }, [showForgotModal, forgotSeconds, forgotStep]);
 
-  function openForgotPassword() {
+  function openForgotPassword() { // Hàm xử lý nghiệp vụ: openForgotPassword
     setShowForgotModal(true);
     setForgotStep('request');
     setForgotIdentifier(email.trim());
@@ -119,12 +125,12 @@ export default function AuthModal({
     setForgotSeconds(0);
   }
 
-  function closeForgotPassword() {
+  function closeForgotPassword() { // Hàm xử lý nghiệp vụ: closeForgotPassword
     if (forgotLoading) return;
     setShowForgotModal(false);
   }
 
-  async function requestPasswordReset() {
+  async function requestPasswordReset() { // Hàm xử lý nghiệp vụ: requestPasswordReset
     const identifier = forgotIdentifier.trim().toLowerCase();
     if (!identifier || (!/^\S+@\S+\.\S+$/.test(identifier) && !/^[+0-9 .()\-]{9,20}$/.test(identifier))) {
       setForgotError('Vui lòng nhập email hoặc số điện thoại hợp lệ.');
@@ -156,7 +162,7 @@ export default function AuthModal({
     }
   }
 
-  async function verifyPasswordResetCode() {
+  async function verifyPasswordResetCode() { // Hàm xử lý nghiệp vụ: verifyPasswordResetCode
     if (!/^\d{6}$/.test(forgotCode)) {
       setForgotError('Mã xác minh phải gồm đúng 6 chữ số.');
       return;
@@ -184,7 +190,7 @@ export default function AuthModal({
     }
   }
 
-  async function completePasswordReset() {
+  async function completePasswordReset() { // Hàm xử lý nghiệp vụ: completePasswordReset
     if (forgotPassword.length < 8 || forgotPassword.length > 72 || !/[A-Z]/.test(forgotPassword) || !/[a-z]/.test(forgotPassword) || !/\d/.test(forgotPassword)) {
       setForgotError('Mật khẩu cần 8–72 ký tự, gồm chữ hoa, chữ thường và số.');
       return;
@@ -231,7 +237,7 @@ export default function AuthModal({
 
   const forgotTimeLabel = `${String(Math.floor(forgotSeconds / 60)).padStart(2, '0')}:${String(forgotSeconds % 60).padStart(2, '0')}`;
 
-  function handleSwitch(nextMode: AuthMode) {
+  function handleSwitch(nextMode: AuthMode) { // Hàm xử lý nghiệp vụ: handleSwitch
     setMode(nextMode);
     setError('');
     if (onSwitchMode) {
@@ -302,7 +308,7 @@ export default function AuthModal({
     }
   }
 
-  async function handleSocialLogin(provider: OAuthProvider) {
+  async function handleSocialLogin(provider: OAuthProvider) { // Hàm xử lý nghiệp vụ: handleSocialLogin
     if (oauthStatus && !oauthStatus[provider]?.configured) {
       setError(provider === 'facebook'
         ? 'Facebook Login chưa có Meta App ID và App Secret thật. Hãy cấu hình Meta App trước khi đăng ký.'
@@ -312,7 +318,7 @@ export default function AuthModal({
     setSocialProvider(provider);
     setError('');
     try {
-      const response = await fetch(`${API_URL}?action=oauth_start&provider=${provider}&intent=${mode}`, { credentials: 'include' });
+      const response = await fetch(`${API_URL}?action=oauth_start&provider=${provider}&intent=${mode}`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok) {
         setError(result.message || 'Đăng nhập mạng xã hội chưa được cấu hình.');

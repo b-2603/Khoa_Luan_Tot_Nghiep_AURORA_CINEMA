@@ -1,5 +1,11 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { X, ZoomIn, ZoomOut, RotateCw, Check, Undo2, Crop } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/AvatarCropperModal.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useRef, useEffect, useCallback } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { X, ZoomIn, ZoomOut, RotateCw, Check, Undo2, Crop } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 interface AvatarCropperModalProps {
   isOpen: boolean;
@@ -14,13 +20,13 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   onClose,
   onCropComplete,
 }) => {
-  const [safeSrc, setSafeSrc] = useState(imageSrc);
-  const [zoom, setZoom] = useState(1);
+  const [safeSrc, setSafeSrc] = useState(imageSrc); // State lưu trạng thái "safeSrc" hiển thị và cập nhật trên giao diện
+  const [zoom, setZoom] = useState(1); // State lưu trạng thái "zoom" hiển thị và cập nhật trên giao diện
   const [rotation, setRotation] = useState(0); // 0, 90, 180, 270
-  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [isDragging, setIsDragging] = useState(false);
-  const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [baseSize, setBaseSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [offset, setOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 }); // State lưu trạng thái "offset" hiển thị và cập nhật trên giao diện
+  const [isDragging, setIsDragging] = useState(false); // State lưu trạng thái "isDragging" hiển thị và cập nhật trên giao diện
+  const [dragStart, setDragStart] = useState<{ x: number; y: number }>({ x: 0, y: 0 }); // State lưu trạng thái "dragStart" hiển thị và cập nhật trên giao diện
+  const [baseSize, setBaseSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 }); // State lưu trạng thái "baseSize" hiển thị và cập nhật trên giao diện
 
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
@@ -30,7 +36,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   const CROP_DIAMETER = 260;  // 260px circle cut-out
 
   // Handle external image CORS cleanly
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!imageSrc) return;
     if (imageSrc.startsWith('http') && !imageSrc.startsWith(window.location.origin)) {
       fetch(imageSrc, { mode: 'cors' })
@@ -47,7 +53,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   }, [imageSrc]);
 
   // Reset state when a new image or modal opens
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isOpen) {
       setZoom(1);
       setRotation(0);
@@ -67,13 +73,13 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   };
 
   // Drag handlers (Mouse)
-  const handleMouseDown = (e: React.MouseEvent) => {
+  const handleMouseDown = (e: React.MouseEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMouseDown
     e.preventDefault();
     setIsDragging(true);
     setDragStart({ x: e.clientX - offset.x, y: e.clientY - offset.y });
   };
 
-  const handleMouseMove = useCallback(
+  const handleMouseMove = useCallback( // Khai báo hàm xử lý "handleMouseMove" có cache tham chiếu
     (e: MouseEvent) => {
       if (!isDragging) return;
       setOffset({
@@ -84,12 +90,12 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     [isDragging, dragStart]
   );
 
-  const handleMouseUp = useCallback(() => {
+  const handleMouseUp = useCallback(() => { // Khai báo hàm xử lý "handleMouseUp" có cache tham chiếu
     setIsDragging(false);
   }, []);
 
   // Touch handlers (Mobile / Touchscreen)
-  const handleTouchStart = (e: React.TouchEvent) => {
+  const handleTouchStart = (e: React.TouchEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleTouchStart
     if (e.touches.length === 1) {
       setIsDragging(true);
       const touch = e.touches[0];
@@ -97,7 +103,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     }
   };
 
-  const handleTouchMove = (e: React.TouchEvent) => {
+  const handleTouchMove = (e: React.TouchEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleTouchMove
     if (!isDragging || e.touches.length !== 1) return;
     const touch = e.touches[0];
     setOffset({
@@ -106,18 +112,18 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
     });
   };
 
-  const handleTouchEnd = () => {
+  const handleTouchEnd = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleTouchEnd
     setIsDragging(false);
   };
 
   // Wheel zoom
-  const handleWheel = (e: React.WheelEvent) => {
+  const handleWheel = (e: React.WheelEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleWheel
     e.preventDefault();
     const delta = e.deltaY * -0.002;
     setZoom((prev) => Math.min(Math.max(0.4, prev + delta), 4.0));
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isDragging) {
       window.addEventListener('mousemove', handleMouseMove);
       window.addEventListener('mouseup', handleMouseUp);
@@ -129,12 +135,12 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
   }, [isDragging, handleMouseMove, handleMouseUp]);
 
   // Rotate 90 degrees clockwise
-  const handleRotate = () => {
+  const handleRotate = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRotate
     setRotation((prev) => (prev + 90) % 360);
   };
 
   // Reset to center
-  const handleReset = () => {
+  const handleReset = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleReset
     setZoom(1);
     setRotation(0);
     setOffset({ x: 0, y: 0 });
@@ -143,7 +149,7 @@ export const AvatarCropperModal: React.FC<AvatarCropperModalProps> = ({
 
 
   // High-Resolution 1:1 Canvas Render
-  const handleApplyCrop = () => {
+  const handleApplyCrop = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleApplyCrop
     const img = imgRef.current;
     if (!img) return;
 

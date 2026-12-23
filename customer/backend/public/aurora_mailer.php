@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/backend/public/aurora_mailer.php
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, theaters, screens, seats, users
+ * - Dịch vụ / Thư viện tích hợp: Gmail SMTP (Gửi vé QR)
+ */
 /**
  * Aurora Cinema HTML E-Ticket Emailer (Pure PHP SMTP SSL/TLS — Zero dependencies).
  * Sends a Galaxy-Cinema-inspired confirmation email with QR code, ticket details,
  * and "Có thể bạn quan tâm" movie recommendations directly from aurora_db.
  */
 
-function aurora_smtp_read($fp) {
+function aurora_smtp_read($fp) { // Hàm Backend xử lý nghiệp vụ: aurora_smtp_read()
     $data = '';
     while ($line = fgets($fp, 515)) {
         $data .= $line;
@@ -14,7 +20,7 @@ function aurora_smtp_read($fp) {
     return $data;
 }
 
-function aurora_smtp_cmd($fp, $cmd, $expectedCodes = array(250)) {
+function aurora_smtp_cmd($fp, $cmd, $expectedCodes = array(250)) { // Hàm Backend xử lý nghiệp vụ: aurora_smtp_cmd()
     if ($cmd !== null) {
         fwrite($fp, $cmd . "\r\n");
     }
@@ -23,7 +29,7 @@ function aurora_smtp_cmd($fp, $cmd, $expectedCodes = array(250)) {
     return array('ok' => in_array($code, $expectedCodes, true), 'code' => $code, 'response' => trim($resp));
 }
 
-function aurora_smtp_send_html($toEmail, $toName, $subject, $htmlBody) {
+function aurora_smtp_send_html($toEmail, $toName, $subject, $htmlBody) { // Hàm Backend xử lý nghiệp vụ: aurora_smtp_send_html()
     $host = trim((string)aurora_env('SMTP_HOST', 'smtp.gmail.com'));
     $port = (int)aurora_env('SMTP_PORT', '465');
     $user = trim((string)aurora_env('SMTP_USERNAME', ''));
@@ -101,7 +107,7 @@ function aurora_smtp_send_html($toEmail, $toName, $subject, $htmlBody) {
     return array('ok' => $sent['ok'], 'reason' => $sent['ok'] ? 'SENT' : $sent['response']);
 }
 
-function aurora_send_booking_eticket_email($db, $bookingId) {
+function aurora_send_booking_eticket_email($db, $bookingId) { // Hàm Backend xử lý nghiệp vụ: aurora_send_booking_eticket_email()
     $bookingId = (int)$bookingId;
     if ($bookingId < 1) return array('ok' => false, 'reason' => 'INVALID_BOOKING');
 
@@ -152,7 +158,7 @@ function aurora_send_booking_eticket_email($db, $bookingId) {
     // Fetch 4 recommended now_showing movies from aurora_db
     $recHtml = '';
     $curMovieId = (int)$b['movie_id'];
-    $recRes = $db->query("SELECT id, title, genre, poster_url, age_rating FROM movies WHERE UPPER(status)='NOW_SHOWING' AND id <> {$curMovieId} ORDER BY is_hot DESC, id DESC LIMIT 4");
+    $recRes = $db->query("SELECT id, title, genre, poster_url, age_rating FROM movies WHERE UPPER(status)='NOW_SHOWING' AND id <> {$curMovieId} ORDER BY is_hot DESC, id DESC LIMIT 4"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
     $recCards = array();
     if ($recRes) {
         while ($m = $recRes->fetch_assoc()) {

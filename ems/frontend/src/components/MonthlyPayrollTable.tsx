@@ -1,6 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { User, Attendance, AttendanceException, Shift } from '../types';
-import { fetchMonthlyPayrollsApi, syncMonthlyPayrollsApi, aiAuditPayrollApi } from '../services/apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/MonthlyPayrollTable.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useMemo, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Attendance, AttendanceException, Shift } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { fetchMonthlyPayrollsApi, syncMonthlyPayrollsApi, aiAuditPayrollApi } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   generateMonthlyPayroll,
   formatCurrencyVND,
@@ -43,7 +49,7 @@ import {
   Minus,
   Send,
 } from 'lucide-react';
-import { formatDateDMY } from '../utils/dateUtils';
+import { formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 interface MonthlyPayrollTableProps {
   users: User[];
@@ -85,47 +91,47 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
   const defaultMonth =
     currentMonthStr || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [departmentFilter, setDepartmentFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | PayrollStatus>('all');
-  const [sortBy, setSortBy] = useState<'net_desc' | 'hours_desc' | 'late_desc' | 'name_asc'>('net_desc');
+  const [selectedMonth, setSelectedMonth] = useState<string>(defaultMonth); // State lưu trạng thái "selectedMonth" hiển thị và cập nhật trên giao diện
+  const [searchTerm, setSearchTerm] = useState(''); // State lưu trạng thái "searchTerm" hiển thị và cập nhật trên giao diện
+  const [departmentFilter, setDepartmentFilter] = useState('all'); // State lưu trạng thái "departmentFilter" hiển thị và cập nhật trên giao diện
+  const [statusFilter, setStatusFilter] = useState<'all' | PayrollStatus>('all'); // State lưu trạng thái "statusFilter" hiển thị và cập nhật trên giao diện
+  const [sortBy, setSortBy] = useState<'net_desc' | 'hours_desc' | 'late_desc' | 'name_asc'>('net_desc'); // State lưu trạng thái "sortBy" hiển thị và cập nhật trên giao diện
 
   // Dynamic Payroll Config & Force-recompute version counter
   const [config, setConfig] = useState<PayrollConfig>(() => getPayrollConfig());
-  const [dataVersion, setDataVersion] = useState(0);
+  const [dataVersion, setDataVersion] = useState(0); // State lưu trạng thái "dataVersion" hiển thị và cập nhật trên giao diện
 
   // Modals
-  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
-  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false);
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null); // State lưu trạng thái "selectedEmployeeId" hiển thị và cập nhật trên giao diện
+  const [isConfigModalOpen, setIsConfigModalOpen] = useState(false); // State lưu trạng thái "isConfigModalOpen" hiển thị và cập nhật trên giao diện
   const [draftConfig, setDraftConfig] = useState<PayrollConfig>(config);
 
   // Adjustment form inside Payslip modal
-  const [adjBonus, setAdjBonus] = useState<number>(0);
-  const [adjBonusNote, setAdjBonusNote] = useState('');
-  const [adjDeduction, setAdjDeduction] = useState<number>(0);
-  const [adjDeductionNote, setAdjDeductionNote] = useState('');
-  const [showAdjForm, setShowAdjForm] = useState(false);
+  const [adjBonus, setAdjBonus] = useState<number>(0); // State lưu trạng thái "adjBonus" hiển thị và cập nhật trên giao diện
+  const [adjBonusNote, setAdjBonusNote] = useState(''); // State lưu trạng thái "adjBonusNote" hiển thị và cập nhật trên giao diện
+  const [adjDeduction, setAdjDeduction] = useState<number>(0); // State lưu trạng thái "adjDeduction" hiển thị và cập nhật trên giao diện
+  const [adjDeductionNote, setAdjDeductionNote] = useState(''); // State lưu trạng thái "adjDeductionNote" hiển thị và cập nhật trên giao diện
+  const [showAdjForm, setShowAdjForm] = useState(false); // State lưu trạng thái "showAdjForm" hiển thị và cập nhật trên giao diện
 
   // Toast
-  const [toast, setToast] = useState<string | null>(null);
-  const notify = (msg: string) => {
+  const [toast, setToast] = useState<string | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
+  const notify = (msg: string) => { // Hàm xử lý sự kiện / nghiệp vụ: notify
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleMonthChange = (delta: number) => {
+  const handleMonthChange = (delta: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMonthChange
     const [y, m] = selectedMonth.split('-').map(Number);
     const d = new Date(y, m - 1 + delta, 1);
     setSelectedMonth(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
     setSelectedEmployeeId(null);
   };
 
-  const [syncingTms, setSyncingTms] = useState(false);
-  const [aiAuditText, setAiAuditText] = useState('');
-  const [loadingAiAudit, setLoadingAiAudit] = useState(false);
+  const [syncingTms, setSyncingTms] = useState(false); // State lưu trạng thái "syncingTms" hiển thị và cập nhật trên giao diện
+  const [aiAuditText, setAiAuditText] = useState(''); // State lưu trạng thái "aiAuditText" hiển thị và cập nhật trên giao diện
+  const [loadingAiAudit, setLoadingAiAudit] = useState(false); // State lưu trạng thái "loadingAiAudit" hiển thị và cập nhật trên giao diện
 
-  const handleAiAuditPayroll = async () => {
+  const handleAiAuditPayroll = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleAiAuditPayroll
     setLoadingAiAudit(true);
     try {
       const highlights = payrollSummary.employees.slice(0, 6).map(
@@ -147,13 +153,13 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
   };
 
   // Compute full automated payroll
-  const payrollSummary = useMemo(() => {
+  const payrollSummary = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "payrollSummary" để tối ưu tốc độ render
     void dataVersion;
     return generateMonthlyPayroll(selectedMonth, users, attendances, shifts, exceptions, config);
   }, [selectedMonth, users, attendances, shifts, exceptions, config, dataVersion]);
 
   // Pull latest status from aurora_db (e.g. when TMS Accounting marked employees as paid)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetchMonthlyPayrollsApi(selectedMonth).then((records) => {
       if (!active || !records.length) return;
@@ -169,7 +175,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     return () => { active = false; };
   }, [selectedMonth]);
 
-  const pushPayrollToAccounting = async (overrideStatus?: PayrollStatus, targetUserId?: string) => {
+  const pushPayrollToAccounting = async (overrideStatus?: PayrollStatus, targetUserId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: pushPayrollToAccounting
     setSyncingTms(true);
     const items = payrollSummary.employees.map((e) => ({
       userId: e.userId,
@@ -198,7 +204,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     return payrollSummary.employees.find(e => e.userId === selectedEmployeeId) || null;
   }, [selectedEmployeeId, payrollSummary]);
 
-  const openPayslip = (emp: EmployeeMonthlyPayroll) => {
+  const openPayslip = (emp: EmployeeMonthlyPayroll) => { // Hàm xử lý sự kiện / nghiệp vụ: openPayslip
     setSelectedEmployeeId(emp.userId);
     setAdjBonus(emp.manualBonus);
     setAdjBonusNote(emp.manualBonusNote || '');
@@ -207,7 +213,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     setShowAdjForm(false);
   };
 
-  const handleSaveAdjustment = (e: React.FormEvent) => {
+  const handleSaveAdjustment = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveAdjustment
     e.preventDefault();
     if (!selectedEmployee) return;
     saveEmployeeAdjustment(selectedMonth, selectedEmployee.userId, {
@@ -221,7 +227,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     notify(`Đã cập nhật điều chỉnh lương cho ${selectedEmployee.userName}.`);
   };
 
-  const handleCycleStatus = (emp: EmployeeMonthlyPayroll) => {
+  const handleCycleStatus = (emp: EmployeeMonthlyPayroll) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCycleStatus
     const nextStatus = STATUS_META[emp.status].next;
     saveEmployeePayrollStatus(selectedMonth, emp.userId, nextStatus);
     setDataVersion(v => v + 1);
@@ -229,7 +235,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     notify(`${emp.userName}: chuyển sang "${STATUS_META[nextStatus].label}".`);
   };
 
-  const handleBulkStatus = (status: PayrollStatus) => {
+  const handleBulkStatus = (status: PayrollStatus) => { // Hàm xử lý sự kiện / nghiệp vụ: handleBulkStatus
     const ids = payrollSummary.employees.map(e => e.userId);
     if (ids.length === 0) return;
     saveAllEmployeePayrollStatuses(selectedMonth, ids, status);
@@ -238,7 +244,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     notify(`Đã cập nhật ${ids.length} nhân sự sang trạng thái "${STATUS_META[status].label}" và đồng bộ Kế toán.`);
   };
 
-  const handleSendToAccounting = async () => {
+  const handleSendToAccounting = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSendToAccounting
     if (payrollSummary.employees.length === 0) return;
     // Tự động chốt duyệt các dòng đang Nháp (giữ nguyên các dòng Đã chi trả) để Kế toán TMS nhận và chi trả ngay
     const draftIds = payrollSummary.employees.filter(e => e.status === 'draft').map(e => e.userId);
@@ -273,12 +279,12 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     );
   };
 
-  const handleOpenConfig = () => {
+  const handleOpenConfig = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenConfig
     setDraftConfig(JSON.parse(JSON.stringify(config)));
     setIsConfigModalOpen(true);
   };
 
-  const handleSaveConfig = (e: React.FormEvent) => {
+  const handleSaveConfig = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveConfig
     e.preventDefault();
     savePayrollConfig(draftConfig);
     setConfig(draftConfig);
@@ -286,7 +292,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     notify('Đã lưu công thức lương mới và tính lại toàn bộ bảng lương.');
   };
 
-  const handleResetConfig = () => {
+  const handleResetConfig = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleResetConfig
     const def = resetPayrollConfig();
     setDraftConfig(JSON.parse(JSON.stringify(def)));
     setConfig(def);
@@ -294,7 +300,7 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
   };
 
   // Filtered & Sorted Employees
-  const filteredEmployees = useMemo(() => {
+  const filteredEmployees = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "filteredEmployees" để tối ưu tốc độ render
     const list = payrollSummary.employees.filter(emp => {
       if (departmentFilter !== 'all' && emp.department !== departmentFilter) return false;
       if (statusFilter !== 'all' && emp.status !== statusFilter) return false;
@@ -317,13 +323,13 @@ export const MonthlyPayrollTable: React.FC<MonthlyPayrollTableProps> = ({
     });
   }, [payrollSummary, departmentFilter, statusFilter, searchTerm, sortBy]);
 
-  const departments = useMemo(
+  const departments = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "departments" để tối ưu tốc độ render
     () => Array.from(new Set(payrollSummary.employees.map(e => e.department))),
     [payrollSummary]
   );
 
   // Totals for currently visible rows
-  const visibleTotals = useMemo(() => {
+  const visibleTotals = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "visibleTotals" để tối ưu tốc độ render
     return filteredEmployees.reduce(
       (acc, e) => ({
         shifts: acc.shifts + e.totalShifts,

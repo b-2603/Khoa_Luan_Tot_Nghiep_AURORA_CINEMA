@@ -1,18 +1,24 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/MarketingWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: movies, theaters, promotions, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   Activity, AlertTriangle, BarChart3, Bell, Building2, CalendarDays, Check, CheckCircle2, ChevronRight,
   Clapperboard, ClipboardCheck, Clock3, DollarSign, Edit3, Eye, FileText, Film, Gift, Globe2, LockKeyhole as LockKey, MapPin, Megaphone, Plus,
   RefreshCw, RotateCcw, Save, Search, Send, ShieldCheck, Target, TicketPercent, Trash2, TrendingUp, Users, X
 } from 'lucide-react';
-import { formatVietnameseDate, VietnameseDateInput, VietnameseDateTimeInput } from './VietnameseDateInput';
-import MarketingCampaignWorkspace from './MarketingCampaignWorkspace';
-import { MarketingPromotionWorkspace } from './PromotionWorkspace';
-import WebsiteContentWorkspace from './WebsiteContentWorkspace';
-import MarketingReportsWorkspace from './MarketingReportsWorkspace';
-import MarketingSegmentsWorkspace from './MarketingSegmentsWorkspace';
-import MarketingNotificationsWorkspace from './MarketingNotificationsWorkspace';
-import MarketingSupportWorkspace from './MarketingSupportWorkspace';
-import VoucherPlanWorkspace from './VoucherPlanWorkspace';
+import { formatVietnameseDate, VietnameseDateInput, VietnameseDateTimeInput } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
+import MarketingCampaignWorkspace from './MarketingCampaignWorkspace'; // Nạp module/thành phần từ ./MarketingCampaignWorkspace
+import { MarketingPromotionWorkspace } from './PromotionWorkspace'; // Nạp module/thành phần từ ./PromotionWorkspace
+import WebsiteContentWorkspace from './WebsiteContentWorkspace'; // Nạp module/thành phần từ ./WebsiteContentWorkspace
+import MarketingReportsWorkspace from './MarketingReportsWorkspace'; // Nạp module/thành phần từ ./MarketingReportsWorkspace
+import MarketingSegmentsWorkspace from './MarketingSegmentsWorkspace'; // Nạp module/thành phần từ ./MarketingSegmentsWorkspace
+import MarketingNotificationsWorkspace from './MarketingNotificationsWorkspace'; // Nạp module/thành phần từ ./MarketingNotificationsWorkspace
+import MarketingSupportWorkspace from './MarketingSupportWorkspace'; // Nạp module/thành phần từ ./MarketingSupportWorkspace
+import VoucherPlanWorkspace from './VoucherPlanWorkspace'; // Nạp module/thành phần từ ./VoucherPlanWorkspace
 import './MarketingApprovedMovies.css';
 
 type Row = Record<string, any> & { id: number };
@@ -44,7 +50,7 @@ const money = (value:any) => `${Number(value || 0).toLocaleString('vi-VN')} ₫`
 const displayDate = (value:any) => formatVietnameseDate(value ? String(value) : '', '—');
 const normalizeDateTime = (value:any) => value ? String(value).replace(' ', 'T').slice(0,16) : '';
 
-export default function MarketingWorkspace({ active, apiBase, notify, requestConfirm, onNavigate }:{ active:string; apiBase:string; notify:(message:string)=>void; requestConfirm:ConfirmAction; onNavigate:(view:string)=>void }) {
+export default function MarketingWorkspace({ active, apiBase, notify, requestConfirm, onNavigate }:{ active:string; apiBase:string; notify:(message:string)=>void; requestConfirm:ConfirmAction; onNavigate:(view:string)=>void }) { // Hàm xử lý nghiệp vụ: MarketingWorkspace
   if (active === 'dashboard' || active === 'mkt-dashboard') return <MarketingDashboard apiBase={apiBase} notify={notify} onNavigate={onNavigate}/>;
   if (active === 'mkt-movies' || active === 'mkt-plans') return <MoviePlanning active={active} apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   if (active === 'mkt-campaigns') return <MarketingCampaignWorkspace apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
@@ -59,10 +65,10 @@ export default function MarketingWorkspace({ active, apiBase, notify, requestCon
   return <ResourceManager config={config} apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
 }
 
-function MarketingDashboard({apiBase,notify,onNavigate}:{apiBase:string;notify:(m:string)=>void;onNavigate:(view:string)=>void}) {
-  const [data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState('');
-  const load=useCallback(async()=>{setLoading(true);setError('');try{const r=await fetch(`${apiBase}?action=marketing-dashboard`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể tải dữ liệu Marketing.');setData(j.data);}catch(e){const message=e instanceof Error?e.message:'Không thể tải trang Tổng quan Marketing.';setError(message);notify(message);}finally{setLoading(false)}},[apiBase,notify]);
-  useEffect(()=>{void load()},[load]);
+function MarketingDashboard({apiBase,notify,onNavigate}:{apiBase:string;notify:(m:string)=>void;onNavigate:(view:string)=>void}) { // Hàm xử lý nghiệp vụ: MarketingDashboard
+  const [data,setData]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''); // State lưu trạng thái "data" hiển thị và cập nhật trên giao diện
+  const load=useCallback(async()=>{setLoading(true);setError('');try{const r=await fetch(`${apiBase}?action=marketing-dashboard`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể tải dữ liệu Marketing.');setData(j.data);}catch(e){const message=e instanceof Error?e.message:'Không thể tải trang Tổng quan Marketing.';setError(message);notify(message);}finally{setLoading(false)}},[apiBase,notify]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{void load()},[load]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   if(loading)return <div className="mkt-loading"><RefreshCw className="spin"/>Đang tổng hợp dữ liệu Marketing từ aurora_db…</div>;
   if(error&&!data)return <section className="mkt-dashboard-error"><AlertTriangle/><div><b>Chưa thể tải Tổng quan Marketing</b><p>{error}</p><button onClick={load}><RefreshCw/>Thử lại</button></div></section>;
   const totalTasks=Number(data?.promotions_pending||0)+Number(data?.movie_plans_revision||0)+Number(data?.voucher_plans_revision||0)+Number(data?.scheduled_notifications||0);
@@ -80,13 +86,13 @@ function MarketingDashboard({apiBase,notify,onNavigate}:{apiBase:string;notify:(
 
 function SparkAction(){return <Activity/>}
 
-function ResourceManager({config,apiBase,notify,requestConfirm}:{config:ModuleConfig;apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}) {
-  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[editing,setEditing]=useState<Row|null>(null),[form,setForm]=useState<Record<string,any>>({});
-  const load=useCallback(async()=>{setLoading(true);try{const r=await fetch(`${apiBase}?action=marketing-${config.resource}&q=${encodeURIComponent(query)}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setRows(j.data||[])}catch(e){notify(e instanceof Error?e.message:`Không thể tải ${config.title}.`)}finally{setLoading(false)}},[apiBase,config,query,notify]);
-  useEffect(()=>{const t=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(t)},[load,query]);
+function ResourceManager({config,apiBase,notify,requestConfirm}:{config:ModuleConfig;apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}) { // Hàm xử lý nghiệp vụ: ResourceManager
+  const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[editing,setEditing]=useState<Row|null>(null),[form,setForm]=useState<Record<string,any>>({}); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const load=useCallback(async()=>{setLoading(true);try{const r=await fetch(`${apiBase}?action=marketing-${config.resource}&q=${encodeURIComponent(query)}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setRows(j.data||[])}catch(e){notify(e instanceof Error?e.message:`Không thể tải ${config.title}.`)}finally{setLoading(false)}},[apiBase,config,query,notify]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{const t=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(t)},[load,query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const open=(row?:Row)=>{const next:any={};config.fields.forEach(f=>next[f.key]=f.type==='datetime-local'?normalizeDateTime(row?.[f.key]):row?.[f.key]??f.options?.[0]?.[0]??'');setForm(next);setEditing(row||({id:0} as Row))};
-  const save=async(e:FormEvent)=>{e.preventDefault();try{const payload={...form,id:editing?.id||0};const r=await fetch(`${apiBase}?action=marketing-${config.resource}${editing?.id?`&id=${editing.id}`:''}`,{method:editing?.id?'PUT':'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setEditing(null);void load()}catch(err){notify(err instanceof Error?err.message:'Không thể lưu dữ liệu Marketing.')}};
-  const remove=(row:Row)=>requestConfirm(`“${row[config.primary]}” sẽ bị xóa khỏi hệ thống. Thao tác này không thể hoàn tác.`,async()=>{try{const r=await fetch(`${apiBase}?action=marketing-${config.resource}&id=${row.id}`,{method:'DELETE',credentials:'include'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);void load()}catch(e){notify(e instanceof Error?e.message:'Không thể xóa dữ liệu.')}},'Xóa dữ liệu',`Xóa ${config.singular}?`);
+  const save=async(e:FormEvent)=>{e.preventDefault();try{const payload={...form,id:editing?.id||0};const r=await fetch(`${apiBase}?action=marketing-${config.resource}${editing?.id?`&id=${editing.id}`:''}`,{method:editing?.id?'PUT':'POST',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setEditing(null);void load()}catch(err){notify(err instanceof Error?err.message:'Không thể lưu dữ liệu Marketing.')}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
+  const remove=(row:Row)=>requestConfirm(`“${row[config.primary]}” sẽ bị xóa khỏi hệ thống. Thao tác này không thể hoàn tác.`,async()=>{try{const r=await fetch(`${apiBase}?action=marketing-${config.resource}&id=${row.id}`,{method:'DELETE',credentials:'include'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);void load()}catch(e){notify(e instanceof Error?e.message:'Không thể xóa dữ liệu.')}},'Xóa dữ liệu',`Xóa ${config.singular}?`); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const Icon=config.icon;
   return <div className="mkt-page">
     <section className="mkt-toolbar"><label><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={`Tìm trong ${config.title.toLocaleLowerCase()}…`}/></label><button onClick={load}><RefreshCw size={16}/>Làm mới</button><button className="mkt-create-button" onClick={()=>open()}><Plus size={17}/>Tạo {config.singular}</button></section>
@@ -95,7 +101,7 @@ function ResourceManager({config,apiBase,notify,requestConfirm}:{config:ModuleCo
   </div>;
 }
 
-function MoviePlanning({active,apiBase,notify,requestConfirm}:{active:string;apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}) {
+function MoviePlanning({active,apiBase,notify,requestConfirm}:{active:string;apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}) { // Hàm xử lý nghiệp vụ: MoviePlanning
   if(active==='mkt-plans') return <MarketingPlans apiBase={apiBase} notify={notify} requestConfirm={requestConfirm}/>;
   return <MarketingMovieCatalog apiBase={apiBase} notify={notify}/>;
 }
@@ -106,13 +112,13 @@ const MOVIE_FORMATS=['2D Digital','3D Digital','IMAX 2D','IMAX 3D','4DX','Dolby 
 const vietnamToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Ho_Chi_Minh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const statusForReleaseDate=(releaseDate:string)=>releaseDate&&releaseDate<=vietnamToday()?'now_showing':'coming_soon';
 const toCatalogMovieForm=(movie:Row):CatalogMovieForm=>({id:Number(movie.id),movie_code:String(movie.movie_code||''),title:String(movie.title||''),original_title:String(movie.original_title||''),genre:String(movie.genre||''),duration_minutes:Number(movie.duration_minutes||0),age_rating:String(movie.age_rating||'P'),director:String(movie.director||''),cast:String(movie.cast||''),writer:String(movie.writer||''),producer:String(movie.producer||''),production_country:String(movie.production_country||''),production_year:movie.production_year?Number(movie.production_year):'',description:String(movie.description||''),plot_details:String(movie.plot_details||''),original_language:String(movie.original_language||''),localization_versions:String(movie.localization_versions||''),format:String(movie.format||''),release_date:String(movie.release_date||'').slice(0,10),expected_end_date:String(movie.expected_end_date||'').slice(0,10),distributor:String(movie.distributor||''),poster_url:String(movie.poster_url||''),banner_url:String(movie.banner_url||''),trailer_url:String(movie.trailer_url||''),status:String(movie.status||'coming_soon')});
-function MarketingMovieCatalog({apiBase,notify}:{apiBase:string;notify:(m:string)=>void}){
+function MarketingMovieCatalog({apiBase,notify}:{apiBase:string;notify:(m:string)=>void}){ // Hàm xử lý nghiệp vụ: MarketingMovieCatalog
   const emptyMeta:MovieCatalogMeta={summary:{total:0,now_showing:0,coming_soon:0,special_showing:0,eligible:0},approved_candidates:[],genres:[],countries:[]};
   const [rows,setRows]=useState<Row[]>([]),[meta,setMeta]=useState<MovieCatalogMeta>(emptyMeta),[loading,setLoading]=useState(true),[loadError,setLoadError]=useState(''),[query,setQuery]=useState(''),[status,setStatus]=useState('all'),[showApproved,setShowApproved]=useState(false),[approvedLoading,setApprovedLoading]=useState(false),[selected,setSelected]=useState<Row|null>(null),[editing,setEditing]=useState<CatalogMovieForm|null>(null),[publishing,setPublishing]=useState(0);
-  const load=useCallback(async()=>{setLoading(true);setLoadError('');try{const p=new URLSearchParams({action:'marketing-movies'});if(query)p.set('q',query);if(status!=='all')p.set('status',status);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể tải Danh sách phim.');setRows(j.data||[]);setMeta(j.meta||emptyMeta)}catch(e){const message=e instanceof Error?e.message:'Không thể tải Danh sách phim.';setLoadError(message);notify(message)}finally{setLoading(false)}},[apiBase,notify,query,status]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]);
-  const openApproved=async()=>{setShowApproved(true);setApprovedLoading(true);try{const r=await fetch(`${apiBase}?action=marketing-movies`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể đồng bộ phim đã duyệt.');setMeta(j.meta||emptyMeta)}catch(e){notify(e instanceof Error?e.message:'Không thể đồng bộ phim đã duyệt.')}finally{setApprovedLoading(false)}};
-  const publish=async(plan:Row)=>{setPublishing(Number(plan.plan_id));try{const r=await fetch(`${apiBase}?action=marketing-movies&operation=publish-approved`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:plan.plan_id})});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setShowApproved(false);await load()}catch(e){notify(e instanceof Error?e.message:'Không thể thêm phim vào danh sách.')}finally{setPublishing(0)}};
+  const load=useCallback(async()=>{setLoading(true);setLoadError('');try{const p=new URLSearchParams({action:'marketing-movies'});if(query)p.set('q',query);if(status!=='all')p.set('status',status);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể tải Danh sách phim.');setRows(j.data||[]);setMeta(j.meta||emptyMeta)}catch(e){const message=e instanceof Error?e.message:'Không thể tải Danh sách phim.';setLoadError(message);notify(message)}finally{setLoading(false)}},[apiBase,notify,query,status]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  const openApproved=async()=>{setShowApproved(true);setApprovedLoading(true);try{const r=await fetch(`${apiBase}?action=marketing-movies`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message||'Không thể đồng bộ phim đã duyệt.');setMeta(j.meta||emptyMeta)}catch(e){notify(e instanceof Error?e.message:'Không thể đồng bộ phim đã duyệt.')}finally{setApprovedLoading(false)}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
+  const publish=async(plan:Row)=>{setPublishing(Number(plan.plan_id));try{const r=await fetch(`${apiBase}?action=marketing-movies&operation=publish-approved`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:plan.plan_id})});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setShowApproved(false);await load()}catch(e){notify(e instanceof Error?e.message:'Không thể thêm phim vào danh sách.')}finally{setPublishing(0)}}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const saved=async(message:string)=>{notify(message);setEditing(null);setSelected(null);await load()};
   const startEditing=(movie:Row)=>{setSelected(null);setEditing(toCatalogMovieForm(movie))};
   const summary=meta.summary||emptyMeta.summary;
@@ -129,18 +135,18 @@ function MarketingMovieCatalog({apiBase,notify}:{apiBase:string;notify:(m:string
   </div>;
 }
 
-function MarketingMovieEditor({apiBase,value,genres,countries,audioLanguages,subtitleOptions,onClose,onSaved}:{apiBase:string;value:CatalogMovieForm;genres:string[];countries:Row[];audioLanguages:Row[];subtitleOptions:Row[];onClose:()=>void;onSaved:(message:string)=>Promise<void>}){
+function MarketingMovieEditor({apiBase,value,genres,countries,audioLanguages,subtitleOptions,onClose,onSaved}:{apiBase:string;value:CatalogMovieForm;genres:string[];countries:Row[];audioLanguages:Row[];subtitleOptions:Row[];onClose:()=>void;onSaved:(message:string)=>Promise<void>}){ // Hàm xử lý nghiệp vụ: MarketingMovieEditor
   const [form,setForm]=useState<CatalogMovieForm>(value),[saving,setSaving]=useState(false),[error,setError]=useState('');
-  const [files,setFiles]=useState<{poster:File|null;banner:File|null;trailer:File|null}>({poster:null,banner:null,trailer:null});
-  const [previews,setPreviews]=useState<{poster:string;banner:string;trailer:string}>({poster:'',banner:'',trailer:''});
-  useEffect(()=>{setForm(old=>{if(old.status!=='coming_soon'&&old.status!=='now_showing')return old;const status=statusForReleaseDate(old.release_date);return status===old.status?old:{...old,status}})},[form.release_date,form.status]);
-  useEffect(()=>{const timer=window.setInterval(()=>setForm(old=>{if(old.status!=='coming_soon'&&old.status!=='now_showing')return old;const status=statusForReleaseDate(old.release_date);return status===old.status?old:{...old,status}}),60_000);return()=>window.clearInterval(timer)},[]);
+  const [files,setFiles]=useState<{poster:File|null;banner:File|null;trailer:File|null}>({poster:null,banner:null,trailer:null}); // State lưu trạng thái "files" hiển thị và cập nhật trên giao diện
+  const [previews,setPreviews]=useState<{poster:string;banner:string;trailer:string}>({poster:'',banner:'',trailer:''}); // State lưu trạng thái "previews" hiển thị và cập nhật trên giao diện
+  useEffect(()=>{setForm(old=>{if(old.status!=='coming_soon'&&old.status!=='now_showing')return old;const status=statusForReleaseDate(old.release_date);return status===old.status?old:{...old,status}})},[form.release_date,form.status]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+  useEffect(()=>{const timer=window.setInterval(()=>setForm(old=>{if(old.status!=='coming_soon'&&old.status!=='now_showing')return old;const status=statusForReleaseDate(old.release_date);return status===old.status?old:{...old,status}}),60_000);return()=>window.clearInterval(timer)},[]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const genreOptions=Array.from(new Set([...genres,...String(form.genre||'').split(',').map(item=>item.trim()).filter(Boolean)]));
   const formatValues=String(form.format||'').split(/\s*[,/]\s*/).map(item=>item.trim()).filter(Boolean);
   const formatOptions=Array.from(new Set([...MOVIE_FORMATS,...formatValues]));
   const update=(key:keyof CatalogMovieForm,next:any)=>setForm(old=>({...old,[key]:next}));
   const toggle=(key:'genre'|'format',item:string)=>{const current=(key==='genre'?String(form[key]).split(','):String(form[key]).split(/\s*[,/]\s*/)).map(x=>x.trim()).filter(Boolean);update(key,(current.includes(item)?current.filter(x=>x!==item):[...current,item]).join(', '))};
-  const chooseFile=(key:'poster'|'banner'|'trailer',file:File|null)=>{
+  const chooseFile=(key:'poster'|'banner'|'trailer',file:File|null)=>{ // Hàm xử lý sự kiện / nghiệp vụ: chooseFile
     if(!file)return;
     const max=key==='trailer'?250*1024*1024:15*1024*1024;
     if(file.size>max){setError(`${key==='trailer'?'Trailer':'Hình ảnh'} vượt quá ${key==='trailer'?'250 MB':'15 MB'}.`);return}
@@ -185,13 +191,13 @@ const REVIEW_SECTIONS:ReviewSection[]=[
 ];
 const publicMovieStatuses=['coming_soon','now_showing','special_showing'];
 
-function MarketingPlans({apiBase,notify,requestConfirm}:{apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}){
+function MarketingPlans({apiBase,notify,requestConfirm}:{apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}){ // Hàm xử lý nghiệp vụ: MarketingPlans
   const [plans,setPlans]=useState<Row[]>([]),[meta,setMeta]=useState<PlanMeta>({summary:{total:0,draft:0,pending:0,approved:0,revision:0},movies:[],theaters:[]}),[loading,setLoading]=useState(true);
-  const [query,setQuery]=useState(''),[status,setStatus]=useState('all'),[editing,setEditing]=useState<any|null>(null),[detail,setDetail]=useState<Row|null>(null),[saving,setSaving]=useState(false);
-  const load=useCallback(async()=>{setLoading(true);try{const p=new URLSearchParams({action:'marketing-movie-plans'});if(query)p.set('q',query);if(status!=='all')p.set('approval_status',status);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setPlans(j.data||[]);setMeta(j.meta||meta);setDetail(old=>old?(j.data||[]).find((x:Row)=>Number(x.id)===Number(old.id))||null:null)}catch(e){notify(e instanceof Error?e.message:'Không thể tải kế hoạch phim.')}finally{setLoading(false)}},[apiBase,query,status,notify]);
-  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]);
+  const [query,setQuery]=useState(''),[status,setStatus]=useState('all'),[editing,setEditing]=useState<any|null>(null),[detail,setDetail]=useState<Row|null>(null),[saving,setSaving]=useState(false); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const load=useCallback(async()=>{setLoading(true);try{const p=new URLSearchParams({action:'marketing-movie-plans'});if(query)p.set('q',query);if(status!=='all')p.set('approval_status',status);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setPlans(j.data||[]);setMeta(j.meta||meta);setDetail(old=>old?(j.data||[]).find((x:Row)=>Number(x.id)===Number(old.id))||null:null)}catch(e){notify(e instanceof Error?e.message:'Không thể tải kế hoạch phim.')}finally{setLoading(false)}},[apiBase,query,status,notify]); // Khai báo hàm xử lý "load" có cache tham chiếu
+  useEffect(()=>{const timer=setTimeout(()=>void load(),query?250:0);return()=>clearTimeout(timer)},[load,query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   const openEdit=(plan?:Row)=>setEditing(plan?{...emptyPlan(),...plan,movie_mode:plan.movie_marketing_owner_id?'new':'existing',movie_profile:{title:plan.movie_title||'',original_title:plan.original_title||'',genre:String(plan.genre||'').split(',').map((x:string)=>x.trim()).filter(Boolean),duration_minutes:Number(plan.duration_minutes||120),age_rating:plan.age_rating||'P',production_country:plan.production_country||'Việt Nam',director:plan.director||'',cast:plan.cast||'',description:plan.description||'',format:plan.format||'2D',audio_language:plan.original_language||'Tiếng Việt',subtitle:plan.localization_versions||'Không',poster_url:plan.poster_url||'',banner_url:plan.banner_url||'',trailer_url:plan.trailer_url||''},theater_ids:Array.isArray(plan.theater_ids)?plan.theater_ids.map(Number):[]}:emptyPlan());
-  const request=async(url:string,method:string,body?:any)=>{const r=await fetch(url,{method,credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);await load();return j};
+  const request=async(url:string,method:string,body?:any)=>{const r=await fetch(url,{method,credentials:'include',headers:{'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);await load();return j}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const save=async(e:FormEvent)=>{e.preventDefault();setSaving(true);try{await request(`${apiBase}?action=marketing-movie-plans${editing.id?`&id=${editing.id}`:''}`,editing.id?'PUT':'POST',editing);setEditing(null)}catch(e){notify(e instanceof Error?e.message:'Không thể lưu kế hoạch.')}finally{setSaving(false)}};
   const act=(plan:Row,operation:'submit'|'withdraw'|'delete'|'publish-movie')=>{const confirmations={
     submit:{title:'Gửi kế hoạch phê duyệt?',message:`Kế hoạch “${plan.plan_name}” sẽ được gửi đến Quản lý tổng. Bạn sẽ không thể chỉnh sửa trong thời gian chờ duyệt.`,label:'Gửi phê duyệt'},
@@ -208,8 +214,8 @@ function MarketingPlans({apiBase,notify,requestConfirm}:{apiBase:string;notify:(
   </div>;
 }
 
-function GenreMultiSelect({value,options,onChange}:{value:string[];options:string[];onChange:(genres:string[])=>void}){
-  const [open,setOpen]=useState(false),[search,setSearch]=useState('');
+function GenreMultiSelect({value,options,onChange}:{value:string[];options:string[];onChange:(genres:string[])=>void}){ // Hàm xử lý nghiệp vụ: GenreMultiSelect
+  const [open,setOpen]=useState(false),[search,setSearch]=useState(''); // State lưu trạng thái "open" hiển thị và cập nhật trên giao diện
   const selected=Array.isArray(value)?value:[];
   const available=options.filter(item=>item.toLocaleLowerCase('vi').includes(search.trim().toLocaleLowerCase('vi')));
   const toggle=(genre:string)=>onChange(selected.includes(genre)?selected.filter(item=>item!==genre):[...selected,genre]);
@@ -219,9 +225,9 @@ function GenreMultiSelect({value,options,onChange}:{value:string[];options:strin
   </div>;
 }
 
-function PlanFormModal({apiBase,form,setForm,meta,saving,onClose,onSubmit}:{apiBase:string;form:any;setForm:(v:any)=>void;meta:PlanMeta;saving:boolean;onClose:()=>void;onSubmit:(e:FormEvent)=>void}){
-  const [step,setStep]=useState(1);
-  const [mediaUploading,setMediaUploading]=useState<'poster'|'banner'|'trailer'|''>(''),[mediaMessage,setMediaMessage]=useState(''),[mediaFailed,setMediaFailed]=useState(false);
+function PlanFormModal({apiBase,form,setForm,meta,saving,onClose,onSubmit}:{apiBase:string;form:any;setForm:(v:any)=>void;meta:PlanMeta;saving:boolean;onClose:()=>void;onSubmit:(e:FormEvent)=>void}){ // Hàm xử lý nghiệp vụ: PlanFormModal
+  const [step,setStep]=useState(1); // State lưu trạng thái "step" hiển thị và cập nhật trên giao diện
+  const [mediaUploading,setMediaUploading]=useState<'poster'|'banner'|'trailer'|''>(''),[mediaMessage,setMediaMessage]=useState(''),[mediaFailed,setMediaFailed]=useState(false); // State lưu trạng thái "mediaUploading" hiển thị và cập nhật trên giao diện
   const movie=form.movie_profile||emptyMovieProfile();
   const setMovie=(patch:Record<string,any>)=>setForm({...form,movie_profile:{...movie,...patch}});
   const uploadPlanMedia=async(key:'poster'|'banner'|'trailer',file?:File)=>{
@@ -236,7 +242,7 @@ function PlanFormModal({apiBase,form,setForm,meta,saving,onClose,onSubmit}:{apiB
   const toggleTheater=(id:number)=>setForm({...form,theater_ids:form.theater_ids.includes(id)?form.theater_ids.filter((x:number)=>x!==id):[...form.theater_ids,id]});
   const selectedMovie=meta.movies.find(x=>Number(x.id)===Number(form.movie_id));
   const steps=['Thông tin phim','Media & phiên bản','Kế hoạch tháng','Phân bổ & chỉ tiêu','Quảng bá & kiểm tra'];
-  const checkStep=()=>{
+  const checkStep=()=>{ // Hàm xử lý sự kiện / nghiệp vụ: checkStep
     if(step===1){if(form.movie_mode==='existing'&&!Number(form.movie_id)){notifyField('Vui lòng chọn phim trong kho.');return false}if(form.movie_mode==='new'&&(!movie.title.trim()||!Array.isArray(movie.genre)||!movie.genre.length||Number(movie.duration_minutes)<=0||!movie.age_rating||!movie.production_country||!movie.director.trim()||!movie.description.trim())){notifyField('Vui lòng hoàn thành các trường bắt buộc của hồ sơ phim.');return false}}
     if(step===2&&(!movie.format||!movie.audio_language||!movie.subtitle||!movie.poster_url)){notifyField('Vui lòng chọn định dạng, ngôn ngữ âm thanh, phụ đề và poster phim.');return false}
     if(step===3&&(!String(form.plan_name||'').trim()||!form.expected_start_date||!form.expected_end_date||form.expected_start_date>form.expected_end_date||!Array.isArray(form.recommendation_reason_codes)||!form.recommendation_reason_codes.length||!String(form.recommendation_reason_detail||'').trim())){notifyField('Vui lòng chọn ít nhất một lý do và nhập nội dung chi tiết.');return false}
@@ -272,7 +278,7 @@ function PlanFormModal({apiBase,form,setForm,meta,saving,onClose,onSubmit}:{apiB
   </form></div>;
 }
 
-function PlanDetail({plan,onClose,review}:{plan:Row;onClose:()=>void;review?:React.ReactNode}){
+function PlanDetail({plan,onClose,review}:{plan:Row;onClose:()=>void;review?:React.ReactNode}){ // Hàm xử lý nghiệp vụ: PlanDetail
   const reviewItems=(plan.review_items||[]) as Row[];
   const theaters=String(plan.theater_names||'').split(',').map(item=>item.trim()).filter(Boolean);
   const rights=plan.release_rights_status==='verified'?'Đã xác minh':plan.release_rights_status==='not_required'?'Không yêu cầu':'Chờ xác minh';
@@ -299,12 +305,12 @@ function PlanDetail({plan,onClose,review}:{plan:Row;onClose:()=>void;review?:Rea
   </aside></div>
 }
 
-export function MarketingPlanApproval({apiBase,notify,requestConfirm}:{apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}){
+export function MarketingPlanApproval({apiBase,notify,requestConfirm}:{apiBase:string;notify:(m:string)=>void;requestConfirm:ConfirmAction}){ // Hàm xử lý nghiệp vụ: MarketingPlanApproval
   const [plans,setPlans]=useState<Row[]>([]),[meta,setMeta]=useState<PlanMeta>({summary:{total:0,draft:0,pending:0,approved:0,revision:0},movies:[],theaters:[]}),[loading,setLoading]=useState(true),[status,setStatus]=useState('pending_approval'),[query,setQuery]=useState(''),[selected,setSelected]=useState<Row|null>(null),[decision,setDecision]=useState<'approved'|'revision_requested'|null>(null),[note,setNote]=useState(''),[issues,setIssues]=useState<Record<string,string>>({}),[approvalTheaters,setApprovalTheaters]=useState<number[]>([]),[saving,setSaving]=useState(false);
-  const load=useCallback(async()=>{setLoading(true);try{const p=new URLSearchParams({action:'marketing-plan-approvals'});if(status!=='all')p.set('approval_status',status);if(query)p.set('q',query);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setPlans(j.data||[]);setMeta(j.meta||meta)}catch(e){notify(e instanceof Error?e.message:'Không thể tải hồ sơ chờ duyệt.')}finally{setLoading(false)}},[apiBase,status,query,notify]);useEffect(()=>{void load()},[load]);
+  const load=useCallback(async()=>{setLoading(true);try{const p=new URLSearchParams({action:'marketing-plan-approvals'});if(status!=='all')p.set('approval_status',status);if(query)p.set('q',query);const r=await fetch(`${apiBase}?${p}`,{credentials:'include',cache:'no-store'});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);setPlans(j.data||[]);setMeta(j.meta||meta)}catch(e){notify(e instanceof Error?e.message:'Không thể tải hồ sơ chờ duyệt.')}finally{setLoading(false)}},[apiBase,status,query,notify]);useEffect(()=>{void load()},[load]); // Khai báo hàm xử lý "load" có cache tham chiếu
   const openReview=(plan:Row)=>{setSelected(plan);setDecision(null);setNote('');setIssues({});setApprovalTheaters((plan.theater_ids||[]).map(Number))};
   const reviewItems=REVIEW_SECTIONS.flatMap(section=>section.fields.map(field=>{const issueKey=`${section.key}.${field.key}`;return issues[issueKey]!==undefined?{section_key:section.key,field_key:field.key,current_value:reviewFieldValue(selected as Row,section.key,field.key),comment:(issues[issueKey]||'').trim()}:null}).filter(Boolean));
-  const review=()=>{if(!selected||!decision){notify('Vui lòng chọn quyết định phê duyệt.');return}if(decision==='approved'&&!approvalTheaters.length){notify('Vui lòng chọn ít nhất một rạp nhận kế hoạch.');return}const emptyIssue=Object.keys(issues).find(key=>!(issues[key]||'').trim());if(decision==='revision_requested'&&emptyIssue){notify('Vui lòng nhập yêu cầu cụ thể cho tất cả hạng mục đã chọn.');return}if(decision==='revision_requested'&&!note.trim()&&!reviewItems.length){notify('Hãy ghi rõ ít nhất một hạng mục cần Marketing chỉnh sửa.');return}const approve=decision==='approved';requestConfirm(approve?`Phê duyệt và tạo ${approvalTheaters.length} phân bổ rạp trong cùng một giao dịch?`:`Phản hồi sẽ được gửi về Marketing để chỉnh sửa kế hoạch “${selected.plan_name}” và gửi duyệt lại.`,async()=>{setSaving(true);try{const r=await fetch(`${apiBase}?action=marketing-plan-approvals`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:selected.id,decision,note,theater_ids:approve?approvalTheaters:undefined,review_items:decision==='revision_requested'?reviewItems:[]})});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setSelected(null);setDecision(null);setNote('');setIssues({});setApprovalTheaters([]);await load()}catch(e){notify(e instanceof Error?e.message:'Không thể lưu quyết định.')}finally{setSaving(false)}},approve?'Phê duyệt kế hoạch phim':'Gửi yêu cầu sửa',approve?'Duyệt và phân bổ đến rạp?':'Gửi lại Marketing chỉnh sửa?')};
+  const review=()=>{if(!selected||!decision){notify('Vui lòng chọn quyết định phê duyệt.');return}if(decision==='approved'&&!approvalTheaters.length){notify('Vui lòng chọn ít nhất một rạp nhận kế hoạch.');return}const emptyIssue=Object.keys(issues).find(key=>!(issues[key]||'').trim());if(decision==='revision_requested'&&emptyIssue){notify('Vui lòng nhập yêu cầu cụ thể cho tất cả hạng mục đã chọn.');return}if(decision==='revision_requested'&&!note.trim()&&!reviewItems.length){notify('Hãy ghi rõ ít nhất một hạng mục cần Marketing chỉnh sửa.');return}const approve=decision==='approved';requestConfirm(approve?`Phê duyệt và tạo ${approvalTheaters.length} phân bổ rạp trong cùng một giao dịch?`:`Phản hồi sẽ được gửi về Marketing để chỉnh sửa kế hoạch “${selected.plan_name}” và gửi duyệt lại.`,async()=>{setSaving(true);try{const r=await fetch(`${apiBase}?action=marketing-plan-approvals`,{method:'PUT',credentials:'include',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:selected.id,decision,note,theater_ids:approve?approvalTheaters:undefined,review_items:decision==='revision_requested'?reviewItems:[]})});const j=await r.json();if(!r.ok||!j.success)throw new Error(j.message);notify(j.message);setSelected(null);setDecision(null);setNote('');setIssues({});setApprovalTheaters([]);await load()}catch(e){notify(e instanceof Error?e.message:'Không thể lưu quyết định.')}finally{setSaving(false)}},approve?'Phê duyệt kế hoạch phim':'Gửi yêu cầu sửa',approve?'Duyệt và phân bổ đến rạp?':'Gửi lại Marketing chỉnh sửa?')}; // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const summary=meta.summary||{} as any;
   return <div className="mkt-page approval-workspace">
     <section className="approval-kpis"><article className="pending"><Clock3/><span><small>Chờ xử lý</small><b>{summary.pending||0}</b><em>Cần Quản lý tổng xem xét</em></span></article><article className="approved"><CheckCircle2/><span><small>Đã duyệt</small><b>{summary.approved||0}</b><em>Đã chuyển đến Quản lý rạp</em></span></article><article className="revision"><RotateCcw/><span><small>Đã trả Marketing</small><b>{summary.revision||0}</b><em>Đang chờ cập nhật lại</em></span></article><article className="total"><ClipboardCheck/><span><small>Tổng kế hoạch</small><b>{summary.total||0}</b><em>Toàn bộ hồ sơ Marketing</em></span></article></section>
@@ -313,9 +319,9 @@ export function MarketingPlanApproval({apiBase,notify,requestConfirm}:{apiBase:s
     {selected&&<PlanDetail plan={selected} onClose={()=>setSelected(null)} review={selected.approval_status==='pending_approval'?<ApprovalDecisionPanel plan={selected} theaters={meta.theaters} approvalTheaters={approvalTheaters} setApprovalTheaters={setApprovalTheaters} decision={decision} setDecision={setDecision} issues={issues} setIssues={setIssues} note={note} setNote={setNote} saving={saving} onSubmit={review}/>:undefined}/>}</div>;
 }
 
-function ApprovalDecisionPanel({plan,theaters,approvalTheaters,setApprovalTheaters,decision,setDecision,issues,setIssues,note,setNote,saving,onSubmit}:{plan:Row;theaters:Row[];approvalTheaters:number[];setApprovalTheaters:(value:number[])=>void;decision:'approved'|'revision_requested'|null;setDecision:(value:'approved'|'revision_requested')=>void;issues:Record<string,string>;setIssues:React.Dispatch<React.SetStateAction<Record<string,string>>>;note:string;setNote:(value:string)=>void;saving:boolean;onSubmit:()=>void}){
+function ApprovalDecisionPanel({plan,theaters,approvalTheaters,setApprovalTheaters,decision,setDecision,issues,setIssues,note,setNote,saving,onSubmit}:{plan:Row;theaters:Row[];approvalTheaters:number[];setApprovalTheaters:(value:number[])=>void;decision:'approved'|'revision_requested'|null;setDecision:(value:'approved'|'revision_requested')=>void;issues:Record<string,string>;setIssues:React.Dispatch<React.SetStateAction<Record<string,string>>>;note:string;setNote:(value:string)=>void;saving:boolean;onSubmit:()=>void}){ // Hàm xử lý nghiệp vụ: ApprovalDecisionPanel
   const issueCount=Object.keys(issues).length;
-  const [activeSection,setActiveSection]=useState(REVIEW_SECTIONS[0].key);
+  const [activeSection,setActiveSection]=useState(REVIEW_SECTIONS[0].key); // State lưu trạng thái "activeSection" hiển thị và cập nhật trên giao diện
   const section=REVIEW_SECTIONS.find(item=>item.key===activeSection)||REVIEW_SECTIONS[0];
   const sectionIssueCount=(sectionKey:string)=>Object.keys(issues).filter(key=>key.startsWith(`${sectionKey}.`)).length;
   const toggleField=(sectionKey:string,fieldKey:string)=>setIssues(current=>{const issueKey=`${sectionKey}.${fieldKey}`,next={...current};if(next[issueKey]===undefined)next[issueKey]='';else delete next[issueKey];return next});

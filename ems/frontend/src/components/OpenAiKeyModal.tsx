@@ -1,6 +1,12 @@
-import React, { useState } from 'react';
-import { X, Key, CheckCircle, Info } from 'lucide-react';
-import { getStoredApiKey, setStoredApiKey } from '../services/openai';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/OpenAiKeyModal.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { X, Key, CheckCircle, Info } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { getStoredApiKey, setStoredApiKey } from '../services/openai'; // Nạp module/thành phần từ ../services/openai
 
 interface OpenAiKeyModalProps {
   isOpen: boolean;
@@ -8,12 +14,12 @@ interface OpenAiKeyModalProps {
 }
 
 export const OpenAiKeyModal: React.FC<OpenAiKeyModalProps> = ({ isOpen, onClose }) => {
-  const [apiKey, setApiKey] = useState(getStoredApiKey());
-  const [saved, setSaved] = useState(false);
+  const [apiKey, setApiKey] = useState(getStoredApiKey()); // State lưu trạng thái "apiKey" hiển thị và cập nhật trên giao diện
+  const [saved, setSaved] = useState(false); // State lưu trạng thái "saved" hiển thị và cập nhật trên giao diện
 
   if (!isOpen) return null;
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSave
     e.preventDefault();
     setStoredApiKey(apiKey);
     setSaved(true);

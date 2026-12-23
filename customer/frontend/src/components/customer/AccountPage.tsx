@@ -1,4 +1,10 @@
-import { useState, useEffect, FormEvent, useRef, useId, PointerEvent as ReactPointerEvent } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AccountPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, seats, payments
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import { useState, useEffect, FormEvent, useRef, useId, PointerEvent as ReactPointerEvent } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   User, Mail, Phone, CreditCard, Calendar, MapPin,
   Lock, Eye, EyeOff, Check, AlertCircle, ChevronRight,
@@ -6,11 +12,11 @@ import {
   CheckCircle, Tag, Sparkles, Camera, Upload, Loader2, Trash2,
   QrCode, Download, FileDown, Copy, Armchair, Popcorn, Banknote, Film
 } from 'lucide-react';
-import QRCode from 'qrcode';
-import SafeAvatar from './SafeAvatar';
-import { BookingDetail, ElectronicTicket, saveBookingReceiptPdf } from '../../lib/bookingReceiptPdf';
+import QRCode from 'qrcode'; // Nạp module/thành phần từ qrcode
+import SafeAvatar from './SafeAvatar'; // Nạp module/thành phần từ ./SafeAvatar
+import { BookingDetail, ElectronicTicket, saveBookingReceiptPdf } from '../../lib/bookingReceiptPdf'; // Nạp module/thành phần từ ../../lib/bookingReceiptPdf
 import './AccountPage.css';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 
@@ -55,9 +61,9 @@ type LoyaltyOverview={member:{level:string;points:number;lifetimePoints:number;p
 const salesChannelLabel=(channel?:string)=>channel==='POS'?'Mua trực tiếp tại quầy':channel==='ONLINE'?'Website Aurora':channel||'—';
 const paymentMethodLabel=(method?:string)=>method==='CASH'?'Tiền mặt':method==='CARD'?'Thẻ ngân hàng':method==='TRANSFER'?'Chuyển khoản':method==='QR_VNPAY'?'VNPAY QR':method||'—';
 
-function TicketQr({ticket}:{ticket:ElectronicTicket}){
-  const [src,setSrc]=useState('');
-  useEffect(()=>{let active=true;QRCode.toDataURL(ticket.qrPayload,{width:260,margin:2,errorCorrectionLevel:'M',color:{dark:'#0d1b2e',light:'#ffffff'}}).then(url=>{if(active)setSrc(url);}).catch(()=>setSrc(''));return()=>{active=false;};},[ticket.qrPayload]);
+function TicketQr({ticket}:{ticket:ElectronicTicket}){ // Hàm xử lý nghiệp vụ: TicketQr
+  const [src,setSrc]=useState(''); // State lưu trạng thái "src" hiển thị và cập nhật trên giao diện
+  useEffect(()=>{let active=true;QRCode.toDataURL(ticket.qrPayload,{width:260,margin:2,errorCorrectionLevel:'M',color:{dark:'#0d1b2e',light:'#ffffff'}}).then(url=>{if(active)setSrc(url);}).catch(()=>setSrc(''));return()=>{active=false;};},[ticket.qrPayload]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
   return <div className="booking-ticket-qr">{src?<img src={src} alt={`Mã QR vé ${ticket.code}`}/>:<span><Loader2 size={24}/></span>}<a href={src||undefined} download={`${ticket.code}.png`} aria-disabled={!src}><Download size={14}/>Lưu QR</a></div>;
 }
 
@@ -104,7 +110,7 @@ type AvatarCropMetadata = {
   outputSize: number;
 };
 
-function InputField({
+function InputField({ // Hàm xử lý nghiệp vụ: InputField
   label, value, onChange, type = 'text', placeholder = '', required = false,
   icon: Icon, disabled = false, hint, lang
 }: {
@@ -148,12 +154,12 @@ function InputField({
   );
 }
 
-function formatVietnameseDate(value: string) {
+function formatVietnameseDate(value: string) { // Hàm xử lý nghiệp vụ: formatVietnameseDate
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
 }
 
-function parseVietnameseDate(value: string) {
+function parseVietnameseDate(value: string) { // Hàm xử lý nghiệp vụ: parseVietnameseDate
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value);
   if (!match) return '';
   const day = Number(match[1]);
@@ -164,16 +170,16 @@ function parseVietnameseDate(value: string) {
   return `${match[3]}-${match[2]}-${match[1]}`;
 }
 
-function VietnameseDateField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  const [displayValue, setDisplayValue] = useState(() => formatVietnameseDate(value));
-  const [dateError, setDateError] = useState('');
+function VietnameseDateField({ value, onChange }: { value: string; onChange: (value: string) => void }) { // Hàm xử lý nghiệp vụ: VietnameseDateField
+  const [displayValue, setDisplayValue] = useState(() => formatVietnameseDate(value)); // State lưu trạng thái "displayValue" hiển thị và cập nhật trên giao diện
+  const [dateError, setDateError] = useState(''); // State lưu trạng thái "dateError" hiển thị và cập nhật trên giao diện
   const nativeDateRef = useRef<HTMLInputElement>(null);
   const today = new Date();
   const maxDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
 
-  useEffect(() => setDisplayValue(formatVietnameseDate(value)), [value]);
+  useEffect(() => setDisplayValue(formatVietnameseDate(value)), [value]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  function handleTextChange(rawValue: string) {
+  function handleTextChange(rawValue: string) { // Hàm xử lý nghiệp vụ: handleTextChange
     const digits = rawValue.replace(/\D/g, '').slice(0, 8);
     const formatted = digits.length <= 2 ? digits : digits.length <= 4 ? `${digits.slice(0, 2)}/${digits.slice(2)}` : `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
     setDisplayValue(formatted);
@@ -186,7 +192,7 @@ function VietnameseDateField({ value, onChange }: { value: string; onChange: (va
     }
   }
 
-  function openDatePicker() {
+  function openDatePicker() { // Hàm xử lý nghiệp vụ: openDatePicker
     const input = nativeDateRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
     if (input?.showPicker) input.showPicker();
     else input?.click();
@@ -210,66 +216,66 @@ function VietnameseDateField({ value, onChange }: { value: string; onChange: (va
 }
 
 /* ─── Main Component ─────────────────────────────────────── */
-export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info' }: AccountPageProps) {
-  const [activeTab, setActiveTab] = useState(initialTab);
+export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info' }: AccountPageProps) { // Hàm xử lý nghiệp vụ: AccountPage
+  const [activeTab, setActiveTab] = useState(initialTab); // State lưu trạng thái "activeTab" hiển thị và cập nhật trên giao diện
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
 
   // Form state
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [idNumber, setIdNumber] = useState('');
-  const [birthday, setBirthday] = useState('');
-  const [gender, setGender] = useState('');
-  const [city, setCity] = useState('');
-  const [district, setDistrict] = useState('');
-  const [address, setAddress] = useState('');
-  const [provinces, setProvinces] = useState<AdministrativeProvince[]>([]);
-  const [districts, setDistricts] = useState<AdministrativeDistrict[]>([]);
-  const [provincesLoading, setProvincesLoading] = useState(true);
-  const [districtsLoading, setDistrictsLoading] = useState(false);
-  const [addressCatalogError, setAddressCatalogError] = useState('');
+  const [fullName, setFullName] = useState(''); // State lưu trạng thái "fullName" hiển thị và cập nhật trên giao diện
+  const [phone, setPhone] = useState(''); // State lưu trạng thái "phone" hiển thị và cập nhật trên giao diện
+  const [idNumber, setIdNumber] = useState(''); // State lưu trạng thái "idNumber" hiển thị và cập nhật trên giao diện
+  const [birthday, setBirthday] = useState(''); // State lưu trạng thái "birthday" hiển thị và cập nhật trên giao diện
+  const [gender, setGender] = useState(''); // State lưu trạng thái "gender" hiển thị và cập nhật trên giao diện
+  const [city, setCity] = useState(''); // State lưu trạng thái "city" hiển thị và cập nhật trên giao diện
+  const [district, setDistrict] = useState(''); // State lưu trạng thái "district" hiển thị và cập nhật trên giao diện
+  const [address, setAddress] = useState(''); // State lưu trạng thái "address" hiển thị và cập nhật trên giao diện
+  const [provinces, setProvinces] = useState<AdministrativeProvince[]>([]); // State lưu trạng thái "provinces" hiển thị và cập nhật trên giao diện
+  const [districts, setDistricts] = useState<AdministrativeDistrict[]>([]); // State lưu trạng thái "districts" hiển thị và cập nhật trên giao diện
+  const [provincesLoading, setProvincesLoading] = useState(true); // State lưu trạng thái "provincesLoading" hiển thị và cập nhật trên giao diện
+  const [districtsLoading, setDistrictsLoading] = useState(false); // State lưu trạng thái "districtsLoading" hiển thị và cập nhật trên giao diện
+  const [addressCatalogError, setAddressCatalogError] = useState(''); // State lưu trạng thái "addressCatalogError" hiển thị và cập nhật trên giao diện
 
   // Password change
-  const [showPasswordForm, setShowPasswordForm] = useState(false);
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmNewPassword, setConfirmNewPassword] = useState('');
-  const [showCurrent, setShowCurrent] = useState(false);
-  const [showNew, setShowNew] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
+  const [showPasswordForm, setShowPasswordForm] = useState(false); // State lưu trạng thái "showPasswordForm" hiển thị và cập nhật trên giao diện
+  const [currentPassword, setCurrentPassword] = useState(''); // State lưu trạng thái "currentPassword" hiển thị và cập nhật trên giao diện
+  const [newPassword, setNewPassword] = useState(''); // State lưu trạng thái "newPassword" hiển thị và cập nhật trên giao diện
+  const [confirmNewPassword, setConfirmNewPassword] = useState(''); // State lưu trạng thái "confirmNewPassword" hiển thị và cập nhật trên giao diện
+  const [showCurrent, setShowCurrent] = useState(false); // State lưu trạng thái "showCurrent" hiển thị và cập nhật trên giao diện
+  const [showNew, setShowNew] = useState(false); // State lưu trạng thái "showNew" hiển thị và cập nhật trên giao diện
+  const [showConfirm, setShowConfirm] = useState(false); // State lưu trạng thái "showConfirm" hiển thị và cập nhật trên giao diện
 
   // UI feedback
-  const [saving, setSaving] = useState(false);
-  const [savingPwd, setSavingPwd] = useState(false);
-  const [successMsg, setSuccessMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
-  const [pwdSuccess, setPwdSuccess] = useState('');
-  const [pwdError, setPwdError] = useState('');
-  const [bookings, setBookings] = useState<BookingHistoryItem[]>([]);
-  const [bookingsLoading, setBookingsLoading] = useState(false);
-  const [bookingDetail,setBookingDetail]=useState<BookingDetail|null>(null);
-  const [bookingDetailLoading,setBookingDetailLoading]=useState(false);
-  const [bookingDetailError,setBookingDetailError]=useState('');
-  const [receiptExporting,setReceiptExporting]=useState(false);
-  const [receiptExportMessage,setReceiptExportMessage]=useState('');
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [savingPwd, setSavingPwd] = useState(false); // State lưu trạng thái "savingPwd" hiển thị và cập nhật trên giao diện
+  const [successMsg, setSuccessMsg] = useState(''); // State lưu trạng thái "successMsg" hiển thị và cập nhật trên giao diện
+  const [errorMsg, setErrorMsg] = useState(''); // State lưu trạng thái "errorMsg" hiển thị và cập nhật trên giao diện
+  const [pwdSuccess, setPwdSuccess] = useState(''); // State lưu trạng thái "pwdSuccess" hiển thị và cập nhật trên giao diện
+  const [pwdError, setPwdError] = useState(''); // State lưu trạng thái "pwdError" hiển thị và cập nhật trên giao diện
+  const [bookings, setBookings] = useState<BookingHistoryItem[]>([]); // State lưu trạng thái "bookings" hiển thị và cập nhật trên giao diện
+  const [bookingsLoading, setBookingsLoading] = useState(false); // State lưu trạng thái "bookingsLoading" hiển thị và cập nhật trên giao diện
+  const [bookingDetail,setBookingDetail]=useState<BookingDetail|null>(null); // State lưu trạng thái "bookingDetail" hiển thị và cập nhật trên giao diện
+  const [bookingDetailLoading,setBookingDetailLoading]=useState(false); // State lưu trạng thái "bookingDetailLoading" hiển thị và cập nhật trên giao diện
+  const [bookingDetailError,setBookingDetailError]=useState(''); // State lưu trạng thái "bookingDetailError" hiển thị và cập nhật trên giao diện
+  const [receiptExporting,setReceiptExporting]=useState(false); // State lưu trạng thái "receiptExporting" hiển thị và cập nhật trên giao diện
+  const [receiptExportMessage,setReceiptExportMessage]=useState(''); // State lưu trạng thái "receiptExportMessage" hiển thị và cập nhật trên giao diện
   const [membershipCard, setMembershipCard] = useState<MembershipCard | null>(null);
-  const [membershipLoading, setMembershipLoading] = useState(false);
+  const [membershipLoading, setMembershipLoading] = useState(false); // State lưu trạng thái "membershipLoading" hiển thị và cập nhật trên giao diện
   const [loyaltyOverview,setLoyaltyOverview]=useState<LoyaltyOverview>({member:null,history:[]});
-  const [loyaltyLoading,setLoyaltyLoading]=useState(false);
-  const [voucherCode, setVoucherCode] = useState('');
-  const [avatarUploading, setAvatarUploading] = useState(false);
-  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false);
-  const [avatarDeleteConfirmOpen, setAvatarDeleteConfirmOpen] = useState(false);
+  const [loyaltyLoading,setLoyaltyLoading]=useState(false); // State lưu trạng thái "loyaltyLoading" hiển thị và cập nhật trên giao diện
+  const [voucherCode, setVoucherCode] = useState(''); // State lưu trạng thái "voucherCode" hiển thị và cập nhật trên giao diện
+  const [avatarUploading, setAvatarUploading] = useState(false); // State lưu trạng thái "avatarUploading" hiển thị và cập nhật trên giao diện
+  const [avatarPreviewOpen, setAvatarPreviewOpen] = useState(false); // State lưu trạng thái "avatarPreviewOpen" hiển thị và cập nhật trên giao diện
+  const [avatarDeleteConfirmOpen, setAvatarDeleteConfirmOpen] = useState(false); // State lưu trạng thái "avatarDeleteConfirmOpen" hiển thị và cập nhật trên giao diện
   const [avatarCropFile, setAvatarCropFile] = useState<File | null>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => setActiveTab(initialTab), [initialTab]);
+  useEffect(() => setActiveTab(initialTab), [initialTab]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!avatarPreviewOpen && !avatarDeleteConfirmOpen && !avatarCropFile) return;
     const previousOverflow = document.body.style.overflow;
-    const closeOnEscape = (event: KeyboardEvent) => {
+    const closeOnEscape = (event: KeyboardEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: closeOnEscape
       if (event.key !== 'Escape') return;
       setAvatarDeleteConfirmOpen(false);
       if (!avatarUploading) {
@@ -285,7 +291,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     };
   }, [avatarPreviewOpen, avatarDeleteConfirmOpen, avatarCropFile, avatarUploading]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setLoading(true);
     fetch(`${API_URL}?action=profile`, { credentials: 'include' })
       .then(r => r.json())
@@ -307,7 +313,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
       .finally(() => setLoading(false));
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let cancelled = false;
     setProvincesLoading(true);
     setAddressCatalogError('');
@@ -327,7 +333,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     return () => { cancelled = true; };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const selectedProvince = provinces.find(province =>
       province.name === city || province.fullName === city || province.aliases?.includes(city)
     );
@@ -364,7 +370,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     return () => { cancelled = true; };
   }, [city, provinces]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (activeTab !== 'history') return;
     setBookingsLoading(true);
     fetch(`${API_URL}?action=booking_history`, { credentials: 'include' })
@@ -374,20 +380,20 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
       .finally(() => setBookingsLoading(false));
   }, [activeTab]);
 
-  useEffect(()=>{
+  useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if(activeTab!=='points')return;let active=true;setLoyaltyLoading(true);
-    fetch(`${API_URL}?action=membership_overview&_=${Date.now()}`,{credentials:'include',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.message||'Không thể tải điểm thưởng.');return data;}).then(data=>{if(active)setLoyaltyOverview({member:data.member||null,history:data.history||[]});}).catch(()=>{if(active)setLoyaltyOverview({member:null,history:[]});}).finally(()=>{if(active)setLoyaltyLoading(false)});
+    fetch(`${API_URL}?action=membership_overview&_=${Date.now()}`,{credentials:'include',cache:'no-store'}).then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.message||'Không thể tải điểm thưởng.');return data;}).then(data=>{if(active)setLoyaltyOverview({member:data.member||null,history:data.history||[]});}).catch(()=>{if(active)setLoyaltyOverview({member:null,history:[]});}).finally(()=>{if(active)setLoyaltyLoading(false)}); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     return()=>{active=false};
   },[activeTab]);
 
-  useEffect(()=>{if(!bookingDetail&&!bookingDetailLoading)return;const previous=document.body.style.overflow;const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!bookingDetailLoading)setBookingDetail(null);};document.body.style.overflow='hidden';document.addEventListener('keydown',onKey);return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',onKey);};},[bookingDetail,bookingDetailLoading]);
+  useEffect(()=>{if(!bookingDetail&&!bookingDetailLoading)return;const previous=document.body.style.overflow;const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'&&!bookingDetailLoading)setBookingDetail(null);};document.body.style.overflow='hidden';document.addEventListener('keydown',onKey);return()=>{document.body.style.overflow=previous;document.removeEventListener('keydown',onKey);};},[bookingDetail,bookingDetailLoading]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
-  async function openBookingDetail(bookingId:number){
+  async function openBookingDetail(bookingId:number){ // Hàm xử lý nghiệp vụ: openBookingDetail
     setBookingDetailError('');setReceiptExportMessage('');setBookingDetailLoading(true);
     try{const response=await fetch(`${API_URL}?action=booking_detail&id=${bookingId}`,{credentials:'include',cache:'no-store'});const data=await response.json();if(!response.ok||!data.booking)throw new Error(data.message||'Không thể tải chi tiết đơn hàng.');setBookingDetail(data.booking as BookingDetail);}catch(error){setBookingDetailError(error instanceof Error?error.message:'Không thể tải chi tiết đơn hàng.');setBookingDetail(null);}finally{setBookingDetailLoading(false);}
   }
 
-  async function exportBookingReceipt(){
+  async function exportBookingReceipt(){ // Hàm xử lý nghiệp vụ: exportBookingReceipt
     if(!bookingDetail||receiptExporting)return;
     setReceiptExporting(true);setReceiptExportMessage('');
     try{
@@ -399,7 +405,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     }finally{setReceiptExporting(false);}
   }
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (activeTab !== 'member') return;
     setMembershipLoading(true);
     fetch(`${API_URL}?action=membership_card`, { credentials: 'include' })
@@ -409,7 +415,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
       .finally(() => setMembershipLoading(false));
   }, [activeTab]);
 
-  async function handleSave(e: FormEvent) {
+  async function handleSave(e: FormEvent) { // Hàm xử lý nghiệp vụ: handleSave
     e.preventDefault();
     setSuccessMsg(''); setErrorMsg('');
     const cleanName = fullName.trim();
@@ -455,7 +461,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     }
   }
 
-  async function handleChangePassword(e: FormEvent) {
+  async function handleChangePassword(e: FormEvent) { // Hàm xử lý nghiệp vụ: handleChangePassword
     e.preventDefault();
     if (newPassword !== confirmNewPassword) { setPwdError('Mật khẩu mới không khớp.'); return; }
     if (newPassword.length < 6) { setPwdError('Mật khẩu mới cần ít nhất 6 ký tự.'); return; }
@@ -476,7 +482,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     finally { setSavingPwd(false); }
   }
 
-  function handleAvatarFileSelected(file?: File) {
+  function handleAvatarFileSelected(file?: File) { // Hàm xử lý nghiệp vụ: handleAvatarFileSelected
     if (!file) return;
     setErrorMsg(''); setSuccessMsg('');
     const supportedMime = ['image/jpeg', 'image/jpg', 'image/png'].includes(file.type.toLowerCase());
@@ -494,7 +500,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     setAvatarCropFile(file);
   }
 
-  async function handleAvatarUpload(file: File, crop: AvatarCropMetadata, sourceName: string) {
+  async function handleAvatarUpload(file: File, crop: AvatarCropMetadata, sourceName: string) { // Hàm xử lý nghiệp vụ: handleAvatarUpload
     setErrorMsg(''); setSuccessMsg('');
     setAvatarUploading(true);
     try {
@@ -507,7 +513,7 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
       formData.append('crop_offset_y', crop.offsetY.toFixed(4));
       formData.append('crop_zoom', crop.zoom.toFixed(4));
       formData.append('crop_output_size', String(crop.outputSize));
-      const response = await fetch(`${API_URL}?action=profile_avatar`, { method:'POST', credentials:'include', body:formData });
+      const response = await fetch(`${API_URL}?action=profile_avatar`, { method:'POST', credentials:'include', body:formData }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const responseText = await response.text();
       let data: any = {};
       try { data = responseText ? JSON.parse(responseText) : {}; }
@@ -530,12 +536,12 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
     }
   }
 
-  async function handleAvatarRemove() {
+  async function handleAvatarRemove() { // Hàm xử lý nghiệp vụ: handleAvatarRemove
     if (!avatarUrl || avatarUploading) return;
     setAvatarDeleteConfirmOpen(false);
     setAvatarUploading(true); setErrorMsg(''); setSuccessMsg('');
     try {
-      const response = await fetch(`${API_URL}?action=profile_avatar_delete`, { method: 'POST', credentials: 'include' });
+      const response = await fetch(`${API_URL}?action=profile_avatar_delete`, { method: 'POST', credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || 'Không thể xóa ảnh đại diện.');
       setProfile(current => current ? { ...current, avatarUrl: null } : current);
@@ -971,30 +977,30 @@ export default function AccountPage({ authUser, onUserUpdate, initialTab = 'info
 }
 
 /* ─── Small helper sub-components ── */
-function AvatarCropModal({ file, saving, onCancel, onConfirm }: {
+function AvatarCropModal({ file, saving, onCancel, onConfirm }: { // Hàm xử lý nghiệp vụ: AvatarCropModal
   file: File;
   saving: boolean;
   onCancel: () => void;
   onConfirm: (file: File, crop: AvatarCropMetadata, sourceName: string) => Promise<boolean>;
 }) {
   const OUTPUT_SIZE = 512;
-  const [sourceUrl, setSourceUrl] = useState('');
-  const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 });
-  const [viewportSize, setViewportSize] = useState(360);
-  const [zoom, setZoom] = useState(1);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
-  const [cropError, setCropError] = useState('');
+  const [sourceUrl, setSourceUrl] = useState(''); // State lưu trạng thái "sourceUrl" hiển thị và cập nhật trên giao diện
+  const [sourceSize, setSourceSize] = useState({ width: 0, height: 0 }); // State lưu trạng thái "sourceSize" hiển thị và cập nhật trên giao diện
+  const [viewportSize, setViewportSize] = useState(360); // State lưu trạng thái "viewportSize" hiển thị và cập nhật trên giao diện
+  const [zoom, setZoom] = useState(1); // State lưu trạng thái "zoom" hiển thị và cập nhật trên giao diện
+  const [offset, setOffset] = useState({ x: 0, y: 0 }); // State lưu trạng thái "offset" hiển thị và cập nhật trên giao diện
+  const [cropError, setCropError] = useState(''); // State lưu trạng thái "cropError" hiển thị và cập nhật trên giao diện
   const imageRef = useRef<HTMLImageElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const dragRef = useRef<{ pointerId: number; x: number; y: number; offsetX: number; offsetY: number; maxX: number; maxY: number } | null>(null);
+  const dragRef = useRef<{ pointerId: number; x: number; y: number; offsetX: number; offsetY: number; maxX: number; maxY: number } | null>(null); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "dragRef" không gây render lại
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const url = URL.createObjectURL(file);
     setSourceUrl(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const viewport = viewportRef.current;
     if (!viewport) return;
     const updateSize = () => setViewportSize(Math.max(1, viewport.getBoundingClientRect().width));
@@ -1034,7 +1040,7 @@ function AvatarCropModal({ file, saving, onCancel, onConfirm }: {
     if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
   }
 
-  async function createCroppedImage() {
+  async function createCroppedImage() { // Hàm xử lý nghiệp vụ: createCroppedImage
     const image = imageRef.current;
     if (!image || !sourceSize.width || saving) return;
     setCropError('');
@@ -1117,37 +1123,37 @@ function AvatarCropModal({ file, saving, onCancel, onConfirm }: {
   );
 }
 
-function formatMoney(value: number | string) {
+function formatMoney(value: number | string) { // Hàm xử lý nghiệp vụ: formatMoney
   return `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 }
 
-function formatShortDate(value?: string | null) {
+function formatShortDate(value?: string | null) { // Hàm xử lý nghiệp vụ: formatShortDate
   if (!value) return '—';
   const date = new Date(value.replace(' ', 'T'));
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('vi-VN');
 }
 
-function formatDateTime(value: string) {
+function formatDateTime(value: string) { // Hàm xử lý nghiệp vụ: formatDateTime
   if (!value) return 'Chưa có lịch chiếu';
   return new Date(value.replace(' ', 'T')).toLocaleString('vi-VN', { dateStyle: 'short', timeStyle: 'short' });
 }
 
-function PageHeading({ icon: Icon, title, subtitle }: { icon: any; title: string; subtitle: string }) {
+function PageHeading({ icon: Icon, title, subtitle }: { icon: any; title: string; subtitle: string }) { // Hàm xử lý nghiệp vụ: PageHeading
   return <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 24 }}>
     <div style={{ width: 42, height: 42, display: 'grid', placeItems: 'center', borderRadius: 12, background: '#fff7dd' }}><Icon size={21} color="#f4c04a" /></div>
     <div><div style={{ fontSize: 20, fontWeight: 850, color: '#0d1b2e' }}>{title}</div><div style={{ fontSize: 12.5, color: '#64748b', marginTop: 2 }}>{subtitle}</div></div>
   </div>;
 }
 
-function EmptyState({ icon, title, text, compact = false }: { icon: string; title: string; text: string; compact?: boolean }) {
+function EmptyState({ icon, title, text, compact = false }: { icon: string; title: string; text: string; compact?: boolean }) { // Hàm xử lý nghiệp vụ: EmptyState
   return <div style={{ padding: compact ? '24px 16px' : '44px 20px', textAlign: 'center', border: '1px dashed #d5dee9', borderRadius: 14, background: '#fbfdff' }}><div style={{ fontSize: compact ? 32 : 44, marginBottom: 10 }}>{icon}</div><div style={{ fontWeight: 800, fontSize: 15, color: '#0d1b2e', marginBottom: 5 }}>{title}</div><div style={{ fontSize: 13, color: '#64748b', maxWidth: 400, margin: '0 auto' }}>{text}</div></div>;
 }
 
-function LoadingState({ text }: { text: string }) {
+function LoadingState({ text }: { text: string }) { // Hàm xử lý nghiệp vụ: LoadingState
   return <div style={{ padding: '48px 0', textAlign: 'center', color: '#64748b', fontSize: 13.5 }}><Clock3 size={25} style={{ marginBottom: 10 }} /><div>{text}</div></div>;
 }
 
-function SectionTitle({ children }: { children: string }) {
+function SectionTitle({ children }: { children: string }) { // Hàm xử lý nghiệp vụ: SectionTitle
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 18 }}>
       <div style={{ width: 4, height: 18, borderRadius: 2, background: '#f4c04a' }} />
@@ -1156,7 +1162,7 @@ function SectionTitle({ children }: { children: string }) {
   );
 }
 
-function SelectField({ label, value, onChange, options, placeholder, icon: Icon, disabled = false, loading = false, hint }: {
+function SelectField({ label, value, onChange, options, placeholder, icon: Icon, disabled = false, loading = false, hint }: { // Hàm xử lý nghiệp vụ: SelectField
   label: string; value: string; onChange: (v: string) => void;
   options: { value: string; label: string }[]; placeholder: string; icon?: any;
   disabled?: boolean; loading?: boolean; hint?: string;

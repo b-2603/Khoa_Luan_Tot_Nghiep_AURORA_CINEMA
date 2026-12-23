@@ -1,8 +1,14 @@
-import React from 'react';
-import { User } from '../types';
-import { Film, Bot, LogOut, Menu, X } from 'lucide-react';
-import { logoutUser } from '../services/storage';
-import { emsAsset } from '../services/apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/Navbar.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { Film, Bot, LogOut, Menu, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { logoutUser } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { emsAsset } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 interface NavbarProps {
   currentUser: User;
@@ -21,7 +27,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onToggleSidebar,
 }) => {
 
-  const handleLogout = () => {
+  const handleLogout = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleLogout
     logoutUser();
     onUserChange(null);
   };

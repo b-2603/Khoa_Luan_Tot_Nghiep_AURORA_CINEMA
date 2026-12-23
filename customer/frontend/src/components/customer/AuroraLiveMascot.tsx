@@ -1,4 +1,10 @@
-import { CSSProperties, useEffect, useRef, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AuroraLiveMascot.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { CSSProperties, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AuroraLiveMascot.css';
 
 export type AuroraExpression = 'happy' | 'curious' | 'excited' | 'wink' | 'love' | 'surprised' | 'focused';
@@ -16,14 +22,14 @@ type Props = {
 const ASSET_ROOT = '/assets/aurora-assistant/rig';
 const MASTER_ASSET = `${ASSET_ROOT}/aurora-reference-front-crop.png`;
 
-export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wave', talking = false, interactive = false, className = '', label = 'Aurora Cinema' }: Props) {
+export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wave', talking = false, interactive = false, className = '', label = 'Aurora Cinema' }: Props) { // Hàm xử lý nghiệp vụ: AuroraLiveMascot
   const rootRef = useRef<HTMLDivElement>(null);
-  const motion = useRef({ x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 });
-  const behaviorRef = useRef(behavior);
-  const expressionRef = useRef(expression);
-  const talkingRef = useRef(talking);
-  const phaseRef = useRef(Math.random() * Math.PI * 2);
-  const [blinking, setBlinking] = useState(false);
+  const motion = useRef({ x: 0, y: 0, vx: 0, vy: 0, targetX: 0, targetY: 0 }); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "motion" không gây render lại
+  const behaviorRef = useRef(behavior); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "behaviorRef" không gây render lại
+  const expressionRef = useRef(expression); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "expressionRef" không gây render lại
+  const talkingRef = useRef(talking); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "talkingRef" không gây render lại
+  const phaseRef = useRef(Math.random() * Math.PI * 2); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "phaseRef" không gây render lại
+  const [blinking, setBlinking] = useState(false); // State lưu trạng thái "blinking" hiển thị và cập nhật trên giao diện
   const [autoExpression, setAutoExpression] = useState<AuroraExpression>(expression);
   const [autoBehavior, setAutoBehavior] = useState<AuroraBehavior>(behavior);
   const activeExpression = autoExpression;
@@ -33,14 +39,14 @@ export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wav
   expressionRef.current = activeExpression;
   talkingRef.current = talking;
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setAutoExpression(expression);
     setAutoBehavior(behavior);
     motion.current.targetX = 0;
     motion.current.targetY = 0;
   }, [expression, behavior]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const expressions: AuroraExpression[] = ['happy', 'curious', 'excited', 'love', 'surprised', 'focused'];
     const behaviors: AuroraBehavior[] = ['wave', 'announce', 'think', 'heart', 'clap', 'point'];
     let expressionIndex = Math.max(0, expressions.indexOf(expression));
@@ -54,11 +60,11 @@ export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wav
     return () => window.clearInterval(timer);
   }, [expression, behavior]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let cancelled = false;
     let blinkTimer = 0;
     let reopenTimer = 0;
-    const schedule = () => {
+    const schedule = () => { // Hàm xử lý sự kiện / nghiệp vụ: schedule
       blinkTimer = window.setTimeout(() => {
         if (cancelled) return;
         setBlinking(true);
@@ -76,10 +82,10 @@ export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wav
     };
   }, [activeExpression]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let frame = 0;
     let last = performance.now();
-    const tick = (now: number) => {
+    const tick = (now: number) => { // Hàm xử lý sự kiện / nghiệp vụ: tick
       const root = rootRef.current;
       const state = motion.current;
       const elapsed = Math.min(2, (now - last) / 16.667);
@@ -129,16 +135,16 @@ export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wav
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!interactive) return;
-    const onPointerMove = (event: PointerEvent) => {
+    const onPointerMove = (event: PointerEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: onPointerMove
       const root = rootRef.current;
       if (!root) return;
       const rect = root.getBoundingClientRect();
       motion.current.targetX = Math.max(-3.5, Math.min(3.5, (event.clientX - rect.left - rect.width / 2) / 75));
       motion.current.targetY = Math.max(-2.7, Math.min(2.7, (event.clientY - rect.top - rect.height / 2) / 80));
     };
-    const reset = () => {
+    const reset = () => { // Hàm xử lý sự kiện / nghiệp vụ: reset
       motion.current.targetX = 0;
       motion.current.targetY = 0;
     };
@@ -152,7 +158,7 @@ export default function AuroraLiveMascot({ expression = 'happy', behavior = 'wav
     };
   }, [interactive]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (interactive) return;
     let returnTimer = 0;
     const drift = window.setInterval(() => {

@@ -1,5 +1,11 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { AlertCircle, FilePlus2, Loader2, Receipt, ShieldCheck, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/TransactionCaseModal.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import { type FormEvent, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertCircle, FilePlus2, Loader2, Receipt, ShieldCheck, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './TransactionCaseModal.css';
 
 export type CaseType = 'cancel' | 'refund' | 'exception';
@@ -62,7 +68,7 @@ const paymentLabels: Record<string, string> = {
 const itemLabels: Record<string, string> = { TICKET: 'Vé', COMBO: 'Combo', MERCHANDISE: 'Hàng hóa' };
 const formatMoney = (value: number | string) => `${Number(value).toLocaleString('vi-VN')} ₫`;
 
-async function readResponse(response: Response) {
+async function readResponse(response: Response) { // Hàm xử lý nghiệp vụ: readResponse
   const result = await response.json();
   if (!response.ok || !result.success) {
     throw new Error(result.message || 'Máy chủ không thể xử lý yêu cầu.');
@@ -70,30 +76,30 @@ async function readResponse(response: Response) {
   return result;
 }
 
-export default function TransactionCaseModal({ apiBase, orderId, orderCode, onClose, onCreated }: Props) {
+export default function TransactionCaseModal({ apiBase, orderId, orderCode, onClose, onCreated }: Props) { // Hàm xử lý nghiệp vụ: TransactionCaseModal
   const dialog = useRef<HTMLDialogElement>(null);
-  const requestInFlight = useRef(false);
+  const requestInFlight = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "requestInFlight" không gây render lại
   const [detail, setDetail] = useState<OrderDetail>();
   const [type, setType] = useState<CaseType>('refund');
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [loadError, setLoadError] = useState('');
-  const [saveError, setSaveError] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [reload, setReload] = useState(0);
+  const [amount, setAmount] = useState(''); // State lưu trạng thái "amount" hiển thị và cập nhật trên giao diện
+  const [reason, setReason] = useState(''); // State lưu trạng thái "reason" hiển thị và cập nhật trên giao diện
+  const [loadError, setLoadError] = useState(''); // State lưu trạng thái "loadError" hiển thị và cập nhật trên giao diện
+  const [saveError, setSaveError] = useState(''); // State lưu trạng thái "saveError" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [reload, setReload] = useState(0); // State lưu trạng thái "reload" hiển thị và cập nhật trên giao diện
   const endpoint = `${apiBase}?action=transaction-center`;
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     setLoadError('');
     setDetail(undefined);
-    async function load() {
+    async function load() { // Hàm xử lý nghiệp vụ: load
       try {
         const response = await fetch(`${endpoint}&order_id=${orderId}`, {
           credentials: 'include', cache: 'no-store', signal: controller.signal,

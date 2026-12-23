@@ -1,5 +1,11 @@
-import { Component, ErrorInfo, ReactNode } from 'react';
-import { MessageSquareWarning, RefreshCw } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/CommunicationErrorBoundary.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { Component, ErrorInfo, ReactNode } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { MessageSquareWarning, RefreshCw } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 type Props = { children: ReactNode };
 type State = { failed: boolean };

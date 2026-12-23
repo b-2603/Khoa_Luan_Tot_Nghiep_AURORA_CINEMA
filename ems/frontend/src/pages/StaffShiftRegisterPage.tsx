@@ -1,6 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { User, WorkSchedule } from '../types';
-import { getUsers, getWorkSchedules } from '../services/storage';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/StaffShiftRegisterPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useMemo, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, WorkSchedule } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getUsers, getWorkSchedules } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
 import {
   fetchPlannerGateApi,
   fetchAvailabilitiesApi,
@@ -57,7 +63,7 @@ import {
   MapPin,
   RotateCcw,
 } from 'lucide-react';
-import { formatDateDMY } from '../utils/dateUtils';
+import { formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 interface StaffShiftRegisterPageProps {
   currentUser: User;
@@ -100,34 +106,34 @@ const sameUser = (a?: string, b?: string) =>
   Boolean(a && b) && String(a).replace('usr-', '') === String(b).replace('usr-', '');
 
 export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ currentUser, onNavigateToSchedule }) => {
-  const targetMonth = useMemo(() => shiftMonth(getMonthKey(new Date()), 1), []);
-  const [staffList, setStaffList] = useState<User[]>(() => getUsers().filter(u => u.role === 'staff'));
+  const targetMonth = useMemo(() => shiftMonth(getMonthKey(new Date()), 1), []); // Tính toán và ghi nhớ (cache) dữ liệu "targetMonth" để tối ưu tốc độ render
+  const [staffList, setStaffList] = useState<User[]>(() => getUsers().filter(u => u.role === 'staff')); // State lưu trạng thái "staffList" hiển thị và cập nhật trên giao diện
   const todayStr = toDateStr(new Date());
 
   const initial = getAvailability(currentUser, targetMonth);
-  const [weekly, setWeekly] = useState<Record<number, string[]>>(initial.availability.weekly);
-  const [blocked, setBlocked] = useState<string[]>(initial.availability.blockedDates);
-  const [isSaved, setIsSaved] = useState(initial.saved);
-  const [isInherited, setIsInherited] = useState(initial.inherited);
-  const [dirty, setDirty] = useState(false);
+  const [weekly, setWeekly] = useState<Record<number, string[]>>(initial.availability.weekly); // State lưu trạng thái "weekly" hiển thị và cập nhật trên giao diện
+  const [blocked, setBlocked] = useState<string[]>(initial.availability.blockedDates); // State lưu trạng thái "blocked" hiển thị và cập nhật trên giao diện
+  const [isSaved, setIsSaved] = useState(initial.saved); // State lưu trạng thái "isSaved" hiển thị và cập nhật trên giao diện
+  const [isInherited, setIsInherited] = useState(initial.inherited); // State lưu trạng thái "isInherited" hiển thị và cập nhật trên giao diện
+  const [dirty, setDirty] = useState(false); // State lưu trạng thái "dirty" hiển thị và cập nhật trên giao diện
 
-  const [gateStatus, setGateStatus] = useState<'open' | 'locked'>(() => {
+  const [gateStatus, setGateStatus] = useState<'open' | 'locked'>(() => { // State lưu trạng thái "gateStatus" hiển thị và cập nhật trên giao diện
     try {
-      return localStorage.getItem('aurora_ems_gate_status') === 'locked' ? 'locked' : 'open';
+      return localStorage.getItem('aurora_ems_gate_status') === 'locked' ? 'locked' : 'open'; // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     } catch {
       return 'open';
     }
   });
   const isOpen = gateStatus === 'open';
 
-  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules());
-  const [swaps, setSwaps] = useState<SwapRequest[]>(getSwapRequests());
-  const [invitations, setInvitations] = useState<SwapRequest[]>(getInvitationsFor(currentUser.id));
+  const [schedules, setSchedules] = useState<WorkSchedule[]>(getWorkSchedules()); // State lưu trạng thái "schedules" hiển thị và cập nhật trên giao diện
+  const [swaps, setSwaps] = useState<SwapRequest[]>(getSwapRequests()); // State lưu trạng thái "swaps" hiển thị và cập nhật trên giao diện
+  const [invitations, setInvitations] = useState<SwapRequest[]>(getInvitationsFor(currentUser.id)); // State lưu trạng thái "invitations" hiển thị và cập nhật trên giao diện
   const [swapTarget, setSwapTarget] = useState<WorkSchedule | null>(null);
-  const [swapReason, setSwapReason] = useState('');
-  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null);
+  const [swapReason, setSwapReason] = useState(''); // State lưu trạng thái "swapReason" hiển thị và cập nhật trên giao diện
+  const [toast, setToast] = useState<{ type: 'success' | 'info' | 'error'; text: string } | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     Promise.all([
       fetchPlannerGateApi(),
@@ -139,7 +145,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
       if (!active) return;
       if (gate) {
         setGateStatus(gate);
-        localStorage.setItem('aurora_ems_gate_status', gate);
+        localStorage.setItem('aurora_ems_gate_status', gate); // Lưu dữ liệu tạm vào localStorage trình duyệt
       }
       if (avList) {
         hydrateAvailabilitiesFromServer(avList);
@@ -164,18 +170,18 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     };
   }, [currentUser.id, targetMonth]);
 
-  const showToast = (type: 'success' | 'info' | 'error', text: string) => {
+  const showToast = (type: 'success' | 'info' | 'error', text: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToast({ type, text });
     setTimeout(() => setToast(null), 5000);
   };
 
-  const refreshSwapData = () => {
+  const refreshSwapData = () => { // Hàm xử lý sự kiện / nghiệp vụ: refreshSwapData
     setSchedules(getWorkSchedules());
     setSwaps(getSwapRequests());
     setInvitations(getInvitationsFor(currentUser.id));
   };
 
-  const guardOpen = (msg: string) => {
+  const guardOpen = (msg: string) => { // Hàm xử lý sự kiện / nghiệp vụ: guardOpen
     if (!isOpen) {
       showToast('error', msg);
       return false;
@@ -183,7 +189,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     return true;
   };
 
-  const toggleShift = (dow: number, shiftId: string) => {
+  const toggleShift = (dow: number, shiftId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleShift
     if (!guardOpen('Cổng cập nhật lịch rảnh đang khóa. Nếu bận một ngày cụ thể, hãy dùng nút "Báo bận" ở ca của bạn bên dưới.')) return;
     setWeekly(prev => {
       const list = prev[dow] || [];
@@ -193,7 +199,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     setDirty(true);
   };
 
-  const toggleWholeDay = (dow: number) => {
+  const toggleWholeDay = (dow: number) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleWholeDay
     if (!guardOpen('Cổng cập nhật lịch rảnh đang khóa.')) return;
     setWeekly(prev => {
       const all = SHIFT_DEFS.map(s => s.id);
@@ -203,7 +209,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     setDirty(true);
   };
 
-  const applyPreset = (preset: 'weekdays' | 'all' | 'clear') => {
+  const applyPreset = (preset: 'weekdays' | 'all' | 'clear') => { // Hàm xử lý sự kiện / nghiệp vụ: applyPreset
     if (!guardOpen('Cổng cập nhật lịch rảnh đang khóa.')) return;
     const all = SHIFT_DEFS.map(s => s.id);
     const next: Record<number, string[]> = {};
@@ -215,7 +221,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     setDirty(true);
   };
 
-  const toggleBlocked = (date: string) => {
+  const toggleBlocked = (date: string) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleBlocked
     if (!guardOpen('Cổng cập nhật lịch rảnh đang khóa. Hãy dùng nút "Báo bận" ở ca của bạn bên dưới.')) return;
     setBlocked(prev => (prev.includes(date) ? prev.filter(d => d !== date) : [...prev, date]));
     setDirty(true);
@@ -233,7 +239,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
   const freePct = Math.min(100, Math.round((freeDays / 7) * 100));
   const meetsMin = freeDays >= MIN_SHIFTS_PER_WEEK;
 
-  const handleSave = async () => {
+  const handleSave = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSave
     if (!meetsMin) {
       showToast('error', `Bạn cần rảnh ít nhất ${MIN_SHIFTS_PER_WEEK} ngày mỗi tuần để hệ thống xếp đủ ca. Hiện mới chọn ${freeDays} ngày.`);
       return;
@@ -255,7 +261,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
 
   const swapOf = (scheduleId: string) => swaps.find(r => r.scheduleId === scheduleId && r.status !== 'cancelled');
 
-  const submitSwap = async () => {
+  const submitSwap = async () => { // Hàm xử lý sự kiện / nghiệp vụ: submitSwap
     if (!swapTarget) return;
     if (!swapReason.trim()) {
       showToast('error', 'Vui lòng nhập lý do bận.');
@@ -273,7 +279,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     }
   };
 
-  const handleAccept = async (req: SwapRequest) => {
+  const handleAccept = async (req: SwapRequest) => { // Hàm xử lý sự kiện / nghiệp vụ: handleAccept
     const res = acceptSwap(req.id, currentUser, staffList);
     if (res.ok) {
       const updated = getSwapRequests().find(r => r.id === req.id);
@@ -292,7 +298,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     showToast(res.ok ? 'success' : 'error', res.message);
   };
 
-  const handleDecline = async (req: SwapRequest) => {
+  const handleDecline = async (req: SwapRequest) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDecline
     declineSwap(req.id, currentUser, staffList);
     const updated = getSwapRequests().find(r => r.id === req.id);
     if (updated) await upsertSwapRequestApi(updated);
@@ -300,7 +306,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     showToast('info', 'Đã từ chối lời mời nhận ca.');
   };
 
-  const handleCancelSwap = async (req: SwapRequest) => {
+  const handleCancelSwap = async (req: SwapRequest) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCancelSwap
     cancelSwap(req.id);
     const updated = getSwapRequests().find(r => r.id === req.id);
     if (updated) await upsertSwapRequestApi(updated);
@@ -308,7 +314,7 @@ export const StaffShiftRegisterPage: React.FC<StaffShiftRegisterPageProps> = ({ 
     showToast('info', 'Đã hủy yêu cầu báo bận, bạn vẫn giữ ca này.');
   };
 
-  const shiftIconOf = (shiftId: string) => {
+  const shiftIconOf = (shiftId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: shiftIconOf
     const Icon = SHIFT_META[shiftId]?.icon || Clock;
     return <Icon className="w-4 h-4" />;
   };

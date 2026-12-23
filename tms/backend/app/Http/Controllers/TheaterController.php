@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/TheaterController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: screens, seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
-class TheaterController
+class TheaterController // Lớp Controller/Service xử lý nghiệp vụ: TheaterController
 {
     private $db;
 
@@ -13,7 +19,7 @@ class TheaterController
     {
         // 1. Số phòng chiếu đang hoạt động
         $screenCount = 6;
-        $res = $this->db->query("SELECT COUNT(*) as cnt FROM tms_screens WHERE status = 'active'");
+        $res = $this->db->query("SELECT COUNT(*) as cnt FROM tms_screens WHERE status = 'active'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_screens`
         if ($res && $row = $res->fetch_assoc()) {
             $screenCount = (int)$row['cnt'];
         }
@@ -25,7 +31,7 @@ class TheaterController
             'concession_sales' => 52400000.0,
             'occupancy_rate' => 84.5
         );
-        $resRev = $this->db->query("SELECT * FROM tms_revenue_logs WHERE log_date = CURDATE() ORDER BY id DESC LIMIT 1");
+        $resRev = $this->db->query("SELECT * FROM tms_revenue_logs WHERE log_date = CURDATE() ORDER BY id DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_revenue_logs`
         if ($resRev && $rowRev = $resRev->fetch_assoc()) {
             $revenue = array(
                 'total_revenue' => (float)$rowRev['total_revenue'],
@@ -37,7 +43,7 @@ class TheaterController
 
         // 3. Nhân sự ca trực
         $staffCount = 5;
-        $resStaff = $this->db->query("SELECT COUNT(*) as cnt FROM tms_staff_shifts WHERE work_date = CURDATE()");
+        $resStaff = $this->db->query("SELECT COUNT(*) as cnt FROM tms_staff_shifts WHERE work_date = CURDATE()"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_staff_shifts`
         if ($resStaff && $rowStaff = $resStaff->fetch_assoc()) {
             $staffCount = (int)$rowStaff['cnt'];
         }
@@ -61,7 +67,7 @@ class TheaterController
     public function screens()
     {
         $screens = array();
-        $res = $this->db->query("SELECT * FROM tms_screens ORDER BY id ASC");
+        $res = $this->db->query("SELECT * FROM tms_screens ORDER BY id ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_screens`
         if ($res) {
             while ($row = $res->fetch_assoc()) {
                 $screens[] = array(

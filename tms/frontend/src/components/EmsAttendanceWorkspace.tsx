@@ -1,4 +1,10 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/EmsAttendanceWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   AlertCircle, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight,
   Clock3, LoaderCircle, RefreshCw, Search, Timer, UserCheck, UsersRound
@@ -54,14 +60,14 @@ const EMPTY_SUMMARY: AttendanceSummary = {
   total: 0, on_time: 0, late: 0, early_leave: 0, absent: 0, working: 0, completed: 0, hours_worked: 0
 };
 
-const isoDate = (date: Date) => {
+const isoDate = (date: Date) => { // Hàm xử lý sự kiện / nghiệp vụ: isoDate
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
 };
 
-const formatDate = (value: string) => {
+const formatDate = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatDate
   const [year, month, day] = value.split('-');
   return `${day}/${month}/${year}`;
 };
@@ -73,29 +79,29 @@ const STATUS_META: Record<AttendanceStatus, { label: string; className: string }
   absent: { label: 'Vắng mặt', className: 'is-absent' },
 };
 
-export default function EmsAttendanceWorkspace({ apiBase, theaterName }: Props) {
+export default function EmsAttendanceWorkspace({ apiBase, theaterName }: Props) { // Hàm xử lý nghiệp vụ: EmsAttendanceWorkspace
   const today = new Date();
   const ninetyDaysAgo = new Date(today);
   ninetyDaysAgo.setDate(today.getDate() - 90);
 
-  const [from, setFrom] = useState(isoDate(ninetyDaysAgo));
-  const [to, setTo] = useState(isoDate(today));
-  const [searchDraft, setSearchDraft] = useState('');
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState('all');
-  const [page, setPage] = useState(1);
-  const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [from, setFrom] = useState(isoDate(ninetyDaysAgo)); // State lưu trạng thái "from" hiển thị và cập nhật trên giao diện
+  const [to, setTo] = useState(isoDate(today)); // State lưu trạng thái "to" hiển thị và cập nhật trên giao diện
+  const [searchDraft, setSearchDraft] = useState(''); // State lưu trạng thái "searchDraft" hiển thị và cập nhật trên giao diện
+  const [search, setSearch] = useState(''); // State lưu trạng thái "search" hiển thị và cập nhật trên giao diện
+  const [status, setStatus] = useState('all'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [records, setRecords] = useState<AttendanceRecord[]>([]); // State lưu trạng thái "records" hiển thị và cập nhật trên giao diện
   const [summary, setSummary] = useState<AttendanceSummary>(EMPTY_SUMMARY);
-  const [pagination, setPagination] = useState({ page: 1, per_page: 25, total: 0, total_pages: 1 });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [pagination, setPagination] = useState({ page: 1, per_page: 25, total: 0, total_pages: 1 }); // State lưu trạng thái "pagination" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  const load = useCallback(async (signal?: AbortSignal) => {
+  const load = useCallback(async (signal?: AbortSignal) => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     setError('');
     try {
       const params = new URLSearchParams({ action: 'ems-attendance', from, to, status, search, page: String(page), per_page: '25' });
-      const response = await fetch(`${apiBase}?${params.toString()}`, { credentials: 'include', signal });
+      const response = await fetch(`${apiBase}?${params.toString()}`, { credentials: 'include', signal }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const payload = await response.json() as AttendanceResponse;
       if (!response.ok || !payload.success) throw new Error(payload.message || 'Không thể tải dữ liệu chấm công.');
       setRecords(Array.isArray(payload.data) ? payload.data : []);
@@ -112,19 +118,19 @@ export default function EmsAttendanceWorkspace({ apiBase, theaterName }: Props) 
     }
   }, [apiBase, from, page, search, status, to]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
 
-  const submitFilters = (event: FormEvent) => {
+  const submitFilters = (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: submitFilters
     event.preventDefault();
     setPage(1);
     setSearch(searchDraft.trim());
   };
 
-  const setStatusFilter = (value: string) => {
+  const setStatusFilter = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: setStatusFilter
     setStatus(value);
     setPage(1);
   };

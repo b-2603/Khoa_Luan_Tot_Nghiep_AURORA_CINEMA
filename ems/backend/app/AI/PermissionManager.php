@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/PermissionManager.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI;
 
 /**
  * RBAC cho AI Tools. Vai trò luôn lấy từ CSDL (bảng users), KHÔNG tin vai trò client tự khai.
  */
-class PermissionManager
+class PermissionManager // Lớp Controller/Service xử lý nghiệp vụ: PermissionManager
 {
     private const ALL = ['customer', 'staff', 'manager'];
     private const INTERNAL = ['staff', 'manager'];

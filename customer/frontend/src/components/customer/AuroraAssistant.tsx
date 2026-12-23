@@ -1,7 +1,13 @@
-import { FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Bot, Clock3, Film, MapPin, Minimize2, RotateCcw, Send, Sparkles, Tag, ThumbsDown, ThumbsUp } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/AuroraAssistant.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: bookings, showtimes, movies, theaters, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { ArrowRight, Bot, Clock3, Film, MapPin, Minimize2, RotateCcw, Send, Sparkles, Tag, ThumbsDown, ThumbsUp } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AuroraAssistant.css';
-import AuroraMascot3D, { Mascot3DPose, Mascot3DExpression, Mascot3DConfig } from './AuroraMascot3D';
+import AuroraMascot3D, { Mascot3DPose, Mascot3DExpression, Mascot3DConfig } from './AuroraMascot3D'; // Nạp module/thành phần từ ./AuroraMascot3D
 // Compatibility aliases so existing code keeps working
 type AuroraExpression = Mascot3DExpression;
 type AuroraBehavior   = Mascot3DPose;
@@ -25,7 +31,45 @@ type MovieRecommendation = {
   nextShowtimes?: Array<{ id: number; startsAt: string; price: number; screenName: string; theaterId: number; theaterName: string }>;
 };
 
-type AssistantAction = { type: string; label: string };
+type AiComboPrefill = { id: string; name: string; price: number; quantity: number };
+type AiBookingPrefill = {
+  seatLabels?: string[];
+  combos?: AiComboPrefill[];
+  comboId?: string;
+  comboName?: string;
+  comboQty?: number;
+  autoProceedToPayment?: boolean;
+};
+type AssistantAction = {
+  type: string;
+  label: string;
+  prompt?: string;
+  payload?: {
+    movie: MovieRecommendation;
+    showtime: NonNullable<MovieRecommendation['nextShowtimes']>[number];
+    seatLabels?: string[];
+    combos?: AiComboPrefill[];
+    comboId?: string;
+    comboName?: string;
+    comboQty?: number;
+    autoProceedToPayment?: boolean;
+  };
+};
+type ChatSeatItem = {
+  i?: number;
+  r: string;
+  n: number;
+  t: 'S' | 'V' | 'C';
+  a: 0 | 1;
+  p: number;
+};
+type ChatSeatMap = {
+  showtimeId: number;
+  screenName: string;
+  theaterName: string;
+  maxCol: number;
+  seats: ChatSeatItem[];
+};
 type RetryMessage = { text: string; clientMessageId: string };
 type ChatMessage = {
   id: number | string;
@@ -36,6 +80,8 @@ type ChatMessage = {
   motion?: string;
   recommendations?: MovieRecommendation[];
   actions?: AssistantAction[];
+  autoExecuteAction?: boolean;
+  seatMap?: ChatSeatMap | null;
 };
 
 type Props = {
@@ -46,7 +92,7 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   onNavigate: (destination: string) => void;
   onMovieSelect: (movie: MovieRecommendation) => void;
-  onShowtimeSelect: (movie: MovieRecommendation, showtime: NonNullable<MovieRecommendation['nextShowtimes']>[number]) => void;
+  onShowtimeSelect: (movie: MovieRecommendation, showtime: NonNullable<MovieRecommendation['nextShowtimes']>[number], prefill?: AiBookingPrefill) => void;
   page: string;
 };
 
@@ -87,45 +133,246 @@ const PAGE_EXPRESSIONS: Record<string, AuroraExpression[]> = {
 };
 const PAGE_POSES: Record<string, MascotPose> = { home: 'wave', schedule: 'advisor', movies: 'intro', theaters: 'thinking', 'ticket-prices': 'thinking', offers: 'notify', membership: 'thanks', support: 'advisor', booking: 'advisor', account: 'thanks', 'movie-detail': 'intro', 'auth-login': 'wave', 'auth-register': 'thanks', 'footer-faq': 'thinking', 'footer-booking-guide': 'advisor', 'footer-privacy': 'thinking', 'footer-terms': 'advisor' };
 
-function createClientMessageId() {
+function createClientMessageId() { // Hàm xử lý nghiệp vụ: createClientMessageId
   const cryptoWithUuid = globalThis.crypto as Crypto & { randomUUID?: () => string };
   const randomPart = cryptoWithUuid?.randomUUID?.() || Math.random().toString(36).slice(2);
   return `aurora-${Date.now()}-${randomPart}`;
 }
 
-export default function AuroraAssistant({ apiUrl, language, user, open, onOpenChange, onNavigate, onMovieSelect, onShowtimeSelect, page }: Props) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [suggestions, setSuggestions] = useState<string[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [ready, setReady] = useState(false);
-  const [error, setError] = useState('');
+function ChatSeatMapWidget({ seatMap, apiUrl, language, disabled, onConfirm }: {
+  seatMap: ChatSeatMap;
+  apiUrl: string;
+  language: Language;
+  disabled?: boolean;
+  onConfirm: (labels: string[]) => void;
+}) {
+  const [liveSeats, setLiveSeats] = useState<ChatSeatItem[]>(seatMap.seats);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [submitted, setSubmitted] = useState(false);
+  const [holding, setHolding] = useState(false);
+  const [holdError, setHoldError] = useState('');
+  const [holdLocked, setHoldLocked] = useState(false);
+
+  useEffect(() => {
+    setLiveSeats(seatMap.seats);
+  }, [seatMap.showtimeId, seatMap.seats]);
+
+  const rows = useMemo(() => {
+    const grouped = new Map<string, ChatSeatItem[]>();
+    for (const s of liveSeats) {
+      const list = grouped.get(s.r) || [];
+      list.push(s);
+      grouped.set(s.r, list);
+    }
+    return Array.from(grouped.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([rowLabel, items]) => ({
+        rowLabel,
+        items: [...items].sort((x, y) => x.n - y.n),
+      }));
+  }, [liveSeats]);
+
+  const seatLookup = useMemo(() => {
+    const map = new Map<string, ChatSeatItem>();
+    for (const s of liveSeats) map.set(`${s.r}${s.n}`, s);
+    return map;
+  }, [liveSeats]);
+
+  const availableCount = useMemo(() => liveSeats.filter(s => s.a === 1).length, [liveSeats]);
+  const selectedTotal = useMemo(() => selected.reduce((sum, lbl) => sum + (seatLookup.get(lbl)?.p || 0), 0), [selected, seatLookup]);
+  const isLocked = Boolean(disabled || submitted);
+
+  async function refreshLiveSeats() {
+    try {
+      const res = await fetch(`${apiUrl}?action=showtime_seats&showtime_id=${seatMap.showtimeId}`, { credentials: 'include', cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !Array.isArray(data.seats)) return;
+      const refreshed: ChatSeatItem[] = data.seats.map((s: any) => {
+        const sType = String(s.seat_type || 'STANDARD').toUpperCase();
+        return {
+          i: Number(s.id),
+          r: String(s.seat_row || '').toUpperCase(),
+          n: Number(s.seat_number || 0),
+          t: sType === 'VIP' ? 'V' : (sType === 'COUPLE' || sType === 'DOUBLE' ? 'C' : 'S'),
+          a: s.is_available ? 1 : 0,
+          p: Math.round(Number(s.price || 0)),
+        };
+      });
+      setLiveSeats(refreshed);
+      const availSet = new Set(refreshed.filter(x => x.a === 1).map(x => `${x.r}${x.n}`));
+      setSelected(prev => prev.filter(lbl => availSet.has(lbl)));
+    } catch { /* ignore */ }
+  }
+
+  async function toggleSeat(seat: ChatSeatItem) {
+    if (isLocked || holding || seat.a !== 1) return;
+    const label = `${seat.r}${seat.n}`;
+    const already = selected.includes(label);
+    if (!already && selected.length >= 8) {
+      setHoldError(language === 'vi' ? 'Chỉ chọn tối đa 8 ghế mỗi lần đặt.' : 'Maximum 8 seats per booking.');
+      return;
+    }
+    const nextLabels = already ? selected.filter(item => item !== label) : [...selected, label];
+    const nextSeatIds = nextLabels.map(lbl => seatLookup.get(lbl)?.i).filter((id): id is number => typeof id === 'number' && id > 0);
+    setSelected(nextLabels);
+    setHoldError('');
+
+    if (nextSeatIds.length === nextLabels.length && seatMap.showtimeId > 0) {
+      setHolding(true);
+      try {
+        const response = await fetch(`${apiUrl}?action=seat_hold`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ showtimeId: seatMap.showtimeId, seatIds: nextSeatIds }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (response.ok) {
+          setHoldLocked(nextLabels.length > 0);
+        } else if (response.status === 401) {
+          setHoldLocked(false);
+        } else {
+          setSelected(selected);
+          setHoldError(result.message || (language === 'vi' ? 'Ghế này vừa có khách khác giữ/đặt. Vui lòng chọn ghế khác.' : 'This seat was just taken. Please pick another.'));
+          await refreshLiveSeats();
+        }
+      } catch {
+        setSelected(selected);
+        setHoldError(language === 'vi' ? 'Không thể kiểm tra giữ ghế lúc này.' : 'Unable to lock seat right now.');
+      } finally {
+        setHolding(false);
+      }
+    }
+  }
+
+  function handleConfirm() {
+    if (isLocked || holding || selected.length === 0) return;
+    setSubmitted(true);
+    onConfirm(selected);
+  }
+
+  const fmtVnd = (n: number) => `${new Intl.NumberFormat('vi-VN').format(n)}đ`;
+
+  return (
+    <div className={`aurora-chat-seatmap ${isLocked ? 'is-locked' : ''}`}>
+      <div className="aurora-seatmap-head">
+        <div>
+          <strong>{seatMap.screenName}</strong>
+          <span>{seatMap.theaterName}</span>
+        </div>
+        <em>{availableCount}/{liveSeats.length} {language === 'vi' ? 'trống' : 'free'}</em>
+      </div>
+
+      <div className="aurora-seatmap-screen">
+        <div className="aurora-seatmap-screen-arc" />
+        <span>{language === 'vi' ? 'MÀN HÌNH CHIẾU' : 'CINEMA SCREEN'}</span>
+        <small>{language === 'vi' ? 'Tất cả ghế đều hướng về màn hình' : 'All seats face the screen'}</small>
+      </div>
+
+      <div className="aurora-seatmap-scroll">
+        <div className="aurora-seatmap-grid">
+          {rows.map(({ rowLabel, items }) => (
+            <div key={rowLabel} className="aurora-seatmap-row">
+              <span className="aurora-seatmap-row-label is-left">{rowLabel}</span>
+              <div className="aurora-seatmap-cells">
+                {items.map(seat => {
+                  const label = `${seat.r}${seat.n}`;
+                  const isSelected = selected.includes(label);
+                  const typeLabel = seat.t === 'V' ? 'VIP' : seat.t === 'C' ? (language === 'vi' ? 'Ghế đôi' : 'Couple') : (language === 'vi' ? 'Ghế thường' : 'Standard');
+                  return (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={isLocked || seat.a !== 1}
+                      onClick={() => toggleSeat(seat)}
+                      className={`aurora-seat-btn type-${seat.t} ${seat.a !== 1 ? 'is-taken' : ''} ${isSelected ? 'is-selected' : ''}`}
+                      title={`${label} · ${typeLabel} · ${fmtVnd(seat.p)}`}
+                      aria-label={`${label} ${typeLabel} ${seat.a === 1 ? fmtVnd(seat.p) : (language === 'vi' ? 'Đã bán' : 'Taken')}`}
+                      aria-pressed={isSelected}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+              <span className="aurora-seatmap-row-label is-right">{rowLabel}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="aurora-seatmap-legend">
+        <span><i className="swatch type-S" />{language === 'vi' ? 'Ghế thường' : 'Standard'}</span>
+        <span><i className="swatch type-V" />{language === 'vi' ? 'Ghế VIP' : 'VIP'}</span>
+        <span><i className="swatch type-C" />{language === 'vi' ? 'Ghế đôi' : 'Couple'}</span>
+        <span><i className="swatch is-selected" />{language === 'vi' ? 'Đang chọn' : 'Selected'}</span>
+        <span><i className="swatch is-taken" />{language === 'vi' ? 'Đã bán' : 'Sold'}</span>
+      </div>
+
+      {holdError && <div className="aurora-seatmap-error">{holdError}</div>}
+
+      <div className="aurora-seatmap-foot">
+        <div className="aurora-seatmap-summary">
+          {selected.length > 0 ? (
+            <>
+              <b>{language === 'vi' ? 'Đã chọn:' : 'Selected:'} {selected.join(', ')}{holdLocked ? (language === 'vi' ? ' · Đã giữ ghế' : ' · Held') : ''}</b>
+              <span>{fmtVnd(selectedTotal)}</span>
+            </>
+          ) : (
+            <small>{language === 'vi' ? 'Chạm vào ghế trên sơ đồ để chọn và giữ chỗ (tối đa 8 ghế)' : 'Tap seats to select & hold (max 8)'}</small>
+          )}
+        </div>
+        <button
+          type="button"
+          className="aurora-seatmap-confirm"
+          disabled={isLocked || holding || selected.length === 0}
+          onClick={handleConfirm}
+        >
+          {submitted
+            ? (language === 'vi' ? 'Đã xác nhận ghế ✓' : 'Seats confirmed ✓')
+            : holding
+              ? (language === 'vi' ? 'Đang khóa ghế…' : 'Locking seats…')
+              : (language === 'vi' ? 'Xác nhận ghế & Chọn Combo' : 'Confirm seats & Combo')}
+          {!submitted && !holding && <ArrowRight size={13} />}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function AuroraAssistant({ apiUrl, language, user, open, onOpenChange, onNavigate, onMovieSelect, onShowtimeSelect, page }: Props) { // Hàm xử lý nghiệp vụ: AuroraAssistant
+  const [messages, setMessages] = useState<ChatMessage[]>([]); // State lưu trạng thái "messages" hiển thị và cập nhật trên giao diện
+  const [suggestions, setSuggestions] = useState<string[]>([]); // State lưu trạng thái "suggestions" hiển thị và cập nhật trên giao diện
+  const [input, setInput] = useState(''); // State lưu trạng thái "input" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [ready, setReady] = useState(false); // State lưu trạng thái "ready" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
   const [retryMessage, setRetryMessage] = useState<RetryMessage | null>(null);
-  const [messageFeedback, setMessageFeedback] = useState<Record<string, 'helpful' | 'unhelpful'>>({});
-  const [reloadKey, setReloadKey] = useState(0);
-  const [tourOpen, setTourOpen] = useState(false);
-  const [tourStep, setTourStep] = useState(0);
+  const [messageFeedback, setMessageFeedback] = useState<Record<string, 'helpful' | 'unhelpful'>>({}); // State lưu trạng thái "messageFeedback" hiển thị và cập nhật trên giao diện
+  const [reloadKey, setReloadKey] = useState(0); // State lưu trạng thái "reloadKey" hiển thị và cập nhật trên giao diện
+  const [tourOpen, setTourOpen] = useState(false); // State lưu trạng thái "tourOpen" hiển thị và cập nhật trên giao diện
+  const [tourStep, setTourStep] = useState(0); // State lưu trạng thái "tourStep" hiển thị và cập nhật trên giao diện
   const [targetRect, setTargetRect] = useState<DOMRect | null>(null);
-  const [showTeaser, setShowTeaser] = useState(() => !localStorage.getItem('aurora-ai-teaser-seen'));
+  const [showTeaser, setShowTeaser] = useState(() => !localStorage.getItem('aurora-ai-teaser-seen')); // State lưu trạng thái "showTeaser" hiển thị và cập nhật trên giao diện
   const [mascotPose, setMascotPose] = useState<MascotPose>('wave');
   const [expression, setExpression] = useState<AuroraExpression>('happy');
   const [mascotConfig, setMascotConfig] = useState<Mascot3DConfig>({});
-  const [mascotPressed, setMascotPressed] = useState(false);
-  const [mascotDragging, setMascotDragging] = useState(false);
+  const [mascotPressed, setMascotPressed] = useState(false); // State lưu trạng thái "mascotPressed" hiển thị và cập nhật trên giao diện
+  const [mascotDragging, setMascotDragging] = useState(false); // State lưu trạng thái "mascotDragging" hiển thị và cập nhật trên giao diện
   const [mascotPosition, setMascotPosition] = useState<MascotPosition | null>(() => {
     try {
-      const stored = JSON.parse(localStorage.getItem(MASCOT_POSITION_KEY) || 'null');
+      const stored = JSON.parse(localStorage.getItem(MASCOT_POSITION_KEY) || 'null'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
       return Number.isFinite(stored?.x) && Number.isFinite(stored?.y) ? stored : null;
     } catch { return null; }
   });
   const mascotButtonRef = useRef<HTMLButtonElement>(null);
-  const mascotDrag = useRef({ active: false, moved: false, pointerId: -1, offsetX: 0, offsetY: 0, x: 0, y: 0 });
-  const suppressMascotClick = useRef(false);
+  const mascotDrag = useRef({ active: false, moved: false, pointerId: -1, offsetX: 0, offsetY: 0, x: 0, y: 0 }); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "mascotDrag" không gây render lại
+  const suppressMascotClick = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "suppressMascotClick" không gây render lại
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const poseBeforeInteraction = useRef<MascotPose>('wave');
   const expressionBeforeInteraction = useRef<AuroraExpression>('happy');
-  const requestVersion = useRef(0);
+  const requestVersion = useRef(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "requestVersion" không gây render lại
   const steps = TOUR_STEPS[language];
   const currentStep = steps[tourStep];
   const poseStatus = language === 'vi'
@@ -134,7 +381,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
 
   const starterMessages = useMemo<ChatMessage[]>(() => [{ id: 'welcome', sender: 'ASSISTANT', text: WELCOME[language] }], [language]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let cancelled = false;
     fetch(`${apiUrl}?action=mascot_config&_=${Date.now()}`, { credentials: 'include', cache: 'no-store' })
       .then(async response => response.ok ? response.json() : null)
@@ -158,7 +405,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     return () => { cancelled = true; };
   }, [apiUrl]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const version = ++requestVersion.current;
     setReady(false);
     setError('');
@@ -189,12 +436,12 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
       .finally(() => { if (version === requestVersion.current) setReady(true); });
   }, [apiUrl, language, user?.id, reloadKey]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (open || tourOpen || loading) return;
     let stopped = false;
     let timer = 0;
     let index = Math.max(0, IDLE_POSES.indexOf(mascotPose));
-    const schedule = () => {
+    const schedule = () => { // Hàm xử lý sự kiện / nghiệp vụ: schedule
       timer = window.setTimeout(() => {
         if (stopped) return;
         index = (index + 1) % IDLE_POSES.length;
@@ -206,7 +453,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     return () => { stopped = true; window.clearTimeout(timer); };
   }, [open, tourOpen, loading]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const options = PAGE_EXPRESSIONS[page] || PAGE_EXPRESSIONS.home;
     const available = options.filter(item => item !== expression);
     const pool = available.length ? available : options;
@@ -216,13 +463,13 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     logMascotEvent('POSE_VIEW', `page:${page}`, nextExpression);
   }, [page]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!open) return;
     const focusTimer = window.setTimeout(() => {
       listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
       inputRef.current?.focus();
     }, 120);
-    const closeOnEscape = (event: KeyboardEvent) => {
+    const closeOnEscape = (event: KeyboardEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: closeOnEscape
       if (event.key === 'Escape') onOpenChange(false);
     };
     window.addEventListener('keydown', closeOnEscape);
@@ -232,9 +479,9 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     };
   }, [open, messages, loading, onOpenChange]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!tourOpen || !currentStep) { setTargetRect(null); return; }
-    const update = () => {
+    const update = () => { // Hàm xử lý sự kiện / nghiệp vụ: update
       const target = document.querySelector(`[data-aurora-tour="${currentStep.key}"]`);
       setTargetRect(target instanceof HTMLElement ? target.getBoundingClientRect() : null);
     };
@@ -244,13 +491,13 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     return () => { window.removeEventListener('resize', update); window.removeEventListener('scroll', update, true); };
   }, [tourOpen, currentStep]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!tourOpen) return;
     const tourPoses: MascotPose[] = ['thinking', 'intro', 'notify', 'notify', 'thanks'];
     showPose(tourPoses[tourStep] || 'advisor');
   }, [tourOpen, tourStep]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!mascotPosition) return;
     const keepMascotVisible = () => setMascotPosition(position => position ? clampMascotPosition(position.x, position.y) : null);
     keepMascotVisible();
@@ -258,24 +505,24 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     return () => window.removeEventListener('resize', keepMascotVisible);
   }, []);
 
-  function showPose(pose: MascotPose, nextExpression: AuroraExpression = POSE_EXPRESSIONS[pose]) {
+  function showPose(pose: MascotPose, nextExpression: AuroraExpression = POSE_EXPRESSIONS[pose]) { // Hàm xử lý nghiệp vụ: showPose
     setMascotPose(pose);
     setExpression(nextExpression);
   }
 
-  function handleMascotEnter() {
+  function handleMascotEnter() { // Hàm xử lý nghiệp vụ: handleMascotEnter
     poseBeforeInteraction.current = mascotPose;
     expressionBeforeInteraction.current = expression;
     showPose('wave');
   }
 
-  function handleMascotLeave() {
+  function handleMascotLeave() { // Hàm xử lý nghiệp vụ: handleMascotLeave
     if (mascotDrag.current.active) return;
     setMascotPressed(false);
     showPose(poseBeforeInteraction.current, expressionBeforeInteraction.current);
   }
 
-  function clampMascotPosition(x: number, y: number): MascotPosition {
+  function clampMascotPosition(x: number, y: number): MascotPosition { // Hàm xử lý nghiệp vụ: clampMascotPosition
     const width = mascotButtonRef.current?.offsetWidth || 150;
     const height = mascotButtonRef.current?.offsetHeight || 160;
     const edge = 8;
@@ -311,7 +558,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     setMascotPosition(next);
     if (showTeaser) {
       setShowTeaser(false);
-      localStorage.setItem('aurora-ai-teaser-seen', '1');
+      localStorage.setItem('aurora-ai-teaser-seen', '1'); // Lưu dữ liệu tạm vào localStorage trình duyệt
     }
   }
 
@@ -322,7 +569,7 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     setMascotPressed(false);
     setMascotDragging(false);
     suppressMascotClick.current = drag.moved;
-    if (drag.moved) localStorage.setItem(MASCOT_POSITION_KEY, JSON.stringify({ x: drag.x, y: drag.y }));
+    if (drag.moved) localStorage.setItem(MASCOT_POSITION_KEY, JSON.stringify({ x: drag.x, y: drag.y })); // Lưu dữ liệu tạm vào localStorage trình duyệt
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   }
 
@@ -335,25 +582,25 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     openAssistant();
   }
 
-  function logMascotEvent(eventType: string, trigger: string, expressionOverride?: AuroraExpression) {
-    void fetch(`${apiUrl}?action=ai_mascot_event`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventType, pose: mascotPose, expression: expressionOverride || expression, trigger, engine: 'AURORA_CINEMATIC_RIG_V3' }) }).catch(() => undefined);
+  function logMascotEvent(eventType: string, trigger: string, expressionOverride?: AuroraExpression) { // Hàm xử lý nghiệp vụ: logMascotEvent
+    void fetch(`${apiUrl}?action=ai_mascot_event`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ eventType, pose: mascotPose, expression: expressionOverride || expression, trigger, engine: 'AURORA_CINEMATIC_RIG_V3' }) }).catch(() => undefined); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   }
 
-  function rateMessage(messageId: number | string, rating: 'helpful' | 'unhelpful') {
+  function rateMessage(messageId: number | string, rating: 'helpful' | 'unhelpful') { // Hàm xử lý nghiệp vụ: rateMessage
     const key=String(messageId); if(messageFeedback[key]) return;
     setMessageFeedback(previous=>({...previous,[key]:rating}));
-    void fetch(`${apiUrl}?action=ai_mascot_event`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ eventType:rating==='helpful'?'MESSAGE_HELPFUL':'MESSAGE_UNHELPFUL', pose:mascotPose, expression, trigger:`message:${key}`, engine:'AURORA_CINEMATIC_RIG_V3' }) }).catch(()=>setMessageFeedback(previous=>{const next={...previous};delete next[key];return next;}));
+    void fetch(`${apiUrl}?action=ai_mascot_event`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ eventType:rating==='helpful'?'MESSAGE_HELPFUL':'MESSAGE_UNHELPFUL', pose:mascotPose, expression, trigger:`message:${key}`, engine:'AURORA_CINEMATIC_RIG_V3' }) }).catch(()=>setMessageFeedback(previous=>{const next={...previous};delete next[key];return next;})); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   }
 
-  function openAssistant() {
+  function openAssistant() { // Hàm xử lý nghiệp vụ: openAssistant
     setShowTeaser(false);
-    localStorage.setItem('aurora-ai-teaser-seen', '1');
+    localStorage.setItem('aurora-ai-teaser-seen', '1'); // Lưu dữ liệu tạm vào localStorage trình duyệt
     showPose('advisor');
     logMascotEvent('OPEN_CHAT', 'mascot_button');
     onOpenChange(true);
   }
 
-  async function sendMessage(value: string, retry?: RetryMessage) {
+  async function sendMessage(value: string, retry?: RetryMessage) { // Hàm xử lý nghiệp vụ: sendMessage
     const message = value.trim();
     if (!message || loading) return;
     const clientMessageId = retry?.clientMessageId || createClientMessageId();
@@ -371,6 +618,12 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
       if (!response.ok) throw new Error(data.message || (language === 'vi' ? 'Aurora chưa thể trả lời.' : 'Aurora cannot reply right now.'));
       setMessages(previous => [...previous, data.message]);
       showPose((data.message.pose || 'advisor') as MascotPose);
+      if (data.message?.autoExecuteAction && Array.isArray(data.message?.actions)) {
+        const payAction = data.message.actions.find((a: AssistantAction) => a.type === 'CONFIRM_AND_PAY' && a.payload?.movie && a.payload?.showtime);
+        if (payAction) {
+          window.setTimeout(() => runAction(payAction), 850);
+        }
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Assistant unavailable';
       setError(message);
@@ -381,11 +634,11 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
 
   function submit(event: FormEvent) { event.preventDefault(); void sendMessage(input); }
 
-  async function resetConversation() {
+  async function resetConversation() { // Hàm xử lý nghiệp vụ: resetConversation
     if (loading) return;
     setLoading(true); setError('');
     try {
-      const response = await fetch(`${apiUrl}?action=ai_assistant`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ operation:'RESET', language }) });
+      const response = await fetch(`${apiUrl}?action=ai_assistant`, { method:'POST', credentials:'include', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ operation:'RESET', language }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const data = await response.json();
       if (!response.ok || !data.success) throw new Error(data.message || (language === 'vi' ? 'Không thể tạo cuộc trò chuyện mới.' : 'Could not start a new conversation.'));
       setMessages(starterMessages); setInput(''); setRetryMessage(null); setSuggestions(language === 'vi' ? ['Giới thiệu phim đang hot','Lịch chiếu sắp tới','Danh sách rạp Aurora','Kiểm tra mã đặt vé'] : ['Popular movies','Upcoming showtimes','Aurora cinema locations','Check booking code']);
@@ -394,24 +647,41 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
     finally { setLoading(false); }
   }
 
-  function runAction(type: string) {
-    logMascotEvent('RUN_ACTION', type);
+  function runAction(action: AssistantAction) { // Hàm xử lý nghiệp vụ: runAction
+    logMascotEvent('RUN_ACTION', action.type);
+    if (action.type === 'SEND_PROMPT' && action.prompt) {
+      void sendMessage(action.prompt);
+      return;
+    }
+    if ((action.type === 'PREFILL_BOOKING' || action.type === 'CONFIRM_AND_PAY') && action.payload?.movie && action.payload?.showtime) {
+      showPose('thanks');
+      onShowtimeSelect(action.payload.movie, action.payload.showtime, {
+        seatLabels: action.payload.seatLabels,
+        combos: action.payload.combos,
+        comboId: action.payload.comboId,
+        comboName: action.payload.comboName,
+        comboQty: action.payload.comboQty,
+        autoProceedToPayment: action.type === 'CONFIRM_AND_PAY' || Boolean(action.payload.autoProceedToPayment),
+      });
+      onOpenChange(false);
+      return;
+    }
     onOpenChange(false);
     const map: Record<string, string> = {
       OPEN_MOVIES: 'movies', OPEN_SCHEDULE: 'schedule', OPEN_PRICES: 'ticket-prices',
       OPEN_OFFERS: 'offers', OPEN_MEMBERSHIP: 'membership', OPEN_SUPPORT: 'support',
       OPEN_THEATERS: 'theaters', OPEN_BOOKINGS: 'bookings',
     };
-    if (map[type]) onNavigate(map[type]);
+    if (map[action.type]) onNavigate(map[action.type]);
   }
 
-  async function saveTour(operation: 'STEP' | 'COMPLETE' | 'SKIP', step: number, key: string) {
+  async function saveTour(operation: 'STEP' | 'COMPLETE' | 'SKIP', step: number, key: string) { // Hàm xử lý nghiệp vụ: saveTour
     try {
-      await fetch(`${apiUrl}?action=ai_onboarding`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, step, stepKey: key }) });
+      await fetch(`${apiUrl}?action=ai_onboarding`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ operation, step, stepKey: key }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     } catch { /* Progress can be retried on the next step. */ }
   }
 
-  function nextTourStep() {
+  function nextTourStep() { // Hàm xử lý nghiệp vụ: nextTourStep
     if (tourStep >= steps.length - 1) {
       setTourOpen(false); void saveTour('COMPLETE', steps.length, currentStep.key); return;
     }
@@ -420,11 +690,11 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
 
   function skipTour() { setTourOpen(false); void saveTour('SKIP', tourStep, currentStep.key); }
 
-  function selectMovie(movie: MovieRecommendation) {
+  function selectMovie(movie: MovieRecommendation) { // Hàm xử lý nghiệp vụ: selectMovie
     showPose('thanks'); logMascotEvent('OPEN_MOVIE', String(movie.id)); onMovieSelect(movie); onOpenChange(false);
   }
 
-  function selectShowtime(movie: MovieRecommendation, showtime: NonNullable<MovieRecommendation['nextShowtimes']>[number]) {
+  function selectShowtime(movie: MovieRecommendation, showtime: NonNullable<MovieRecommendation['nextShowtimes']>[number]) { // Hàm xử lý nghiệp vụ: selectShowtime
     showPose('thanks'); logMascotEvent('RUN_ACTION', `showtime:${showtime.id}`); onShowtimeSelect(movie, showtime); onOpenChange(false);
   }
 
@@ -445,11 +715,29 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
       </section>
     </div>}
 
-    <aside className={`aurora-assistant ${open ? 'is-open' : ''}`} aria-live="polite">
+    <aside
+      className={`aurora-assistant ${open ? 'is-open' : ''} ${mascotDragging ? 'is-dragging' : ''} ${!open && mascotPosition ? 'is-positioned' : ''} ${!open && mascotPosition && mascotPosition.x < window.innerWidth / 2 ? 'is-left-side' : ''}`}
+      style={!open && mascotPosition ? { left: mascotPosition.x, top: mascotPosition.y, right: 'auto', bottom: 'auto' } : undefined}
+      aria-live="polite"
+    >
       {!open && <>
         {showTeaser && <button type="button" className="aurora-assistant-teaser" onClick={openAssistant}><b>{language === 'vi' ? 'Bạn muốn xem phim gì?' : 'What would you like to watch?'}</b><span>{language === 'vi' ? 'Aurora giúp bạn chọn trong vài giây' : 'Aurora can help in seconds'}</span></button>}
         <span className="aurora-assistant-orbit star-one">✦</span><span className="aurora-assistant-orbit star-two">✦</span>
-        <button ref={mascotButtonRef} type="button" className="aurora-mascot-button" onPointerEnter={handleMascotEnter} onPointerLeave={handleMascotLeave} onClick={openAssistant} aria-label={language === 'vi' ? 'Mở trợ lý Aurora' : 'Open Aurora assistant'} aria-expanded={open} aria-controls="aurora-ai-panel">
+        <button
+          ref={mascotButtonRef}
+          type="button"
+          className={`aurora-mascot-button ${mascotPressed ? 'is-pressed' : ''}`}
+          onPointerEnter={handleMascotEnter}
+          onPointerLeave={handleMascotLeave}
+          onPointerDown={handleMascotPointerDown}
+          onPointerMove={handleMascotPointerMove}
+          onPointerUp={finishMascotDrag}
+          onPointerCancel={finishMascotDrag}
+          onClick={handleMascotClick}
+          aria-label={language === 'vi' ? 'Mở trợ lý Aurora (kéo để di chuyển)' : 'Open Aurora assistant (drag to move)'}
+          aria-expanded={open}
+          aria-controls="aurora-ai-panel"
+        >
           <span className="aurora-online-dot" />
           <span className="aurora-mascot-stage"><AuroraMascot3D expression={expression} pose={POSE_MOTIONS[mascotPose]} talking={loading} interactive size={MASCOT_3D_SIZE_BUTTON} config={mascotConfig} /></span>
           <span className="aurora-pose-status">{poseStatus}</span>
@@ -465,16 +753,25 @@ export default function AuroraAssistant({ apiUrl, language, user, open, onOpenCh
         <div className="aurora-chat-trust"><Bot size={13} /><span>{language === 'vi' ? 'Gợi ý dựa trên phim và suất chiếu đang mở bán' : 'Suggestions use movies and showtimes currently on sale'}</span></div>
         <div className="aurora-chat-messages" ref={listRef} aria-live="polite" aria-busy={loading}>
           {!ready && <div className="aurora-chat-loading-state"><span /><p>{language === 'vi' ? 'Aurora đang kiểm tra lịch chiếu…' : 'Aurora is checking showtimes…'}</p></div>}
-          {ready && messages.map(message => <div key={message.id} className={`aurora-message-row ${message.sender === 'USER' ? 'user' : 'assistant'}`}>
+          {ready && messages.map((message, messageIndex) => <div key={message.id} className={`aurora-message-row ${message.sender === 'USER' ? 'user' : 'assistant'}`}>
             {message.sender === 'ASSISTANT' && <div className="aurora-message-mark">✦</div>}
             <div className="aurora-message-content"><div className="aurora-message-bubble">{message.text}</div>
+              {!!message.seatMap?.seats?.length && (
+                <ChatSeatMapWidget
+                  seatMap={message.seatMap}
+                  apiUrl={apiUrl}
+                  language={language}
+                  disabled={loading || messageIndex < messages.length - 1}
+                  onConfirm={labels => void sendMessage(`${language === 'vi' ? 'Chọn ghế' : 'Select seats'} ${labels.join(', ')}`)}
+                />
+              )}
               {!!message.recommendations?.length && <div className="aurora-recommendations">{message.recommendations.map(movie => <article key={movie.id}>
                 <div className="aurora-rec-poster">{movie.posterUrl ? <img src={movie.posterUrl} alt="" /> : <Film size={20} />}</div>
                 <div><h3>{movie.title}</h3><p>{movie.genre || movie.format} {movie.ageRating ? <b>{movie.ageRating}</b> : null}</p><small><Clock3 size={11} /> {movie.upcomingShowtimeCount || 0} {language === 'vi' ? 'suất chiếu' : 'showtimes'} · <strong>{money(movie.minTicketPrice)}</strong></small></div>
                 <button type="button" onClick={() => selectMovie(movie)} aria-label={language === 'vi' ? `Xem ${movie.title}` : `View ${movie.title}`}><ArrowRight size={15} /></button>
                 {!!movie.nextShowtimes?.length && <div className="aurora-rec-showtimes">{movie.nextShowtimes.slice(0,3).map(showtime => <button type="button" key={showtime.id} onClick={() => selectShowtime(movie, showtime)}><span><MapPin size={10}/>{showtime.theaterName}{showtime.screenName ? ' - ' + showtime.screenName : ''}</span><b>{new Date(showtime.startsAt.replace(' ','T')).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</b><em>{money(showtime.price)}</em></button>)}</div>}
               </article>)}</div>}
-              {!!message.actions?.length && <div className="aurora-message-actions">{message.actions.map(action => <button type="button" key={action.type} onClick={() => runAction(action.type)}>{action.label}<ArrowRight size={13} /></button>)}</div>}
+              {!!message.actions?.length && <div className="aurora-message-actions">{message.actions.map((action, idx) => <button type="button" key={`${action.type}-${idx}`} onClick={() => runAction(action)}>{action.label}<ArrowRight size={13} /></button>)}</div>}
               {message.sender==='ASSISTANT' && message.id!=='welcome' && <div className="aurora-message-feedback"><span>{language==='vi'?'Câu trả lời có hữu ích?':'Was this helpful?'}</span><button type="button" className={messageFeedback[String(message.id)]==='helpful'?'active':''} disabled={!!messageFeedback[String(message.id)]} onClick={()=>rateMessage(message.id,'helpful')} aria-label={language==='vi'?'Hữu ích':'Helpful'}><ThumbsUp size={11}/></button><button type="button" className={messageFeedback[String(message.id)]==='unhelpful'?'active negative':''} disabled={!!messageFeedback[String(message.id)]} onClick={()=>rateMessage(message.id,'unhelpful')} aria-label={language==='vi'?'Chưa đúng':'Not helpful'}><ThumbsDown size={11}/></button></div>}
             </div>
           </div>)}

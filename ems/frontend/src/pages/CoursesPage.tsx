@@ -1,9 +1,15 @@
-import React, { useState, useEffect } from 'react';
-import { Certificate, Course, CourseModule, Quiz, QuizQuestion } from '../types';
-import { getCourses, getQuizzes, getCertificates, getCurrentUser, saveCertificate, saveCourse, saveQuiz } from '../services/storage';
-import { fetchCourses, fetchQuizzes, fetchLivePromotionsApi, LivePromotionItem, saveCertificateApi, saveCourseApi, saveQuizApi } from '../services/apiClient';
-import { askCinemaAiAssistant, generateAiQuizFromTopic } from '../services/openai';
-import { ModuleMiniQuiz } from '../components/ModuleMiniQuiz';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/CoursesPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Certificate, Course, CourseModule, Quiz, QuizQuestion } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getCourses, getQuizzes, getCertificates, getCurrentUser, saveCertificate, saveCourse, saveQuiz } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchCourses, fetchQuizzes, fetchLivePromotionsApi, LivePromotionItem, saveCertificateApi, saveCourseApi, saveQuizApi } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { askCinemaAiAssistant, generateAiQuizFromTopic } from '../services/openai'; // Nạp module/thành phần từ ../services/openai
+import { ModuleMiniQuiz } from '../components/ModuleMiniQuiz'; // Nạp module/thành phần từ ../components/ModuleMiniQuiz
 import { 
   BookOpen, 
   PlayCircle, 
@@ -50,7 +56,7 @@ export interface ModuleProgressRecord {
   testScore?: number;
 }
 
-function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQuestions: QuizQuestion[] = [], persistedCourseId?: string): Course {
+function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQuestions: QuizQuestion[] = [], persistedCourseId?: string): Course { // Hàm xử lý nghiệp vụ: buildPromotionTrainingCourse
   const courseId = persistedCourseId || `promo-${promotion.id}`;
   const moduleId = `promo-${promotion.id}-lesson`;
   const activeDates = [promotion.start_date, promotion.end_date].filter(Boolean).join(' đến ') || 'Theo thời hạn hiển thị trên hệ thống';
@@ -59,7 +65,7 @@ function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQue
     .filter(Boolean)
     .join('. ');
 
-  const makeQuestion = (id: string, questionText: string, options: string[], explanation: string): QuizQuestion => {
+  const makeQuestion = (id: string, questionText: string, options: string[], explanation: string): QuizQuestion => { // Hàm xử lý sự kiện / nghiệp vụ: makeQuestion
     const shift = Number(id.slice(-1)) % options.length;
     return {
       id,
@@ -88,8 +94,8 @@ function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQue
     isCtkm: true,
   };
   try {
-    const saved: Quiz[] = JSON.parse(localStorage.getItem('aurora_ems_quizzes') || '[]');
-    localStorage.setItem('aurora_ems_quizzes', JSON.stringify([...saved.filter(item => item.id !== quiz.id), quiz]));
+    const saved: Quiz[] = JSON.parse(localStorage.getItem('aurora_ems_quizzes') || '[]'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
+    localStorage.setItem('aurora_ems_quizzes', JSON.stringify([...saved.filter(item => item.id !== quiz.id), quiz])); // Lưu dữ liệu tạm vào localStorage trình duyệt
   } catch {}
 
   const module: CourseModule = {
@@ -131,39 +137,39 @@ function buildPromotionTrainingCourse(promotion: LivePromotionItem, generatedQue
 }
 
 export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) => {
-  const [courses, setCourses] = useState<Course[]>(getCourses());
+  const [courses, setCourses] = useState<Course[]>(getCourses()); // State lưu trạng thái "courses" hiển thị và cập nhật trên giao diện
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [activeModule, setActiveModule] = useState<CourseModule | null>(null);
 
   // Filter & Search states
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [selectedStatus, setSelectedStatus] = useState<'all' | 'in_progress' | 'completed'>('all');
+  const [searchTerm, setSearchTerm] = useState(''); // State lưu trạng thái "searchTerm" hiển thị và cập nhật trên giao diện
+  const [selectedCategory, setSelectedCategory] = useState<string>('all'); // State lưu trạng thái "selectedCategory" hiển thị và cập nhật trên giao diện
+  const [selectedStatus, setSelectedStatus] = useState<'all' | 'in_progress' | 'completed'>('all'); // State lưu trạng thái "selectedStatus" hiển thị và cập nhật trên giao diện
 
   // Player tabs: 'video' | 'mini_quiz' | 'exam_points' | 'handbook' | 'notes' | 'ai'
-  const [playerTab, setPlayerTab] = useState<'video' | 'mini_quiz' | 'exam_points' | 'handbook' | 'notes' | 'ai'>('video');
-  const [personalNotes, setPersonalNotes] = useState<Record<string, string>>({});
-  const [aiQuestion, setAiQuestion] = useState('');
-  const [aiChatLog, setAiChatLog] = useState<{ sender: 'user' | 'ai'; text: string }[]>([]);
-  const [isAiAnswering, setIsAiAnswering] = useState(false);
+  const [playerTab, setPlayerTab] = useState<'video' | 'mini_quiz' | 'exam_points' | 'handbook' | 'notes' | 'ai'>('video'); // State lưu trạng thái "playerTab" hiển thị và cập nhật trên giao diện
+  const [personalNotes, setPersonalNotes] = useState<Record<string, string>>({}); // State lưu trạng thái "personalNotes" hiển thị và cập nhật trên giao diện
+  const [aiQuestion, setAiQuestion] = useState(''); // State lưu trạng thái "aiQuestion" hiển thị và cập nhật trên giao diện
+  const [aiChatLog, setAiChatLog] = useState<{ sender: 'user' | 'ai'; text: string }[]>([]); // State lưu trạng thái "aiChatLog" hiển thị và cập nhật trên giao diện
+  const [isAiAnswering, setIsAiAnswering] = useState(false); // State lưu trạng thái "isAiAnswering" hiển thị và cập nhật trên giao diện
 
   // Quản lý tiến độ từng bài học (Video 50% + Test 10 câu 50% = 100%)
-  const [moduleProgressMap, setModuleProgressMap] = useState<Record<string, ModuleProgressRecord>>(() => {
+  const [moduleProgressMap, setModuleProgressMap] = useState<Record<string, ModuleProgressRecord>>(() => { // State lưu trạng thái "moduleProgressMap" hiển thị và cập nhật trên giao diện
     try {
-      const raw = localStorage.getItem('aurora_ems_module_progress');
+      const raw = localStorage.getItem('aurora_ems_module_progress'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
       return raw ? JSON.parse(raw) : {};
     } catch {
       return {};
     }
   });
 
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [livePromotions, setLivePromotions] = useState<LivePromotionItem[]>([]);
-  const [preparingPromotionId, setPreparingPromotionId] = useState<number | null>(null);
-  const [showExitConfirmModal, setShowExitConfirmModal] = useState(false);
-  const [pendingExitAction, setPendingExitAction] = useState<(() => void) | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null); // State lưu trạng thái "toastMessage" hiển thị và cập nhật trên giao diện
+  const [livePromotions, setLivePromotions] = useState<LivePromotionItem[]>([]); // State lưu trạng thái "livePromotions" hiển thị và cập nhật trên giao diện
+  const [preparingPromotionId, setPreparingPromotionId] = useState<number | null>(null); // State lưu trạng thái "preparingPromotionId" hiển thị và cập nhật trên giao diện
+  const [showExitConfirmModal, setShowExitConfirmModal] = useState(false); // State lưu trạng thái "showExitConfirmModal" hiển thị và cập nhật trên giao diện
+  const [pendingExitAction, setPendingExitAction] = useState<(() => void) | null>(null); // State lưu trạng thái "pendingExitAction" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     fetchCourses().then(data => {
       if (data && data.length > 0) setCourses(data);
     });
@@ -172,18 +178,18 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     });
 
     // Load saved notes from localStorage
-    const savedNotes = localStorage.getItem('aurora_ems_lesson_notes');
+    const savedNotes = localStorage.getItem('aurora_ems_lesson_notes'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (savedNotes) {
       try { setPersonalNotes(JSON.parse(savedNotes)); } catch {}
     }
   }, []);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const getModuleProgress = (courseId: string, moduleId: string, isModCompleted?: boolean): ModuleProgressRecord => {
+  const getModuleProgress = (courseId: string, moduleId: string, isModCompleted?: boolean): ModuleProgressRecord => { // Hàm xử lý sự kiện / nghiệp vụ: getModuleProgress
     const key = `${courseId}_${moduleId}`;
     const existing = moduleProgressMap[key];
     if (existing) return existing;
@@ -194,7 +200,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
   };
 
   // Khóa học tuần tự: Bắt buộc xem xong bài 1 mới được coi bài 2
-  const isModuleUnlocked = (idx: number): boolean => {
+  const isModuleUnlocked = (idx: number): boolean => { // Hàm xử lý sự kiện / nghiệp vụ: isModuleUnlocked
     if (idx === 0) return true; // Bài 1 luôn mở
     if (!selectedCourse) return false;
     return selectedCourse.modules.slice(0, idx).every(prevMod => {
@@ -214,7 +220,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     }
   };
 
-  const handleOpenCourse = (c: Course) => {
+  const handleOpenCourse = (c: Course) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenCourse
     setSelectedCourse(c);
     setActiveModule(c.modules[0] || null);
     setPlayerTab(c.isCtkm ? 'handbook' : 'video');
@@ -226,7 +232,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     ]);
   };
 
-  const handleOpenLivePromotion = async (promotion: LivePromotionItem) => {
+  const handleOpenLivePromotion = async (promotion: LivePromotionItem) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenLivePromotion
     setPreparingPromotionId(promotion.id);
     const courseTitle = `Hướng dẫn CTKM: ${promotion.name}`;
     try {
@@ -296,18 +302,18 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     }
   };
 
-  const handleMarkPromotionLessonRead = () => {
+  const handleMarkPromotionLessonRead = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleMarkPromotionLessonRead
     if (!selectedCourse?.isCtkm || !activeModule) return;
     const key = `${selectedCourse.id}_${activeModule.id}`;
     const current = getModuleProgress(selectedCourse.id, activeModule.id, activeModule.isCompleted);
     const updated = { ...current, videoPercent: 50, totalPercent: Math.min(100, 50 + current.testPercent) };
     const next = { ...moduleProgressMap, [key]: updated };
     setModuleProgressMap(next);
-    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(next));
+    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(next)); // Lưu dữ liệu tạm vào localStorage trình duyệt
     showToast('Đã ghi nhận bạn hoàn tất nội dung CTKM. Hãy làm bài kiểm tra để hoàn thành bài học.');
   };
 
-  const handleSelectModule = (m: CourseModule, idx: number) => {
+  const handleSelectModule = (m: CourseModule, idx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSelectModule
     if (!isModuleUnlocked(idx)) {
       showToast(`🔒 Bài học này đang bị khóa! Bạn cần xem hết Bài ${idx} và vượt qua bài test 10 câu để mở khóa bài tiếp theo.`);
       return;
@@ -318,7 +324,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     });
   };
 
-  const handleSwitchTab = (newTab: 'video' | 'mini_quiz' | 'exam_points' | 'handbook' | 'notes' | 'ai') => {
+  const handleSwitchTab = (newTab: 'video' | 'mini_quiz' | 'exam_points' | 'handbook' | 'notes' | 'ai') => { // Hàm xử lý sự kiện / nghiệp vụ: handleSwitchTab
     if (playerTab === 'mini_quiz' && newTab !== 'mini_quiz') {
       confirmExitTest(() => setPlayerTab(newTab));
     } else {
@@ -326,13 +332,13 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     }
   };
 
-  const handleCloseCourseModal = () => {
+  const handleCloseCourseModal = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCloseCourseModal
     confirmExitTest(() => {
       setSelectedCourse(null);
     });
   };
 
-  const handleUpdateVideoProgress = (newPercent: number) => {
+  const handleUpdateVideoProgress = (newPercent: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleUpdateVideoProgress
     if (!selectedCourse || !activeModule) return;
     const key = `${selectedCourse.id}_${activeModule.id}`;
     const curr = getModuleProgress(selectedCourse.id, activeModule.id, activeModule.isCompleted);
@@ -349,14 +355,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
 
     const newMap = { ...moduleProgressMap, [key]: updatedRec };
     setModuleProgressMap(newMap);
-    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(newMap));
+    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(newMap)); // Lưu dữ liệu tạm vào localStorage trình duyệt
 
     if (updatedVideo >= 50 && curr.videoPercent < 50) {
       showToast('✓ Bạn đã xem xong Video (50%)! Hãy làm bài test 10 câu để hoàn thành 100% bài học.');
     }
   };
 
-  const handlePassModule = (courseId: string, modId: string, testScore: number, totalQuestions: number) => {
+  const handlePassModule = (courseId: string, modId: string, testScore: number, totalQuestions: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handlePassModule
     const key = `${courseId}_${modId}`;
     const updatedRec: ModuleProgressRecord = {
       videoPercent: 50,
@@ -368,7 +374,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
 
     const newMap = { ...moduleProgressMap, [key]: updatedRec };
     setModuleProgressMap(newMap);
-    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(newMap));
+    localStorage.setItem('aurora_ems_module_progress', JSON.stringify(newMap)); // Lưu dữ liệu tạm vào localStorage trình duyệt
 
     // Cập nhật trạng thái module trong course
     handleMarkModuleComplete(modId);
@@ -397,7 +403,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     }
   };
 
-  const handleMarkModuleComplete = (modId: string) => {
+  const handleMarkModuleComplete = (modId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleMarkModuleComplete
     if (!selectedCourse) return;
     const updatedModules = selectedCourse.modules.map(m => 
       m.id === modId ? { ...m, isCompleted: true } : m
@@ -408,14 +414,14 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({ onNavigateToQuiz }) =>
     setCourses(prev => prev.map(c => c.id === updatedCourse.id ? updatedCourse : c));
   };
 
-  const handleSaveNote = (text: string) => {
+  const handleSaveNote = (text: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveNote
     if (!activeModule) return;
     const updated = { ...personalNotes, [activeModule.id]: text };
     setPersonalNotes(updated);
-    localStorage.setItem('aurora_ems_lesson_notes', JSON.stringify(updated));
+    localStorage.setItem('aurora_ems_lesson_notes', JSON.stringify(updated)); // Lưu dữ liệu tạm vào localStorage trình duyệt
   };
 
-  const handleAskAi = async () => {
+  const handleAskAi = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleAskAi
     if (!aiQuestion.trim() || !selectedCourse) return;
     const q = aiQuestion.trim();
     setAiQuestion('');

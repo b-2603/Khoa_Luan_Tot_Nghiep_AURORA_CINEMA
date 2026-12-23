@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { Role } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/Sidebar.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Role } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import { 
   BookOpen, 
   FileCheck, 
@@ -19,8 +25,8 @@ import {
   X
 } from 'lucide-react';
 
-import { getAttendanceExceptions, getCurrentUser, getShiftReminders } from '../services/storage';
-import { fetchCommunicationContacts } from '../services/apiClient';
+import { getAttendanceExceptions, getCurrentUser, getShiftReminders } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchCommunicationContacts } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 export type NavTab = 
   | 'dashboard'
@@ -66,10 +72,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ).length;
   const currentUser = getCurrentUser();
   const hasShiftReminder = userRole === 'staff' && currentUser ? getShiftReminders(currentUser.id).length > 0 : false;
-  const [unreadChatCount, setUnreadChatCount] = useState<number>(0);
+  const [unreadChatCount, setUnreadChatCount] = useState<number>(0); // State lưu trạng thái "unreadChatCount" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
-    const syncUnread = async () => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const syncUnread = async () => { // Hàm xử lý sự kiện / nghiệp vụ: syncUnread
       const u = getCurrentUser();
       if (u) {
         try {
@@ -133,6 +139,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       badge: unreadChatCount > 0 ? `${unreadChatCount} tin mới` : undefined
     },
     { id: 'manager-quiz-creator', label: 'Khóa Học & Đề Khảo Thí', icon: GraduationCap },
+    { id: 'profile', label: 'Hồ Sơ Cá Nhân', icon: UserIcon },
   ];
 
   const menu = userRole === 'manager' ? managerMenuItems : staffMenuItems;

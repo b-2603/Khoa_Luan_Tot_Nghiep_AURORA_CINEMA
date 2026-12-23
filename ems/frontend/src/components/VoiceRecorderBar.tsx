@@ -1,5 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import { LoaderCircle, Pause, Play, RotateCcw, Send, Square, Trash2 } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/VoiceRecorderBar.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { LoaderCircle, Pause, Play, RotateCcw, Send, Square, Trash2 } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 type VoiceRecorderBarProps = {
   sending?: boolean;
@@ -10,35 +16,35 @@ type VoiceRecorderBarProps = {
 
 const BAR_COUNT = 30;
 
-function formatDuration(sec: number) {
+function formatDuration(sec: number) { // Hàm xử lý nghiệp vụ: formatDuration
   const s = Math.max(0, Math.floor(sec));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
-export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onError }: VoiceRecorderBarProps) {
-  const [phase, setPhase] = useState<'recording' | 'preview'>('recording');
-  const [elapsed, setElapsed] = useState(0);
-  const [bars, setBars] = useState<number[]>(() => Array(BAR_COUNT).fill(18));
+export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onError }: VoiceRecorderBarProps) { // Hàm xử lý nghiệp vụ: VoiceRecorderBar
+  const [phase, setPhase] = useState<'recording' | 'preview'>('recording'); // State lưu trạng thái "phase" hiển thị và cập nhật trên giao diện
+  const [elapsed, setElapsed] = useState(0); // State lưu trạng thái "elapsed" hiển thị và cập nhật trên giao diện
+  const [bars, setBars] = useState<number[]>(() => Array(BAR_COUNT).fill(18)); // State lưu trạng thái "bars" hiển thị và cập nhật trên giao diện
   const [recordedFile, setRecordedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState('');
-  const [playing, setPlaying] = useState(false);
-  const [playProgress, setPlayProgress] = useState(0);
-  const [playTime, setPlayTime] = useState(0);
+  const [previewUrl, setPreviewUrl] = useState(''); // State lưu trạng thái "previewUrl" hiển thị và cập nhật trên giao diện
+  const [playing, setPlaying] = useState(false); // State lưu trạng thái "playing" hiển thị và cập nhật trên giao diện
+  const [playProgress, setPlayProgress] = useState(0); // State lưu trạng thái "playProgress" hiển thị và cập nhật trên giao diện
+  const [playTime, setPlayTime] = useState(0); // State lưu trạng thái "playTime" hiển thị và cập nhật trên giao diện
 
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const mountedRef = useRef(true);
+  const mountedRef = useRef(true); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "mountedRef" không gây render lại
   const streamRef = useRef<MediaStream | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const rafRef = useRef<number>(0);
-  const timerRef = useRef<number>(0);
-  const chunksRef = useRef<Blob[]>([]);
+  const rafRef = useRef<number>(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "rafRef" không gây render lại
+  const timerRef = useRef<number>(0); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "timerRef" không gây render lại
+  const chunksRef = useRef<Blob[]>([]); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "chunksRef" không gây render lại
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const sendAfterStopRef = useRef(false);
-  const recordedBarsRef = useRef<number[]>([]);
+  const sendAfterStopRef = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "sendAfterStopRef" không gây render lại
+  const recordedBarsRef = useRef<number[]>([]); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "recordedBarsRef" không gây render lại
 
-  const cleanupMedia = () => {
+  const cleanupMedia = () => { // Hàm xử lý sự kiện / nghiệp vụ: cleanupMedia
     window.cancelAnimationFrame(rafRef.current);
     window.clearInterval(timerRef.current);
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -49,7 +55,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     audioCtxRef.current = null;
   };
 
-  const startRecording = async () => {
+  const startRecording = async () => { // Hàm xử lý sự kiện / nghiệp vụ: startRecording
     cleanupMedia();
     if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
@@ -121,7 +127,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
         const data = new Uint8Array(analyser.frequencyBinCount);
         let lastPush = 0;
 
-        const tick = (now: number) => {
+        const tick = (now: number) => { // Hàm xử lý sự kiện / nghiệp vụ: tick
           analyser.getByteFrequencyData(data);
           let sum = 0;
           for (let i = 0; i < data.length; i++) sum += data[i];
@@ -157,7 +163,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     mountedRef.current = true;
     void startRecording();
     return () => {
@@ -174,20 +180,20 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     return () => {
       if (previewUrl) URL.revokeObjectURL(previewUrl);
     };
   }, [previewUrl]);
 
-  const stopToPreview = () => {
+  const stopToPreview = () => { // Hàm xử lý sự kiện / nghiệp vụ: stopToPreview
     if (recorderRef.current && recorderRef.current.state !== 'inactive') {
       sendAfterStopRef.current = false;
       recorderRef.current.stop();
     }
   };
 
-  const handleDiscard = () => {
+  const handleDiscard = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleDiscard
     try {
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.onstop = null;
@@ -200,7 +206,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     onCancel();
   };
 
-  const handleSend = () => {
+  const handleSend = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSend
     if (sending) return;
     if (phase === 'recording' && recorderRef.current && recorderRef.current.state !== 'inactive') {
       sendAfterStopRef.current = true;
@@ -212,7 +218,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     }
   };
 
-  const togglePlay = () => {
+  const togglePlay = () => { // Hàm xử lý sự kiện / nghiệp vụ: togglePlay
     const audio = audioRef.current;
     if (!audio) return;
     if (playing) {
@@ -223,7 +229,7 @@ export default function VoiceRecorderBar({ sending, onCancel, onSendFile, onErro
     }
   };
 
-  const seekAt = (ratio: number) => {
+  const seekAt = (ratio: number) => { // Hàm xử lý sự kiện / nghiệp vụ: seekAt
     const audio = audioRef.current;
     if (!audio || !Number.isFinite(audio.duration) || audio.duration <= 0) return;
     audio.currentTime = Math.max(0, Math.min(audio.duration, ratio * audio.duration));

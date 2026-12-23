@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Crown, Gift, History, ShieldCheck, Sparkles, Star, Ticket } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/MembershipPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: products
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { ArrowRight, Check, Crown, Gift, History, ShieldCheck, Sparkles, Star, Ticket } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './CustomerPortalPages.css';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API_URL = CUSTOMER_API_URL;
 
@@ -17,15 +23,15 @@ type Tier = { code:string; name:string; minPoints:number; color:string; benefits
 type Member = { fullName:string; cardNumber:string; level:string; points:number; lifetimePoints:number;pointValueVnd:number;redeemableValue:number;ticketRate:number;productRate:number; activatedAt:string; expiresAt:string; nextLevel:string|null; nextThreshold:number|null; pointsToNext:number };
 type PointRow = { id:number; points_change:number; balance_after:number; description:string; created_at:string;ticket_rate?:number;product_rate?:number };
 
-export default function MembershipPage({ language, user, onRegister, onOpenAccount, onOpenOffers }: Props) {
+export default function MembershipPage({ language, user, onRegister, onOpenAccount, onOpenOffers }: Props) { // Hàm xử lý nghiệp vụ: MembershipPage
   const t = (vi:string,en:string) => language === 'en' ? en : vi;
-  const [tiers,setTiers] = useState<Tier[]>([]);
-  const [member,setMember] = useState<Member|null>(null);
-  const [history,setHistory] = useState<PointRow[]>([]);
-  const [loading,setLoading] = useState(true);
-  const [error,setError] = useState('');
+  const [tiers,setTiers] = useState<Tier[]>([]); // State lưu trạng thái "tiers" hiển thị và cập nhật trên giao diện
+  const [member,setMember] = useState<Member|null>(null); // State lưu trạng thái "member" hiển thị và cập nhật trên giao diện
+  const [history,setHistory] = useState<PointRow[]>([]); // State lưu trạng thái "history" hiển thị và cập nhật trên giao diện
+  const [loading,setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error,setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  useEffect(()=>{
+  useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active=true; setLoading(true); setError('');
     fetch(`${API_URL}?action=membership_overview&_=${Date.now()}`,{credentials:'include',cache:'no-store'})
       .then(async response=>{ const data=await response.json(); if(!response.ok) throw new Error(data.message||t('Không thể tải dữ liệu thành viên.','Unable to load membership data.')); return data; })

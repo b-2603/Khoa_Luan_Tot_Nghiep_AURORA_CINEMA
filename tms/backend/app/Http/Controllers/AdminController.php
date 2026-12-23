@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AdminController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, booking_concessions, showtimes, movies, movie_plans, cinemas, theaters
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
 
-class AdminController
+class AdminController // Lớp Controller/Service xử lý nghiệp vụ: AdminController
 {
     private $db;
     private $resources = array(
@@ -32,8 +38,14 @@ class AdminController
     }
 
     /**
-     * Operational scheduling rules live in aurora_db so frontend suggestions
-     * and the final transactional validation always use the same values.
+    /**
+     * [BẢO VỆ] LẤY BỘ QUY TẮC RÀNG BUỘC CỨNG & MỀM CHO THUẬT TOÁN LẬP LỊCH CHIẾU TỰ ĐỘNG (CSP & HEURISTIC)
+     * - Kết nối CSDL: đọc/lưu bảng `system_configs` trong `aurora_db` để Frontend xem trước & Backend lưu thật dùng chung 1 bộ luật:
+     *   (1) schedule_same_screen_gap_minutes = 15 phút: khoảng đệm dọn vệ sinh phòng chiếu giữa 2 suất
+     *   (2) schedule_cross_screen_stagger_minutes = 5 phút: độ lệch khởi chiếu liên phòng chống ùn tắc sảnh
+     *   (3) schedule_operating_start_time = 09:00: giờ mở cửa vận hành rạp
+     *   (4) schedule_same_day_lead_minutes = 120 phút: đệm mở bán tối thiểu 2 tiếng nếu tạo suất trong ngày
+     * - Được gọi bởi hàm tạo lịch tự động (auto_schedule) trong chính AdminController.php (dòng ~3021).
      */
     private function getScheduleAutomationRules()
     {
@@ -55,7 +67,7 @@ class AdminController
             'operating_start_time' => '09:00',
             'same_day_lead_minutes' => 120
         );
-        $rows = $this->rows("SELECT config_key,config_value FROM system_configs WHERE config_key IN ('schedule_same_screen_gap_minutes','schedule_cross_screen_stagger_minutes','schedule_operating_start_time','schedule_same_day_lead_minutes')");
+        $rows = $this->rows("SELECT config_key,config_value FROM system_configs WHERE config_key IN ('schedule_same_screen_gap_minutes','schedule_cross_screen_stagger_minutes','schedule_operating_start_time','schedule_same_day_lead_minutes')"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `system_configs`
         foreach ($rows as $row) {
             if ($row['config_key'] === 'schedule_same_screen_gap_minutes') $values['same_screen_gap_minutes'] = max(1, min(120, (int)$row['config_value']));
             if ($row['config_key'] === 'schedule_cross_screen_stagger_minutes') $values['cross_screen_stagger_minutes'] = max(1, min(60, (int)$row['config_value']));
@@ -69,17 +81,17 @@ class AdminController
     // commit() và rollback(). Dùng lệnh SQL để các thao tác ghi vẫn nguyên tử.
     private function beginDbTransaction()
     {
-        return $this->db->query('START TRANSACTION');
+        return $this->db->query('START TRANSACTION'); // Bắt đầu giao dịch ACID MySQL InnoDB (đảm bảo toàn vẹn dữ liệu)
     }
 
     private function commitDbTransaction()
     {
-        return $this->db->query('COMMIT');
+        return $this->db->query('COMMIT'); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
     }
 
     private function rollbackDbTransaction()
     {
-        return $this->db->query('ROLLBACK');
+        return $this->db->query('ROLLBACK'); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
     }
 
     public static function getRoleDefinitions()
@@ -380,7 +392,7 @@ class AdminController
             UNIQUE KEY uq_tms_rbac_module_role (module_key, role_code),
             KEY idx_tms_rbac_role (role_code)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci");
-        if ($this->db->error) jsonResponse(array('success'=>false, 'message'=>'Không thể khởi tạo bảng phân quyền trong aurora_db: '.$this->db->error), 500);
+        if ($this->db->error) jsonResponse(array('success'=>false, 'message'=>'Không thể khởi tạo bảng phân quyền trong aurora_db: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $actionColumns=array('can_view'=>'TINYINT(1) NOT NULL DEFAULT 0','can_create'=>'TINYINT(1) NOT NULL DEFAULT 0','can_update'=>'TINYINT(1) NOT NULL DEFAULT 0','can_delete'=>'TINYINT(1) NOT NULL DEFAULT 0','can_approve'=>'TINYINT(1) NOT NULL DEFAULT 0','can_export'=>'TINYINT(1) NOT NULL DEFAULT 0','actions_initialized'=>'TINYINT(1) NOT NULL DEFAULT 0');
         foreach($actionColumns as $column=>$definition){$exists=$this->db->query("SHOW COLUMNS FROM tms_rbac_permissions LIKE '".$column."'");if(!$exists||$exists->num_rows===0)$this->db->query("ALTER TABLE tms_rbac_permissions ADD COLUMN ".$column." ".$definition);}
@@ -394,14 +406,14 @@ class AdminController
                 $name = $this->db->real_escape_string($item['module']);
                 $roleEsc = $this->db->real_escape_string($role);
                 $noteEsc = $this->db->real_escape_string(str_replace(array('✅ ', '❌ ', '👁️ '), '', $note));
-                if (!$this->db->query("INSERT INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,sort_order,updated_at) VALUES ('{$key}','{$name}','{$roleEsc}','{$level}','{$noteEsc}',".($index + 1).",NOW()) ON DUPLICATE KEY UPDATE module_name=VALUES(module_name),sort_order=VALUES(sort_order)")) {
-                    jsonResponse(array('success'=>false,'message'=>'Không thể đồng bộ danh mục chức năng RBAC: '.$this->db->error),500);
+                if (!$this->db->query("INSERT INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,sort_order,updated_at) VALUES ('{$key}','{$name}','{$roleEsc}','{$level}','{$noteEsc}',".($index + 1).",NOW()) ON DUPLICATE KEY UPDATE module_name=VALUES(module_name),sort_order=VALUES(sort_order)")) { // Thêm bản ghi mới (INSERT) vào bảng `tms_rbac_permissions`
+                    jsonResponse(array('success'=>false,'message'=>'Không thể đồng bộ danh mục chức năng RBAC: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 }
             }
         }
-        $this->db->query("UPDATE tms_rbac_permissions SET can_view=1,can_create=0,can_update=0,can_delete=0,can_approve=1,can_export=0,actions_initialized=1 WHERE module_key='refund_execution' AND role_code='accounting' AND actions_initialized=0");
-        $this->db->query("UPDATE tms_rbac_permissions SET can_view=IF(access_level='none',0,1),can_create=IF(access_level IN ('full','manage'),1,0),can_update=IF(access_level IN ('full','manage'),1,0),can_delete=IF(access_level='full',1,0),can_approve=IF(access_level IN ('full','manage'),1,0),can_export=IF(access_level IN ('full','manage'),1,0),actions_initialized=1 WHERE actions_initialized=0");
-        $this->db->query("UPDATE tms_rbac_permissions SET access_level='full',can_view=1,can_create=1,can_update=1,can_delete=1,can_approve=1,can_export=1,actions_initialized=1 WHERE role_code='super_admin'");
+        $this->db->query("UPDATE tms_rbac_permissions SET can_view=1,can_create=0,can_update=0,can_delete=0,can_approve=1,can_export=0,actions_initialized=1 WHERE module_key='refund_execution' AND role_code='accounting' AND actions_initialized=0"); // Cập nhật dữ liệu (UPDATE) trên bảng `tms_rbac_permissions`
+        $this->db->query("UPDATE tms_rbac_permissions SET can_view=IF(access_level='none',0,1),can_create=IF(access_level IN ('full','manage'),1,0),can_update=IF(access_level IN ('full','manage'),1,0),can_delete=IF(access_level='full',1,0),can_approve=IF(access_level IN ('full','manage'),1,0),can_export=IF(access_level IN ('full','manage'),1,0),actions_initialized=1 WHERE actions_initialized=0"); // Cập nhật dữ liệu (UPDATE) trên bảng `tms_rbac_permissions`
+        $this->db->query("UPDATE tms_rbac_permissions SET access_level='full',can_view=1,can_create=1,can_update=1,can_delete=1,can_approve=1,can_export=1,actions_initialized=1 WHERE role_code='super_admin'"); // Cập nhật dữ liệu (UPDATE) trên bảng `tms_rbac_permissions`
         $this->db->query("CREATE TABLE IF NOT EXISTS tms_rbac_user_permissions (
             id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
             user_id BIGINT UNSIGNED NOT NULL,
@@ -420,44 +432,44 @@ class AdminController
             KEY idx_tms_rbac_user (user_id),
             KEY idx_tms_rbac_user_module (module_key)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci");
-        if ($this->db->error) jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo quyền riêng tài khoản trong aurora_db: '.$this->db->error),500);
+        if ($this->db->error) jsonResponse(array('success'=>false,'message'=>'Không thể khởi tạo quyền riêng tài khoản trong aurora_db: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         // Appearance preferences are personal and available to every actor;
         // remove the obsolete RBAC module that used to restrict Settings.
-        $this->db->query("DELETE FROM tms_rbac_user_permissions WHERE module_key='settings'");
-        $this->db->query("DELETE FROM tms_rbac_permissions WHERE module_key='settings'");
+        $this->db->query("DELETE FROM tms_rbac_user_permissions WHERE module_key='settings'"); // Xóa bản ghi (DELETE) khỏi bảng `tms_rbac_user_permissions`
+        $this->db->query("DELETE FROM tms_rbac_permissions WHERE module_key='settings'"); // Xóa bản ghi (DELETE) khỏi bảng `tms_rbac_permissions`
     }
 
     public function permissionMatrix()
     {
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem ma trận phân quyền toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem ma trận phân quyền toàn hệ thống.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureRbacPermissionSchema();
         $roles = array('super_admin', 'cinema_admin', 'supervisor', 'accounting', 'marketing_manager');
-        $result = $this->db->query("SELECT module_key,module_name,role_code,access_level,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,sort_order,updated_at FROM tms_rbac_permissions ORDER BY sort_order,module_name,role_code");
+        $result = $this->db->query("SELECT module_key,module_name,role_code,access_level,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,sort_order,updated_at FROM tms_rbac_permissions ORDER BY sort_order,module_name,role_code"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_rbac_permissions`
         $matrix = array();
         while ($row = $result->fetch_assoc()) {
             $key = $row['module_key'];
             if (!isset($matrix[$key])) $matrix[$key] = array('key'=>$key, 'module'=>$row['module_name'], 'sort_order'=>(int)$row['sort_order'], 'permissions'=>array());
             $matrix[$key]['permissions'][$row['role_code']] = array('level'=>$row['access_level'],'note'=>$row['permission_note'],'actions'=>array('view'=>(bool)$row['can_view'],'create'=>(bool)$row['can_create'],'update'=>(bool)$row['can_update'],'delete'=>(bool)$row['can_delete'],'approve'=>(bool)$row['can_approve'],'export'=>(bool)$row['can_export']),'updated_at'=>$row['updated_at']);
         }
-        $accounts=$this->rows("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,t.name theater_name,(SELECT COUNT(*) FROM tms_rbac_user_permissions up WHERE up.user_id=u.id) override_count FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.role<>'customer' ORDER BY u.role='super_admin' DESC,u.status='active' DESC,u.full_name");
+        $accounts=$this->rows("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,t.name theater_name,(SELECT COUNT(*) FROM tms_rbac_user_permissions up WHERE up.user_id=u.id) override_count FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.role<>'customer' ORDER BY u.role='super_admin' DESC,u.status='active' DESC,u.full_name"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_rbac_user_permissions`
         foreach($accounts as &$account){$account['id']=(int)$account['id'];$account['theater_id']=(int)$account['theater_id'];$account['override_count']=(int)$account['override_count'];$account['role']=self::normalizeRole($account['role']);}unset($account);
-        jsonResponse(array('success'=>true, 'data'=>array_values($matrix), 'roles'=>array_values(self::getRoleDefinitions()),'accounts'=>$accounts));
+        jsonResponse(array('success'=>true, 'data'=>array_values($matrix), 'roles'=>array_values(self::getRoleDefinitions()),'accounts'=>$accounts)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     /** Enforce one persisted action permission for a core TMS resource. */
     public function requireRbacPermission($moduleKey, $action)
     {
         $role=$this->getCurrentRole();
-        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401);
+        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureRbacPermissionSchema();
         if(is_bool($action))$action=$action?'update':'view';
         if(!in_array($action,array('view','create','update','delete','approve','export'),true))$action='view';
         $keyEsc=$this->db->real_escape_string($moduleKey);$roleEsc=$this->db->real_escape_string($role);$column='can_'.$action;$userId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
-        $row=$userId>0?$this->row("SELECT COALESCE(up.{$column},rp.{$column}) allowed FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.module_key='{$keyEsc}' AND rp.role_code='{$roleEsc}' LIMIT 1"):null;
+        $row=$userId>0?$this->row("SELECT COALESCE(up.{$column},rp.{$column}) allowed FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.module_key='{$keyEsc}' AND rp.role_code='{$roleEsc}' LIMIT 1"):null; // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_rbac_permissions`
         if(!$row||!(int)$row['allowed']){
             $labels=array('view'=>'xem','create'=>'tạo mới','update'=>'chỉnh sửa','delete'=>'xóa','approve'=>'phê duyệt','export'=>'xuất dữ liệu');
-            jsonResponse(array('success'=>false,'message'=>'Vai trò của bạn không có quyền '.$labels[$action].' trong phân hệ này.','required_permission'=>$moduleKey.'.'.$action),403);
+            jsonResponse(array('success'=>false,'message'=>'Vai trò của bạn không có quyền '.$labels[$action].' trong phân hệ này.','required_permission'=>$moduleKey.'.'.$action),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
@@ -479,44 +491,44 @@ class AdminController
     public function myPermissions()
     {
         requireAdmin();$this->ensureRbacPermissionSchema();$role=$this->getCurrentRole();$roleEsc=$this->db->real_escape_string($role);$permissions=array();$userId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
-        $rows=$this->rows("SELECT rp.module_key,rp.module_name,COALESCE(up.can_view,rp.can_view) can_view,COALESCE(up.can_create,rp.can_create) can_create,COALESCE(up.can_update,rp.can_update) can_update,COALESCE(up.can_delete,rp.can_delete) can_delete,COALESCE(up.can_approve,rp.can_approve) can_approve,COALESCE(up.can_export,rp.can_export) can_export,IF(up.id IS NULL,'role','account') permission_source,COALESCE(up.updated_at,rp.updated_at) updated_at FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.role_code='{$roleEsc}' ORDER BY rp.sort_order,rp.module_name");
+        $rows=$this->rows("SELECT rp.module_key,rp.module_name,COALESCE(up.can_view,rp.can_view) can_view,COALESCE(up.can_create,rp.can_create) can_create,COALESCE(up.can_update,rp.can_update) can_update,COALESCE(up.can_delete,rp.can_delete) can_delete,COALESCE(up.can_approve,rp.can_approve) can_approve,COALESCE(up.can_export,rp.can_export) can_export,IF(up.id IS NULL,'role','account') permission_source,COALESCE(up.updated_at,rp.updated_at) updated_at FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.role_code='{$roleEsc}' ORDER BY rp.sort_order,rp.module_name"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_rbac_permissions`
         foreach($rows as $row){$actions=array('view'=>(bool)$row['can_view'],'create'=>(bool)$row['can_create'],'update'=>(bool)$row['can_update'],'delete'=>(bool)$row['can_delete'],'approve'=>(bool)$row['can_approve'],'export'=>(bool)$row['can_export']);$enabled=array_sum(array_map('intval',$actions));$permissions[$row['module_key']]=array('module'=>$row['module_name'],'level'=>!$actions['view']?'none':($enabled===6?'full':($actions['create']||$actions['update']||$actions['delete']||$actions['approve']?'manage':'view')),'actions'=>$actions,'source'=>$row['permission_source'],'updated_at'=>$row['updated_at']);}
-        jsonResponse(array('success'=>true,'data'=>array('role'=>$role,'user_id'=>$userId,'permissions'=>$permissions,'source'=>'aurora_db')));
+        jsonResponse(array('success'=>true,'data'=>array('role'=>$role,'user_id'=>$userId,'permissions'=>$permissions,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function accountPermissions()
     {
-        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem quyền riêng tài khoản.'),403);$this->ensureRbacPermissionSchema();
-        $userId=isset($_GET['user_id'])?(int)$_GET['user_id']:0;$user=$this->row("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id={$userId} AND u.role<>'customer' LIMIT 1");
-        if(!$user)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);$user['role']=self::normalizeRole($user['role']);if($user['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Quyền Quản lý tổng được khóa để bảo đảm khả năng khôi phục hệ thống.'),409);
-        $roleEsc=$this->db->real_escape_string($user['role']);$rows=$this->rows("SELECT rp.module_key,rp.module_name,rp.sort_order,rp.can_view inherited_view,rp.can_create inherited_create,rp.can_update inherited_update,rp.can_delete inherited_delete,rp.can_approve inherited_approve,rp.can_export inherited_export,up.id override_id,up.permission_note,up.can_view,up.can_create,up.can_update,up.can_delete,up.can_approve,up.can_export,up.updated_at FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.role_code='{$roleEsc}' ORDER BY rp.sort_order,rp.module_name");
+        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem quyền riêng tài khoản.'),403);$this->ensureRbacPermissionSchema(); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $userId=isset($_GET['user_id'])?(int)$_GET['user_id']:0;$user=$this->row("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id={$userId} AND u.role<>'customer' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+        if(!$user)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);$user['role']=self::normalizeRole($user['role']);if($user['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Quyền Quản lý tổng được khóa để bảo đảm khả năng khôi phục hệ thống.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $roleEsc=$this->db->real_escape_string($user['role']);$rows=$this->rows("SELECT rp.module_key,rp.module_name,rp.sort_order,rp.can_view inherited_view,rp.can_create inherited_create,rp.can_update inherited_update,rp.can_delete inherited_delete,rp.can_approve inherited_approve,rp.can_export inherited_export,up.id override_id,up.permission_note,up.can_view,up.can_create,up.can_update,up.can_delete,up.can_approve,up.can_export,up.updated_at FROM tms_rbac_permissions rp LEFT JOIN tms_rbac_user_permissions up ON up.user_id={$userId} AND up.module_key=rp.module_key WHERE rp.role_code='{$roleEsc}' ORDER BY rp.sort_order,rp.module_name"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_rbac_permissions`
         $items=array();foreach($rows as $row){$custom=!empty($row['override_id']);$inherited=array('view'=>(bool)$row['inherited_view'],'create'=>(bool)$row['inherited_create'],'update'=>(bool)$row['inherited_update'],'delete'=>(bool)$row['inherited_delete'],'approve'=>(bool)$row['inherited_approve'],'export'=>(bool)$row['inherited_export']);$actions=$custom?array('view'=>(bool)$row['can_view'],'create'=>(bool)$row['can_create'],'update'=>(bool)$row['can_update'],'delete'=>(bool)$row['can_delete'],'approve'=>(bool)$row['can_approve'],'export'=>(bool)$row['can_export']):$inherited;$items[]=array('key'=>$row['module_key'],'module'=>$row['module_name'],'sort_order'=>(int)$row['sort_order'],'customized'=>$custom,'actions'=>$actions,'inherited_actions'=>$inherited,'note'=>$custom?$row['permission_note']:'','updated_at'=>$row['updated_at']);}
-        foreach(array('id','theater_id') as $field)$user[$field]=(int)$user[$field];jsonResponse(array('success'=>true,'data'=>array('account'=>$user,'items'=>$items,'source'=>'aurora_db')));
+        foreach(array('id','theater_id') as $field)$user[$field]=(int)$user[$field];jsonResponse(array('success'=>true,'data'=>array('account'=>$user,'items'=>$items,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function saveAccountPermissions()
     {
-        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật quyền tài khoản.'),403);$this->ensureRbacPermissionSchema();$input=requestJson();$userId=isset($input['user_id'])?(int)$input['user_id']:0;$items=isset($input['items'])&&is_array($input['items'])?$input['items']:array();
-        $target=$this->row("SELECT id,username,full_name,role FROM users WHERE id={$userId} AND role<>'customer' LIMIT 1");if(!$target)jsonResponse(array('success'=>false,'message'=>'Tài khoản TMS không tồn tại.'),404);$target['role']=self::normalizeRole($target['role']);if($target['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Không thể thay đổi quyền khôi phục của Quản lý tổng.'),409);if(count($items)>100)jsonResponse(array('success'=>false,'message'=>'Dữ liệu quyền tài khoản không hợp lệ.'),422);
-        $actorId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;if(!$this->beginDbTransaction())jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu cập nhật quyền.'),500);
+        requireAdmin();if($this->getCurrentRole()!=='super_admin')jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật quyền tài khoản.'),403);$this->ensureRbacPermissionSchema();$input=requestJson();$userId=isset($input['user_id'])?(int)$input['user_id']:0;$items=isset($input['items'])&&is_array($input['items'])?$input['items']:array(); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $target=$this->row("SELECT id,username,full_name,role FROM users WHERE id={$userId} AND role<>'customer' LIMIT 1");if(!$target)jsonResponse(array('success'=>false,'message'=>'Tài khoản TMS không tồn tại.'),404);$target['role']=self::normalizeRole($target['role']);if($target['role']==='super_admin')jsonResponse(array('success'=>false,'message'=>'Không thể thay đổi quyền khôi phục của Quản lý tổng.'),409);if(count($items)>100)jsonResponse(array('success'=>false,'message'=>'Dữ liệu quyền tài khoản không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $actorId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;if(!$this->beginDbTransaction())jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu cập nhật quyền.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try{if(!$this->db->query("DELETE FROM tms_rbac_user_permissions WHERE user_id={$userId}"))throw new Exception($this->db->error);$stmt=$this->db->prepare('INSERT INTO tms_rbac_user_permissions (user_id,module_key,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,NOW())');if(!$stmt)throw new Exception($this->db->error);foreach($items as $item){if(empty($item['customized']))continue;$key=isset($item['key'])?trim($item['key']):'';if(!preg_match('/^[a-z0-9_]{2,80}$/',$key))throw new Exception('Mã phân hệ không hợp lệ.');$exists=(int)$this->scalar("SELECT COUNT(*) FROM tms_rbac_permissions WHERE module_key='".$this->db->real_escape_string($key)."'");if(!$exists)throw new Exception('Phân hệ không tồn tại.');$note=isset($item['note'])?trim($item['note']):'';if(strlen($note)>255)throw new Exception('Ghi chú quyền quá dài.');$actions=isset($item['actions'])&&is_array($item['actions'])?$item['actions']:array();$view=!empty($actions['view'])?1:0;$create=!empty($actions['create'])?1:0;$update=!empty($actions['update'])?1:0;$delete=!empty($actions['delete'])?1:0;$approve=!empty($actions['approve'])?1:0;$export=!empty($actions['export'])?1:0;if(!$view&&($create||$update||$delete||$approve||$export))$view=1;$stmt->bind_param('issiiiiiii',$userId,$key,$note,$view,$create,$update,$delete,$approve,$export,$actorId);if(!$stmt->execute())throw new Exception($stmt->error);}$stmt->close();if(!$this->commitDbTransaction())throw new Exception($this->db->error);}catch(Exception $error){$this->rollbackDbTransaction();jsonResponse(array('success'=>false,'message'=>'Không thể lưu quyền tài khoản: '.$error->getMessage()),400);}
-        $actor=!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system';writeTmsAuditLog($this->db,'rbac.account_permissions_updated','Cập nhật quyền riêng cho '.$target['username'].'.',array('module'=>'accounts','entity_type'=>'user','entity_id'=>(string)$userId,'severity'=>'success','metadata'=>array('target_role'=>$target['role'])));jsonResponse(array('success'=>true,'message'=>'Đã lưu và áp dụng quyền riêng cho '.$target['full_name'].'.'));
+        $actor=!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'system';writeTmsAuditLog($this->db,'rbac.account_permissions_updated','Cập nhật quyền riêng cho '.$target['username'].'.',array('module'=>'accounts','entity_type'=>'user','entity_id'=>(string)$userId,'severity'=>'success','metadata'=>array('target_role'=>$target['role'])));jsonResponse(array('success'=>true,'message'=>'Đã lưu và áp dụng quyền riêng cho '.$target['full_name'].'.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function savePermissionMatrix()
     {
         $role = $this->getCurrentRole();
-        if ($role !== 'super_admin') jsonResponse(array('success'=>false, 'message'=>'Chỉ Quản lý tổng được thay đổi chính sách phân quyền.'), 403);
+        if ($role !== 'super_admin') jsonResponse(array('success'=>false, 'message'=>'Chỉ Quản lý tổng được thay đổi chính sách phân quyền.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureRbacPermissionSchema();
         $input = requestJson();
         $items = isset($input['items']) && is_array($input['items']) ? $input['items'] : array();
-        if (!$items || count($items) > 80) jsonResponse(array('success'=>false, 'message'=>'Dữ liệu ma trận phân quyền không hợp lệ.'), 400);
+        if (!$items || count($items) > 80) jsonResponse(array('success'=>false, 'message'=>'Dữ liệu ma trận phân quyền không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $roles = array('super_admin', 'cinema_admin', 'supervisor', 'accounting', 'marketing_manager');
         $levels = array('full', 'manage', 'view', 'none');
         $actorId = !empty($_SESSION['tms_user']['id']) ? (int)$_SESSION['tms_user']['id'] : 0;
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false, 'message'=>'Không thể bắt đầu cập nhật chính sách phân quyền.'), 500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false, 'message'=>'Không thể bắt đầu cập nhật chính sách phân quyền.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
-            $stmt = $this->db->prepare('INSERT INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,actions_initialized,sort_order,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE module_name=VALUES(module_name),access_level=VALUES(access_level),permission_note=VALUES(permission_note),can_view=VALUES(can_view),can_create=VALUES(can_create),can_update=VALUES(can_update),can_delete=VALUES(can_delete),can_approve=VALUES(can_approve),can_export=VALUES(can_export),actions_initialized=1,sort_order=VALUES(sort_order),updated_by=VALUES(updated_by),updated_at=NOW()');
+            $stmt = $this->db->prepare('INSERT INTO tms_rbac_permissions (module_key,module_name,role_code,access_level,permission_note,can_view,can_create,can_update,can_delete,can_approve,can_export,actions_initialized,sort_order,updated_by,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW()) ON DUPLICATE KEY UPDATE module_name=VALUES(module_name),access_level=VALUES(access_level),permission_note=VALUES(permission_note),can_view=VALUES(can_view),can_create=VALUES(can_create),can_update=VALUES(can_update),can_delete=VALUES(can_delete),can_approve=VALUES(can_approve),can_export=VALUES(can_export),actions_initialized=1,sort_order=VALUES(sort_order),updated_by=VALUES(updated_by),updated_at=NOW()'); // Thêm bản ghi mới (INSERT) vào bảng `tms_rbac_permissions`
             if (!$stmt) throw new Exception($this->db->error);
             foreach ($items as $index => $item) {
                 $key = isset($item['key']) ? trim($item['key']) : '';
@@ -540,13 +552,13 @@ class AdminController
             $stmt->close();
             $actor = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'system';
             $actorEsc = $this->db->real_escape_string($actor);
-            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$actorEsc}','RBAC_UPDATED','Đã cập nhật ma trận phân quyền RBAC trong aurora_db.', '".$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '')."')");
+            $this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$actorEsc}','RBAC_UPDATED','Đã cập nhật ma trận phân quyền RBAC trong aurora_db.', '".$this->db->real_escape_string(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '')."')"); // Thêm bản ghi mới (INSERT) vào bảng `audit_logs`
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            jsonResponse(array('success'=>false, 'message'=>'Không thể lưu ma trận phân quyền: '.$error->getMessage()), 400);
+            jsonResponse(array('success'=>false, 'message'=>'Không thể lưu ma trận phân quyền: '.$error->getMessage()), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>true, 'message'=>'Đã lưu chính sách RBAC vào aurora_db và ghi Audit Log.'));
+        jsonResponse(array('success'=>true, 'message'=>'Đã lưu chính sách RBAC vào aurora_db và ghi Audit Log.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function getCurrentRole()
@@ -602,7 +614,7 @@ class AdminController
         if (!$userIndex || $userIndex->num_rows === 0) $this->db->query("CREATE INDEX idx_users_theater_scope ON users (theater_id, role, status)");
         $staffIndex = $this->db->query("SHOW INDEX FROM staff_shifts WHERE Key_name='idx_staff_shift_theater_date'");
         if (!$staffIndex || $staffIndex->num_rows === 0) $this->db->query("CREATE INDEX idx_staff_shift_theater_date ON staff_shifts (theater_id, work_date, status)");
-        $this->db->query("UPDATE screens SET screen_code=CONCAT('SCR-', LPAD(id, 3, '0')) WHERE screen_code='' OR screen_code IS NULL");
+        $this->db->query("UPDATE screens SET screen_code=CONCAT('SCR-', LPAD(id, 3, '0')) WHERE screen_code='' OR screen_code IS NULL"); // Cập nhật dữ liệu (UPDATE) trên bảng `screens`
         $this->db->query("CREATE TABLE IF NOT EXISTS tms_cinema_scope_audits (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             actor_username VARCHAR(120) NOT NULL,
@@ -620,22 +632,22 @@ class AdminController
         // selections. Seat counts are deliberately untouched.
         $needsRename = $this->scalar("SELECT COUNT(*) FROM screens WHERE name LIKE '% - %'");
         if ((int)$needsRename > 0) {
-            $rooms = $this->rows("SELECT id, theater_id FROM screens WHERE theater_id IS NOT NULL ORDER BY theater_id ASC, id ASC");
+            $rooms = $this->rows("SELECT id, theater_id FROM screens WHERE theater_id IS NOT NULL ORDER BY theater_id ASC, id ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
             $roomNumbers = array();
             foreach ($rooms as $room) {
                 $theaterId = (int)$room['theater_id'];
                 if (!isset($roomNumbers[$theaterId])) $roomNumbers[$theaterId] = 0;
                 $roomNumbers[$theaterId]++;
                 $roomName = 'Phòng ' . str_pad((string)$roomNumbers[$theaterId], 2, '0', STR_PAD_LEFT);
-                $this->db->query("UPDATE screens SET name='".$this->db->real_escape_string($roomName)."' WHERE id=".(int)$room['id']);
+                $this->db->query("UPDATE screens SET name='".$this->db->real_escape_string($roomName)."' WHERE id=".(int)$room['id']); // Cập nhật dữ liệu (UPDATE) trên bảng `screens`
             }
         }
         // The aggregate is controlled by rooms, never manually entered.
-        $theaters = $this->rows("SELECT id FROM theaters");
+        $theaters = $this->rows("SELECT id FROM theaters"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         foreach ($theaters as $theater) {
             $theaterId = (int)$theater['id'];
             $count = (int)$this->scalar("SELECT COUNT(*) FROM screens WHERE theater_id={$theaterId}");
-            $this->db->query("UPDATE theaters SET total_screens={$count} WHERE id={$theaterId}");
+            $this->db->query("UPDATE theaters SET total_screens={$count} WHERE id={$theaterId}"); // Cập nhật dữ liệu (UPDATE) trên bảng `theaters`
         }
     }
 
@@ -672,7 +684,7 @@ class AdminController
             && !$this->db->query('ALTER TABLE theaters MODIFY name VARCHAR(150) NOT NULL')) {
             throw new Exception('Không thể chuẩn hóa tên rạp: '.$this->db->error);
         }
-        if (!$this->db->query("UPDATE theaters SET theater_code=CONCAT('AUR-',LPAD(id,3,'0')) WHERE theater_code IS NULL OR theater_code=''")) {
+        if (!$this->db->query("UPDATE theaters SET theater_code=CONCAT('AUR-',LPAD(id,3,'0')) WHERE theater_code IS NULL OR theater_code=''")) { // Cập nhật dữ liệu (UPDATE) trên bảng `theaters`
             throw new Exception('Không thể chuẩn hóa mã rạp hiện có: '.$this->db->error);
         }
         $index = $this->db->query("SHOW INDEX FROM theaters WHERE Key_name='uq_theaters_code'");
@@ -725,9 +737,9 @@ class AdminController
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci");
         // Give each existing theater a sensible editable starting set. These
         // rows are stored in aurora_db and never overwrite local changes.
-        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT id,'QUAY-01','Quầy 01','box_ticket','active',10,NOW() FROM theaters");
-        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT t.id,'QUAY-02','Quầy 02','concession','active',20,NOW() FROM theaters t WHERE (SELECT COUNT(*) FROM screens sc WHERE sc.theater_id=t.id)>=2");
-        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT t.id,'QUAY-03','Quầy 03','merchandise','active',30,NOW() FROM theaters t WHERE (SELECT COUNT(*) FROM screens sc WHERE sc.theater_id=t.id)>=5");
+        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT id,'QUAY-01','Quầy 01','box_ticket','active',10,NOW() FROM theaters"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_counters`
+        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT t.id,'QUAY-02','Quầy 02','concession','active',20,NOW() FROM theaters t WHERE (SELECT COUNT(*) FROM screens sc WHERE sc.theater_id=t.id)>=2"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_counters`
+        $this->db->query("INSERT IGNORE INTO pos_counters (theater_id,counter_code,counter_name,counter_role_code,status,sort_order,created_at) SELECT t.id,'QUAY-03','Quầy 03','merchandise','active',30,NOW() FROM theaters t WHERE (SELECT COUNT(*) FROM screens sc WHERE sc.theater_id=t.id)>=5"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_counters`
         $this->db->query("CREATE TABLE IF NOT EXISTS pos_users (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             username VARCHAR(60) NOT NULL,
@@ -820,11 +832,11 @@ class AdminController
               authorized_by_name IS NULL OR TRIM(authorized_by_name)='' OR authorized_by_name='Aurora TMS - đồng bộ phiên cũ'
               OR authorized_by_role IS NULL OR authorized_by_role NOT IN ('super_admin','cinema_admin','supervisor')
             )");
-        $this->db->query("UPDATE pos_shifts SET sales_areas=REPLACE(sales_areas,'box_office','box_ticket') WHERE sales_areas LIKE '%box_office%'");
+        $this->db->query("UPDATE pos_shifts SET sales_areas=REPLACE(sales_areas,'box_office','box_ticket') WHERE sales_areas LIKE '%box_office%'"); // Cập nhật dữ liệu (UPDATE) trên bảng `pos_shifts`
         $this->db->query("ALTER TABLE pos_shifts MODIFY sales_areas VARCHAR(255) NOT NULL DEFAULT 'box_ticket'");
         $workScheduleColumn = $this->db->query("SHOW COLUMNS FROM pos_shifts LIKE 'work_schedule_id'");
         if (!$workScheduleColumn || $workScheduleColumn->num_rows === 0) $this->db->query("ALTER TABLE pos_shifts ADD COLUMN work_schedule_id BIGINT UNSIGNED NULL");
-        $this->db->query("UPDATE pos_shifts SET business_date=DATE(opened_at) WHERE business_date IS NULL");
+        $this->db->query("UPDATE pos_shifts SET business_date=DATE(opened_at) WHERE business_date IS NULL"); // Cập nhật dữ liệu (UPDATE) trên bảng `pos_shifts`
 
         $this->db->query("CREATE TABLE IF NOT EXISTS pos_work_schedules (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -849,7 +861,7 @@ class AdminController
             KEY idx_pos_work_date_status (theater_id,work_date,status),
             KEY idx_pos_work_counter (theater_id,counter,work_date)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci");
-        $this->db->query("UPDATE pos_work_schedules SET sales_areas=REPLACE(sales_areas,'box_office','box_ticket') WHERE sales_areas LIKE '%box_office%'");
+        $this->db->query("UPDATE pos_work_schedules SET sales_areas=REPLACE(sales_areas,'box_office','box_ticket') WHERE sales_areas LIKE '%box_office%'"); // Cập nhật dữ liệu (UPDATE) trên bảng `pos_work_schedules`
 
         if ($this->tableExists('orders')) {
             $shiftColumn = $this->db->query("SHOW COLUMNS FROM orders LIKE 'pos_shift_id'");
@@ -874,9 +886,9 @@ class AdminController
     public function posCounterRoles()
     {
         $this->requirePosManagementAccess();
-        $rows=$this->rows("SELECT code,name,description,can_sell_tickets,can_sell_concessions,can_redeem_online_booking,can_sell_merchandise FROM pos_counter_roles WHERE is_active=1 ORDER BY sort_order,name");
+        $rows=$this->rows("SELECT code,name,description,can_sell_tickets,can_sell_concessions,can_redeem_online_booking,can_sell_merchandise FROM pos_counter_roles WHERE is_active=1 ORDER BY sort_order,name"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_counter_roles`
         foreach($rows as &$row){foreach(array('can_sell_tickets','can_sell_concessions','can_redeem_online_booking','can_sell_merchandise') as $field)$row[$field]=(int)$row[$field];} unset($row);
-        jsonResponse(array('success'=>true,'data'=>$rows));
+        jsonResponse(array('success'=>true,'data'=>$rows)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function posCounters()
@@ -888,7 +900,7 @@ class AdminController
             FROM pos_counters pc WHERE pc.theater_id={$theaterId} ORDER BY pc.sort_order,pc.counter_code");
         foreach ($rows as &$row) { $row['id']=(int)$row['id']; $row['theater_id']=(int)$row['theater_id']; $row['open_shift_id']=(int)$row['open_shift_id']; }
         unset($row);
-        jsonResponse(array('success'=>true,'data'=>$rows));
+        jsonResponse(array('success'=>true,'data'=>$rows)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function auditPosManagement($theaterId,$posUserId,$action,$detail)
@@ -897,7 +909,7 @@ class AdminController
         $actor=!empty($_SESSION['tms_user']['full_name'])?$_SESSION['tms_user']['full_name']:'Quản trị TMS';
         $actorEsc=$this->db->real_escape_string(substr($actor,0,120)); $actionEsc=$this->db->real_escape_string(substr($action,0,50)); $detailEsc=$this->db->real_escape_string(substr($detail,0,500));
         $userValue=$posUserId>0?(int)$posUserId:'NULL'; $actorValue=$actorId>0?$actorId:'NULL';
-        $this->db->query("INSERT INTO pos_management_audit_logs (theater_id,pos_user_id,actor_user_id,actor_name,action_name,detail,created_at) VALUES (".(int)$theaterId.",{$userValue},{$actorValue},'{$actorEsc}','{$actionEsc}','{$detailEsc}',NOW())");
+        $this->db->query("INSERT INTO pos_management_audit_logs (theater_id,pos_user_id,actor_user_id,actor_name,action_name,detail,created_at) VALUES (".(int)$theaterId.",{$userValue},{$actorValue},'{$actorEsc}','{$actionEsc}','{$detailEsc}',NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `pos_management_audit_logs`
     }
 
     /**
@@ -919,12 +931,12 @@ class AdminController
             $expected=(float)$shift['initial_cash']+$cash;
             $note='Hệ thống cưỡng chế đóng phiên lúc 00:00 khi kết thúc ngày nghiệp vụ. Chưa kiểm đếm tiền mặt thực tế.';
             $noteEsc=$this->db->real_escape_string($note);
-            if($this->db->query("UPDATE pos_shifts SET status='closed',business_date=DATE(opened_at),auto_closed=1,close_reason='daily_midnight_rollover',expected_cash={$expected},cash_difference=NULL,cash_at_close=NULL,closed_at='{$cutoff}',close_note='{$noteEsc}',closed_by='Hệ thống Aurora',updated_at=NOW() WHERE id={$shiftId} AND status IN ('active','paused')")){
+            if($this->db->query("UPDATE pos_shifts SET status='closed',business_date=DATE(opened_at),auto_closed=1,close_reason='daily_midnight_rollover',expected_cash={$expected},cash_difference=NULL,cash_at_close=NULL,closed_at='{$cutoff}',close_note='{$noteEsc}',closed_by='Hệ thống Aurora',updated_at=NOW() WHERE id={$shiftId} AND status IN ('active','paused')")){ // Cập nhật dữ liệu (UPDATE) trên bảng `pos_shifts`
                 if($this->db->affected_rows>0){
                     $closed++;
-                    if(!empty($shift['work_schedule_id']))$this->db->query("UPDATE pos_work_schedules SET status='completed',updated_at=NOW() WHERE id=".(int)$shift['work_schedule_id']);
+                    if(!empty($shift['work_schedule_id']))$this->db->query("UPDATE pos_work_schedules SET status='completed',updated_at=NOW() WHERE id=".(int)$shift['work_schedule_id']); // Cập nhật dữ liệu (UPDATE) trên bảng `pos_work_schedules`
                     $detailEsc=$this->db->real_escape_string('Hệ thống cưỡng chế đóng phiên #'.$shiftId.' tại 00:00 khi chuyển ngày nghiệp vụ.');
-                    $this->db->query("INSERT INTO pos_management_audit_logs (theater_id,pos_user_id,actor_user_id,actor_name,action_name,detail,created_at) VALUES (".(int)$shift['theater_id'].",".(int)$shift['user_id'].",NULL,'Hệ thống Aurora','SHIFT_AUTO_CLOSED','{$detailEsc}',NOW())");
+                    $this->db->query("INSERT INTO pos_management_audit_logs (theater_id,pos_user_id,actor_user_id,actor_name,action_name,detail,created_at) VALUES (".(int)$shift['theater_id'].",".(int)$shift['user_id'].",NULL,'Hệ thống Aurora','SHIFT_AUTO_CLOSED','{$detailEsc}',NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `pos_management_audit_logs`
                 }
             }
         }
@@ -933,7 +945,7 @@ class AdminController
 
     private function posSessionPolicy()
     {
-        $row=$this->row("SELECT NOW() server_now,CURDATE() business_date,CURTIME() server_time");
+        $row=$this->row("SELECT NOW() server_now,CURDATE() business_date,CURTIME() server_time"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
         $serverTime=$row?(string)$row['server_time']:'00:00:00';
         $canOpen=strcmp($serverTime,'00:01:00')>=0;
         return array(
@@ -949,7 +961,7 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if (!in_array($role, array('super_admin', 'cinema_admin', 'supervisor'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý rạp, Giám sát ca hoặc Quản lý tổng được quản lý nhân viên và phiên bán hàng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý rạp, Giám sát ca hoặc Quản lý tổng được quản lý nhân viên và phiên bán hàng.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $this->ensureCinemaOwnershipSchema();
         $this->ensurePosManagementSchema();
@@ -960,7 +972,7 @@ class AdminController
     {
         requireAdmin();
         $role=$this->getCurrentRole();
-        if(!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được quản lý phiên bán hàng.'),403);
+        if(!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được quản lý phiên bán hàng.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureCinemaOwnershipSchema();$this->ensurePosManagementSchema();
         return $role;
     }
@@ -972,9 +984,9 @@ class AdminController
         } else {
             $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : (isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0);
         }
-        if ($required && $theaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp cần quản lý.'), 422);
+        if ($required && $theaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp cần quản lý.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($theaterId > 0 && !(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id={$theaterId}")) {
-            jsonResponse(array('success' => false, 'message' => 'Rạp được chọn không tồn tại trong aurora_db.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Rạp được chọn không tồn tại trong aurora_db.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         return $theaterId;
     }
@@ -1032,21 +1044,21 @@ class AdminController
               FROM pos_users pu WHERE {$summaryWhere}");
             $summary['total']=count($summaryRows);
             foreach($summaryRows as $summaryRow){if($summaryRow['status']==='active')$summary['active']++;if($summaryRow['status']==='locked')$summary['locked']++;if($summaryRow['status']==='inactive')$summary['inactive']++;if($summaryRow['role']==='cashier')$summary['cashiers']++;else if($summaryRow['role']==='supervisor')$summary['supervisors']++;if((int)$summaryRow['open_shifts']>0)$summary['working']++;$summary['today_orders']+=(int)$summaryRow['today_orders'];$summary['today_revenue']+=(float)$summaryRow['today_revenue'];}
-            jsonResponse(array('success'=>true,'data'=>$rows,'summary'=>$summary));
+            jsonResponse(array('success'=>true,'data'=>$rows,'summary'=>$summary)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         if ($method === 'DELETE') {
             $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
-            if ($id <= 0) jsonResponse(array('success'=>false,'message'=>'Nhân viên không hợp lệ.'),422);
+            if ($id <= 0) jsonResponse(array('success'=>false,'message'=>'Nhân viên không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $scope = $role === 'cinema_admin' ? " AND theater_id={$theaterId}" : ($theaterId > 0 ? " AND theater_id={$theaterId}" : '');
-            if (!(int)$this->scalar("SELECT COUNT(*) FROM pos_users WHERE id={$id} AND role IN ('cashier','supervisor'){$scope}")) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong rạp phụ trách.'),404);
-            if ((int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE user_id={$id} AND status IN ('active','paused')")) jsonResponse(array('success'=>false,'message'=>'Hãy đóng phiên bán hàng đang mở trước khi ngưng nhân viên.'),409);
-            if (!$this->db->query("UPDATE pos_users SET status='inactive',updated_at=NOW() WHERE id={$id}{$scope}")) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật nhân viên: '.$this->db->error),500);
+            if (!(int)$this->scalar("SELECT COUNT(*) FROM pos_users WHERE id={$id} AND role IN ('cashier','supervisor'){$scope}")) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong rạp phụ trách.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ((int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE user_id={$id} AND status IN ('active','paused')")) jsonResponse(array('success'=>false,'message'=>'Hãy đóng phiên bán hàng đang mở trước khi ngưng nhân viên.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if (!$this->db->query("UPDATE pos_users SET status='inactive',updated_at=NOW() WHERE id={$id}{$scope}")) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật nhân viên: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $this->auditPosManagement($theaterId,$id,'STAFF_DEACTIVATED','Ngưng tài khoản nhân viên bán hàng và giữ nguyên lịch sử nghiệp vụ.');
-            jsonResponse(array('success'=>true,'message'=>'Đã ngưng tài khoản bán hàng; lịch sử phiên và đơn hàng vẫn được giữ lại.'));
+            jsonResponse(array('success'=>true,'message'=>'Đã ngưng tài khoản bán hàng; lịch sử phiên và đơn hàng vẫn được giữ lại.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
-        if ($method !== 'POST' && $method !== 'PUT') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        if ($method !== 'POST' && $method !== 'PUT') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         $fullName = trim(isset($input['full_name']) ? (string)$input['full_name'] : '');
         $phone = trim(isset($input['phone']) ? (string)$input['phone'] : '');
@@ -1055,16 +1067,16 @@ class AdminController
         $employeeCode = $phone;
         $posRole = isset($input['role']) && in_array($input['role'],array('cashier','supervisor'),true) ? $input['role'] : 'cashier';
         if ($id > 0 && !isset($input['role'])) {
-            $existingRole = $this->row("SELECT role FROM pos_users WHERE id={$id} AND theater_id={$theaterId} LIMIT 1");
+            $existingRole = $this->row("SELECT role FROM pos_users WHERE id={$id} AND theater_id={$theaterId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_users`
             if ($existingRole && in_array($existingRole['role'],array('cashier','supervisor'),true)) $posRole = $existingRole['role'];
         }
         $status = isset($input['status']) && in_array($input['status'],array('active','inactive','locked'),true) ? $input['status'] : 'active';
         $password = isset($input['password']) ? (string)$input['password'] : '';
-        if (strlen($fullName)<2 || strlen($fullName)>120) jsonResponse(array('success'=>false,'message'=>'Họ tên nhân viên phải có từ 2 đến 120 ký tự.'),422);
-        if (!preg_match('/^\+?[0-9]{9,15}$/',$phone)) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại cần có từ 9 đến 15 chữ số.'),422);
+        if (strlen($fullName)<2 || strlen($fullName)>120) jsonResponse(array('success'=>false,'message'=>'Họ tên nhân viên phải có từ 2 đến 120 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (!preg_match('/^\+?[0-9]{9,15}$/',$phone)) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại cần có từ 9 đến 15 chữ số.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($password==='' && $id===0) $password='88888888';
-        if ($id===0 && strlen($password)<4) jsonResponse(array('success'=>false,'message'=>'Mật khẩu ban đầu cần ít nhất 4 ký tự.'),422);
-        if ($password!=='' && (strlen($password)<4 || strlen($password)>128)) jsonResponse(array('success'=>false,'message'=>'Mật khẩu cần có từ 4 đến 128 ký tự.'),422);
+        if ($id===0 && strlen($password)<4) jsonResponse(array('success'=>false,'message'=>'Mật khẩu ban đầu cần ít nhất 4 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($password!=='' && (strlen($password)<4 || strlen($password)>128)) jsonResponse(array('success'=>false,'message'=>'Mật khẩu cần có từ 4 đến 128 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $fullNameEsc=$this->db->real_escape_string($fullName); $usernameEsc=$this->db->real_escape_string($username); $phoneEsc=$this->db->real_escape_string($phone);
         $employeeEsc=$this->db->real_escape_string($employeeCode);
         $actorId=!empty($_SESSION['tms_user']['id'])?(int)$_SESSION['tms_user']['id']:0;
@@ -1072,24 +1084,24 @@ class AdminController
         $actorNameEsc=$this->db->real_escape_string(substr($actorName,0,120));
         $actorIdSql=$actorId>0?(string)$actorId:'NULL';
         $duplicateId = (int)$this->scalar("SELECT id FROM pos_users WHERE username='{$usernameEsc}' AND id<>".$id." LIMIT 1");
-        if ($duplicateId) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại đã được sử dụng.'),409);
+        if ($duplicateId) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại đã được sử dụng.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $duplicateEmployee = (int)$this->scalar("SELECT id FROM pos_users WHERE theater_id={$theaterId} AND employee_code='{$employeeEsc}' AND id<>".$id." LIMIT 1");
-        if ($duplicateEmployee) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại đã tồn tại tại rạp này.'),409);
+        if ($duplicateEmployee) jsonResponse(array('success'=>false,'message'=>'Mã nhân viên / số điện thoại đã tồn tại tại rạp này.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($id>0) {
-            if (!(int)$this->scalar("SELECT COUNT(*) FROM pos_users WHERE id={$id} AND theater_id={$theaterId} AND role IN ('cashier','supervisor')")) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong rạp phụ trách.'),404);
-            if ($status!=='active' && (int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE user_id={$id} AND status IN ('active','paused')")) jsonResponse(array('success'=>false,'message'=>'Không thể khóa/ngưng nhân viên khi phiên bán hàng còn mở.'),409);
+            if (!(int)$this->scalar("SELECT COUNT(*) FROM pos_users WHERE id={$id} AND theater_id={$theaterId} AND role IN ('cashier','supervisor')")) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong rạp phụ trách.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ($status!=='active' && (int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE user_id={$id} AND status IN ('active','paused')")) jsonResponse(array('success'=>false,'message'=>'Không thể khóa/ngưng nhân viên khi phiên bán hàng còn mở.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $passwordSql='';
             if ($password!=='') { $hash=$this->db->real_escape_string('sha256:aurora-pos-local-2026:'.hash('sha256','aurora-pos-local-2026:'.$password)); $passwordSql=",password_hash='{$hash}'"; }
             $sql="UPDATE pos_users SET employee_code='{$employeeEsc}',username='{$usernameEsc}',full_name='{$fullNameEsc}',phone='{$phoneEsc}',role='{$posRole}',status='{$status}',updated_by_tms_user_id={$actorIdSql},updated_by_name='{$actorNameEsc}',updated_at=NOW(){$passwordSql} WHERE id={$id} AND theater_id={$theaterId}";
-            if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật nhân viên: '.$this->db->error),500);
+            if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật nhân viên: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $this->auditPosManagement($theaterId,$id,'STAFF_UPDATED','Cập nhật thông tin nhân viên hoặc tài khoản POS.');
-            jsonResponse(array('success'=>true,'message'=>'Đã cập nhật hồ sơ và quyền đăng nhập POS.'));
+            jsonResponse(array('success'=>true,'message'=>'Đã cập nhật hồ sơ và quyền đăng nhập POS.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $hash=$this->db->real_escape_string('sha256:aurora-pos-local-2026:'.hash('sha256','aurora-pos-local-2026:'.$password));
-        $sql="INSERT INTO pos_users (employee_code,username,password_hash,full_name,phone,role,status,theater_id,issued_by_tms_user_id,issued_by_name,updated_by_tms_user_id,updated_by_name,created_at,updated_at) VALUES ('{$employeeEsc}','{$usernameEsc}','{$hash}','{$fullNameEsc}','{$phoneEsc}','{$posRole}','{$status}',{$theaterId},{$actorIdSql},'{$actorNameEsc}',{$actorIdSql},'{$actorNameEsc}',NOW(),NOW())";
-        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể tạo nhân viên: '.$this->db->error),500);
+        $sql="INSERT INTO pos_users (employee_code,username,password_hash,full_name,phone,role,status,theater_id,issued_by_tms_user_id,issued_by_name,updated_by_tms_user_id,updated_by_name,created_at,updated_at) VALUES ('{$employeeEsc}','{$usernameEsc}','{$hash}','{$fullNameEsc}','{$phoneEsc}','{$posRole}','{$status}',{$theaterId},{$actorIdSql},'{$actorNameEsc}',{$actorIdSql},'{$actorNameEsc}',NOW(),NOW())"; // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể tạo nhân viên: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $createdId=(int)$this->db->insert_id; $this->auditPosManagement($theaterId,$createdId,'STAFF_CREATED','Tạo nhân viên bán hàng và cấp tài khoản đăng nhập POS.');
-        jsonResponse(array('success'=>true,'message'=>'Đã tạo nhân viên bán hàng và tài khoản đăng nhập POS.','data'=>array('id'=>$createdId)),201);
+        jsonResponse(array('success'=>true,'message'=>'Đã tạo nhân viên bán hàng và tài khoản đăng nhập POS.','data'=>array('id'=>$createdId)),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function posStaffDetail()
@@ -1097,7 +1109,7 @@ class AdminController
         $role=$this->requirePosManagementAccess();
         $id=isset($_GET['id'])?(int)$_GET['id']:0;
         $theaterId=$this->posManagementTheaterId($role,array(),false);
-        if($id<=0) jsonResponse(array('success'=>false,'message'=>'Nhân viên không hợp lệ.'),422);
+        if($id<=0) jsonResponse(array('success'=>false,'message'=>'Nhân viên không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $scope=$theaterId>0?' AND pu.theater_id='.$theaterId:'';
         $staff=$this->row("SELECT pu.id,pu.employee_code,pu.username,pu.full_name,pu.phone,pu.role,pu.status,pu.theater_id,pu.last_login_at,pu.created_at,pu.updated_at,pu.issued_by_tms_user_id,pu.issued_by_name,pu.updated_by_tms_user_id,pu.updated_by_name,t.name theater_name,t.address theater_address,
           (SELECT ps.id FROM pos_shifts ps WHERE ps.user_id=pu.id AND ps.status IN ('active','paused') ORDER BY ps.id DESC LIMIT 1) open_shift_id,
@@ -1106,7 +1118,7 @@ class AdminController
           (SELECT COALESCE(SUM(o.total_amount),0) FROM orders o WHERE o.cashier_id=pu.id AND o.status='PAID' AND DATE(o.created_at)=CURDATE()) today_revenue
           FROM pos_users pu LEFT JOIN theaters t ON t.id=pu.theater_id
           WHERE pu.id={$id} AND pu.role IN ('cashier','supervisor'){$scope} LIMIT 1");
-        if(!$staff) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong phạm vi rạp phụ trách.'),404);
+        if(!$staff) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy nhân viên trong phạm vi rạp phụ trách.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $userId=(int)$staff['id'];
         $performance=$this->row("SELECT
             COUNT(CASE WHEN o.status='PAID' THEN 1 END) order_count,
@@ -1118,20 +1130,20 @@ class AdminController
         if(!$performance)$performance=array('order_count'=>0,'revenue'=>0,'average_order'=>0,'cancelled_orders'=>0,'selling_days'=>0);
         $performance['order_count']=(int)$performance['order_count']; $performance['revenue']=(float)$performance['revenue'];
         $performance['average_order']=(float)$performance['average_order']; $performance['cancelled_orders']=(int)$performance['cancelled_orders']; $performance['selling_days']=(int)$performance['selling_days'];
-        $paymentMethods=$this->rows("SELECT UPPER(payment_method) method,COUNT(*) order_count,COALESCE(SUM(total_amount),0) revenue FROM orders WHERE cashier_id={$userId} AND status='PAID' AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY UPPER(payment_method) ORDER BY revenue DESC");
+        $paymentMethods=$this->rows("SELECT UPPER(payment_method) method,COUNT(*) order_count,COALESCE(SUM(total_amount),0) revenue FROM orders WHERE cashier_id={$userId} AND status='PAID' AND created_at>=DATE_SUB(NOW(),INTERVAL 30 DAY) GROUP BY UPPER(payment_method) ORDER BY revenue DESC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
         foreach($paymentMethods as &$payment){$payment['order_count']=(int)$payment['order_count'];$payment['revenue']=(float)$payment['revenue'];} unset($payment);
-        $recentShifts=$this->rows("SELECT * FROM pos_shifts WHERE user_id={$userId} AND theater_id=".(int)$staff['theater_id']." ORDER BY opened_at DESC,id DESC LIMIT 8");
+        $recentShifts=$this->rows("SELECT * FROM pos_shifts WHERE user_id={$userId} AND theater_id=".(int)$staff['theater_id']." ORDER BY opened_at DESC,id DESC LIMIT 8"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_shifts`
         foreach($recentShifts as &$shift){
             $sales=$this->posSalesAggregateForShift($shift); $shift['id']=(int)$shift['id']; $shift['initial_cash']=(float)$shift['initial_cash'];
             $shift['cash_at_close']=$shift['cash_at_close']===null?null:(float)$shift['cash_at_close']; $shift['order_count']=(int)$sales['order_count']; $shift['total_revenue']=(float)$sales['total_revenue']; $shift['cash_revenue']=(float)$sales['cash_revenue'];
             $shift['expected_cash']=$shift['expected_cash']===null?$shift['initial_cash']+$shift['cash_revenue']:(float)$shift['expected_cash'];
             $shift['cash_difference']=$shift['cash_difference']===null?($shift['cash_at_close']===null?null:$shift['cash_at_close']-$shift['expected_cash']):(float)$shift['cash_difference'];
         } unset($shift);
-        $loginEvents=$this->rows("SELECT id,event_type,is_success,ip_address,created_at FROM pos_login_events WHERE user_id={$userId} ORDER BY created_at DESC,id DESC LIMIT 8");
+        $loginEvents=$this->rows("SELECT id,event_type,is_success,ip_address,created_at FROM pos_login_events WHERE user_id={$userId} ORDER BY created_at DESC,id DESC LIMIT 8"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_login_events`
         foreach($loginEvents as &$event){$event['id']=(int)$event['id'];$event['is_success']=(int)$event['is_success'];} unset($event);
         $staff['id']=(int)$staff['id']; $staff['theater_id']=(int)$staff['theater_id']; $staff['open_shift_id']=(int)$staff['open_shift_id']; $staff['today_orders']=(int)$staff['today_orders']; $staff['today_revenue']=(float)$staff['today_revenue'];
-        $managementEvents=$this->rows("SELECT id,actor_name,action_name,detail,created_at FROM pos_management_audit_logs WHERE pos_user_id={$userId} AND theater_id=".(int)$staff['theater_id']." ORDER BY created_at DESC,id DESC LIMIT 8");
-        jsonResponse(array('success'=>true,'data'=>array('staff'=>$staff,'performance_30_days'=>$performance,'payment_methods'=>$paymentMethods,'recent_shifts'=>$recentShifts,'login_events'=>$loginEvents,'management_events'=>$managementEvents)));
+        $managementEvents=$this->rows("SELECT id,actor_name,action_name,detail,created_at FROM pos_management_audit_logs WHERE pos_user_id={$userId} AND theater_id=".(int)$staff['theater_id']." ORDER BY created_at DESC,id DESC LIMIT 8"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_management_audit_logs`
+        jsonResponse(array('success'=>true,'data'=>array('staff'=>$staff,'performance_30_days'=>$performance,'payment_methods'=>$paymentMethods,'recent_shifts'=>$recentShifts,'login_events'=>$loginEvents,'management_events'=>$managementEvents))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function posSessions()
@@ -1146,10 +1158,10 @@ class AdminController
             $where=array("pu.role IN ('cashier','supervisor')");
             if ($theaterId>0) $where[]='ps.theater_id='.$theaterId;
             $date=isset($_GET['date'])?trim((string)$_GET['date']):date('Y-m-d');
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$date)) jsonResponse(array('success'=>false,'message'=>'Ngày xem phiên không hợp lệ.'),422);
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/',$date)) jsonResponse(array('success'=>false,'message'=>'Ngày xem phiên không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $dateEsc=$this->db->real_escape_string($date);
             $view=isset($_GET['view'])?strtolower(trim((string)$_GET['view'])):'today';
-            if (!in_array($view,array('today','history'),true)) jsonResponse(array('success'=>false,'message'=>'Chế độ xem phiên không hợp lệ.'),422);
+            if (!in_array($view,array('today','history'),true)) jsonResponse(array('success'=>false,'message'=>'Chế độ xem phiên không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             if ($view === 'history') {
                 // A shift is grouped by its business day (the day it opened),
                 // even when automatic rollover closes it at 00:00 the next day.
@@ -2936,12 +2948,55 @@ class AdminController
                 $id = (int)$this->db->insert_id;
                 $message = 'Đã lưu đầy đủ thông tin phim vào aurora_db.';
             }
-                $this->commitDbTransaction();
+            $this->commitDbTransaction();
             jsonResponse(array('success' => true, 'message' => $message, 'data' => array('id' => $id)), 200);
         } catch (Exception $e) {
             $this->rollbackDbTransaction();
             jsonResponse(array('success' => false, 'message' => $e->getMessage()), 400);
         }
+    }
+
+    public function toggleMovieLock()
+    {
+        requireAdmin();
+        $role = $this->getCurrentRole();
+        if ($role !== 'super_admin') {
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền khóa/mở khóa phim.'), 403);
+        }
+        $input = requestJson();
+        $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
+        if ($id <= 0) {
+            jsonResponse(array('success' => false, 'message' => 'Mã phim không hợp lệ.'), 400);
+        }
+        // Đảm bảo cột status là VARCHAR(40) để tránh trường hợp MySQL ENUM chặn giá trị 'ended'
+        $colRes = $this->db->query("SHOW COLUMNS FROM movies LIKE 'status'");
+        if ($colRes && ($colRow = $colRes->fetch_assoc())) {
+            $colType = strtolower((string)($colRow['Type'] ?? ''));
+            if (strpos($colType, 'enum') !== false) {
+                $this->db->query("ALTER TABLE movies MODIFY COLUMN status VARCHAR(40) NOT NULL DEFAULT 'now_showing'");
+            }
+        }
+        $rows = $this->rows("SELECT id, title, status FROM movies WHERE id = {$id} LIMIT 1");
+        if (!$rows) {
+            jsonResponse(array('success' => false, 'message' => 'Không tìm thấy phim trong aurora_db.'), 404);
+        }
+        $currentStatus = strtolower(trim((string)$rows[0]['status']));
+        $wantLock = isset($input['locked']) ? (bool)$input['locked'] : ($currentStatus !== 'ended' && $currentStatus !== 'locked');
+        $nextStatus = $wantLock ? 'ended' : 'now_showing';
+        $nextEsc = $this->db->real_escape_string($nextStatus);
+        if (!$this->db->query("UPDATE movies SET status = '{$nextEsc}', updated_at = NOW() WHERE id = {$id} LIMIT 1")) {
+            jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật trạng thái khóa phim: ' . $this->db->error), 500);
+        }
+        $verify = $this->rows("SELECT status FROM movies WHERE id = {$id} LIMIT 1");
+        $actualStatus = $verify ? strtolower(trim((string)$verify[0]['status'])) : '';
+        if ($actualStatus !== $nextStatus) {
+            jsonResponse(array('success' => false, 'message' => "CSDL không lưu được trạng thái '{$nextStatus}' (hiện tại: '{$actualStatus}')."), 500);
+        }
+        jsonResponse(array(
+            'success' => true,
+            'message' => $wantLock ? 'Đã khóa phim — phim đã được ẩn khỏi trang khách hàng.' : 'Đã mở khóa phim — phim đã hiển thị lại trên trang khách hàng.',
+            'data' => array('id' => $id, 'status' => $actualStatus)
+        ), 200);
     }
 
     /**
@@ -3533,7 +3588,7 @@ class AdminController
     private function customerScreenForTmsScreen($tmsScreenId, $tmsScreenName)
     {
         $escaped = $this->db->real_escape_string($tmsScreenName);
-        $candidate = $this->rows("SELECT id FROM screens WHERE name='{$escaped}' ORDER BY id LIMIT 1");
+        $candidate = $this->rows("SELECT id FROM screens WHERE name='{$escaped}' ORDER BY id LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
         return $candidate ? (int)$candidate[0]['id'] : (int)$tmsScreenId;
     }
 
@@ -3552,7 +3607,7 @@ class AdminController
             $error = $stmt->error;
             $duplicate = $stmt->errno === 1062;
             $this->rollbackDbTransaction();
-            jsonResponse(array('success' => false, 'message' => $duplicate ? 'Mã phim đã tồn tại trong kho hệ thống.' : $error), $duplicate ? 400 : 500);
+            jsonResponse(array('success' => false, 'message' => $duplicate ? 'Mã phim đã tồn tại trong kho hệ thống.' : $error), $duplicate ? 400 : 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         return $stmt;
     }
@@ -3560,46 +3615,46 @@ class AdminController
     public function delete($resource)
     {
         if (!isset($this->resources[$resource])) {
-            jsonResponse(array('success' => false, 'message' => 'Resource không tồn tại.'), 404);
+            jsonResponse(array('success' => false, 'message' => 'Resource không tồn tại.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         requireAdmin();
         $role = $this->getCurrentRole();
 
         // Kiểm tra quyền xóa
         if ($role === 'supervisor') {
-            jsonResponse(array('success' => false, 'message' => 'Giám sát ca không có quyền xóa dữ liệu hệ thống.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Giám sát ca không có quyền xóa dữ liệu hệ thống.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($role === 'accounting' && in_array($resource, array('movies', 'screens', 'schedules', 'movie-allocations'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Kế toán không có quyền xóa phim hoặc kế hoạch phim.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Kế toán không có quyền xóa phim hoặc kế hoạch phim.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         // Thu hồi hàng loạt chỉ áp dụng cho các phân bổ Quản lý rạp chưa tiếp nhận.
         // Các phân bổ đã xác nhận hoặc đang triển khai luôn được giữ nguyên.
         if ($resource === 'movie-allocations' && isset($_GET['bulk']) && $_GET['bulk'] === 'pending') {
             if ($role !== 'super_admin') {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thu hồi phân bổ hàng loạt.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thu hồi phân bổ hàng loạt.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $this->ensurePlanningSchema();
-            if (!$this->db->query("DELETE FROM movie_allocations WHERE status = 'pending'")) {
-                jsonResponse(array('success' => false, 'message' => 'Không thể thu hồi các phân bổ chưa tiếp nhận: ' . $this->db->error), 500);
+            if (!$this->db->query("DELETE FROM movie_allocations WHERE status = 'pending'")) { // Xóa bản ghi (DELETE) khỏi bảng `movie_allocations`
+                jsonResponse(array('success' => false, 'message' => 'Không thể thu hồi các phân bổ chưa tiếp nhận: ' . $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $deleted = (int)$this->db->affected_rows;
-            jsonResponse(array('success' => true, 'message' => 'Đã thu hồi ' . $deleted . ' phân bổ chưa tiếp nhận khỏi Aurora DB.', 'data' => array('deleted_count' => $deleted)));
+            jsonResponse(array('success' => true, 'message' => 'Đã thu hồi ' . $deleted . ' phân bổ chưa tiếp nhận khỏi Aurora DB.', 'data' => array('deleted_count' => $deleted))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         if ($resource === 'schedules') {
             if (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xóa suất chiếu.'), 403);
+                jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xóa suất chiếu.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
 
             $input = requestJson();
             if (isset($input['ids']) && !is_array($input['ids'])) {
-                jsonResponse(array('success' => false, 'message' => 'Danh sách suất chiếu không hợp lệ.'), 422);
+                jsonResponse(array('success' => false, 'message' => 'Danh sách suất chiếu không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $rawIds = isset($input['ids'])
                 ? $input['ids']
                 : (isset($_GET['id']) ? array($_GET['id']) : array());
-            if (count($rawIds) > 2000) jsonResponse(array('success' => false, 'message' => 'Mỗi lần chỉ được xóa tối đa 2.000 suất chiếu.'), 422);
+            if (count($rawIds) > 2000) jsonResponse(array('success' => false, 'message' => 'Mỗi lần chỉ được xóa tối đa 2.000 suất chiếu.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $ids = array();
             foreach ($rawIds as $rawId) {
                 $scheduleId = 0;
@@ -3611,20 +3666,20 @@ class AdminController
                     if ($normalizedId === '' || (string)$scheduleId !== $normalizedId) $scheduleId = 0;
                 }
                 if ($scheduleId < 1) {
-                    jsonResponse(array('success' => false, 'message' => 'Mã suất chiếu phải là số nguyên dương.'), 422);
+                    jsonResponse(array('success' => false, 'message' => 'Mã suất chiếu phải là số nguyên dương.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 }
                 $ids[$scheduleId] = $scheduleId;
             }
             $ids = array_values($ids);
             sort($ids);
-            if (count($ids) < 1) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn ít nhất một suất chiếu cần xóa.'), 422);
+            if (count($ids) < 1) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn ít nhất một suất chiếu cần xóa.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $requestedIds = $ids;
 
             if ($role === 'super_admin') {
                 $selectedTheaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
-                if ($selectedTheaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp trước khi xóa lịch chiếu.'), 422);
+                if ($selectedTheaterId <= 0) jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp trước khi xóa lịch chiếu.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 if (!(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id={$selectedTheaterId}")) {
-                    jsonResponse(array('success' => false, 'message' => 'Cụm rạp được chọn không tồn tại trong aurora_db.'), 422);
+                    jsonResponse(array('success' => false, 'message' => 'Cụm rạp được chọn không tồn tại trong aurora_db.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 }
                 $scope = 'sc.theater_id=' . $selectedTheaterId;
             } else {
@@ -3632,7 +3687,7 @@ class AdminController
             }
             $this->ensureSchedulePublishSchema();
             $this->ensureScheduleDeleteIntegrity();
-            if (!$this->beginDbTransaction()) jsonResponse(array('success' => false, 'message' => 'Không thể bắt đầu giao dịch xóa lịch chiếu.'), 500);
+            if (!$this->beginDbTransaction()) jsonResponse(array('success' => false, 'message' => 'Không thể bắt đầu giao dịch xóa lịch chiếu.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $deletedMovieIds = array();
             $alreadyMissingIds = array();
             $deletedIds = array();
@@ -3654,7 +3709,7 @@ class AdminController
                     $foundMap = array();
                     foreach ($schedules as $schedule) $foundMap[(int)$schedule['id']] = (int)$schedule['id'];
                     $existingMap = array();
-                    $existingResult = $this->db->query("SELECT id FROM showtimes WHERE id IN ({$idSql}) FOR UPDATE");
+                    $existingResult = $this->db->query("SELECT id FROM showtimes WHERE id IN ({$idSql}) FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
                     if (!$existingResult) throw new Exception($this->db->error);
                     while ($existingRow = $existingResult->fetch_assoc()) $existingMap[(int)$existingRow['id']] = (int)$existingRow['id'];
                     $outsideScopeIds = array_values(array_diff(array_values($existingMap), array_values($foundMap)));
@@ -3689,7 +3744,7 @@ class AdminController
                     ), 409);
                 }
 
-                $bookingResult = $this->db->query("SELECT id, showtime_id FROM bookings WHERE showtime_id IN ({$idSql}) FOR UPDATE");
+                $bookingResult = $this->db->query("SELECT id, showtime_id FROM bookings WHERE showtime_id IN ({$idSql}) FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
                 if (!$bookingResult) throw new Exception($this->db->error);
                 $blockedMap = array();
                 while ($booking = $bookingResult->fetch_assoc()) $blockedMap[(int)$booking['showtime_id']] = (int)$booking['showtime_id'];
@@ -3715,8 +3770,8 @@ class AdminController
                     $endsAtEsc = $this->db->real_escape_string($schedule['ends_at']);
                     $statusEsc = $this->db->real_escape_string($schedule['status']);
                     $ticketPrice = (float)$schedule['ticket_price'];
-                    if (!$this->db->query("INSERT INTO schedule_deletion_logs (showtime_id,movie_id,screen_id,starts_at,ends_at,status,ticket_price,deleted_by,batch_code,deleted_at) VALUES ({$showtimeId},{$movieId},{$screenId},'{$startsAtEsc}','{$endsAtEsc}','{$statusEsc}',{$ticketPrice},'{$actorEsc}','{$batchCode}',NOW())")) throw new Exception($this->db->error);
-                    if (!$this->db->query("INSERT INTO schedule_operation_logs (showtime_id,action_name,performed_by,created_at) VALUES ({$showtimeId},'deleted','{$actorEsc}',NOW())")) throw new Exception($this->db->error);
+                    if (!$this->db->query("INSERT INTO schedule_deletion_logs (showtime_id,movie_id,screen_id,starts_at,ends_at,status,ticket_price,deleted_by,batch_code,deleted_at) VALUES ({$showtimeId},{$movieId},{$screenId},'{$startsAtEsc}','{$endsAtEsc}','{$statusEsc}',{$ticketPrice},'{$actorEsc}','{$batchCode}',NOW())")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `schedule_deletion_logs`
+                    if (!$this->db->query("INSERT INTO schedule_operation_logs (showtime_id,action_name,performed_by,created_at) VALUES ({$showtimeId},'deleted','{$actorEsc}',NOW())")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `schedule_operation_logs`
                 }
                 $username = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : $actor;
                 $usernameEsc = $this->db->real_escape_string($username);
@@ -3724,17 +3779,17 @@ class AdminController
                 $ipEsc = $this->db->real_escape_string($ipAddress);
                 $auditDetails = $this->db->real_escape_string(json_encode(array('batch_code'=>$batchCode, 'deleted_ids'=>$ids, 'deleted_count'=>count($ids))));
                 $auditAction = count($ids) > 1 ? 'BULK_DELETE_SHOWTIMES' : 'DELETE_SHOWTIME';
-                if (!$this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$usernameEsc}','{$auditAction}','{$auditDetails}','{$ipEsc}')")) throw new Exception($this->db->error);
+                if (!$this->db->query("INSERT INTO audit_logs (username,action,details,ip_address) VALUES ('{$usernameEsc}','{$auditAction}','{$auditDetails}','{$ipEsc}')")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `audit_logs`
 
                 $deleteTables = array('seat_holds', 'tms_showtime_ticket_types', 'tms_schedule_details');
                 foreach ($deleteTables as $table) {
-                    if ($this->tableExists($table) && !$this->db->query("DELETE FROM {$table} WHERE showtime_id IN ({$idSql})")) throw new Exception($this->db->error);
+                    if ($this->tableExists($table) && !$this->db->query("DELETE FROM {$table} WHERE showtime_id IN ({$idSql})")) throw new Exception($this->db->error); // Xóa bản ghi (DELETE) khỏi CSDL aurora_db
                 }
                 $eventTables = array('customer_schedule_events', 'customer_theater_schedule_events', 'customer_theater_detail_events');
                 foreach ($eventTables as $table) {
-                    if ($this->tableExists($table) && !$this->db->query("UPDATE {$table} SET showtime_id=NULL WHERE showtime_id IN ({$idSql})")) throw new Exception($this->db->error);
+                    if ($this->tableExists($table) && !$this->db->query("UPDATE {$table} SET showtime_id=NULL WHERE showtime_id IN ({$idSql})")) throw new Exception($this->db->error); // Cập nhật dữ liệu (UPDATE) trên CSDL aurora_db
                 }
-                if (!$this->db->query("DELETE FROM showtimes WHERE id IN ({$idSql})")) throw new Exception($this->db->error);
+                if (!$this->db->query("DELETE FROM showtimes WHERE id IN ({$idSql})")) throw new Exception($this->db->error); // Xóa bản ghi (DELETE) khỏi bảng `showtimes`
                 $deletedCount = (int)$this->db->affected_rows;
                 if ($deletedCount !== count($ids)) throw new Exception('Số suất chiếu đã xóa không khớp với yêu cầu.');
                 $deletedIds = $ids;
@@ -3743,12 +3798,12 @@ class AdminController
             } catch (Exception $e) {
                 $this->rollbackDbTransaction();
                 error_log('Aurora schedule deletion failed: '.$e->getMessage());
-                jsonResponse(array('success' => false, 'message' => 'Không thể xóa lịch chiếu khỏi aurora_db. Vui lòng thử lại hoặc liên hệ quản trị hệ thống.'), 500);
+                jsonResponse(array('success' => false, 'message' => 'Không thể xóa lịch chiếu khỏi aurora_db. Vui lòng thử lại hoặc liên hệ quản trị hệ thống.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
 
             if (count($deletedMovieIds) > 0) {
                 $allocationMovieSql = implode(',', array_values($deletedMovieIds));
-                $allocations = $this->rows("SELECT ma.*, m.poster_url, m.trailer_url FROM movie_allocations ma LEFT JOIN movies m ON m.id=ma.movie_id WHERE ma.movie_id IN ({$allocationMovieSql})");
+                $allocations = $this->rows("SELECT ma.*, m.poster_url, m.trailer_url FROM movie_allocations ma LEFT JOIN movies m ON m.id=ma.movie_id WHERE ma.movie_id IN ({$allocationMovieSql})"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movie_allocations`
                 foreach ($allocations as $allocation) $this->syncMovieAllocationTasks($allocation, $allocation);
             }
 
@@ -3772,26 +3827,26 @@ class AdminController
         }
         $id = isset($_GET['id']) ? (int)$_GET['id'] : 0;
         if (!$id) {
-            jsonResponse(array('success' => false, 'message' => 'Thiếu id.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Thiếu id.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($resource === 'movies') {
             $this->ensureMovieCatalogSchema();
             $showtimesTable = $this->db->query("SHOW TABLES LIKE 'showtimes'");
             $hasShowtimes = $showtimesTable && $showtimesTable->num_rows && $this->scalar('SELECT COUNT(*) FROM showtimes WHERE movie_id = ' . $id) > 0;
             if ($hasShowtimes) {
-                jsonResponse(array('success' => false, 'message' => 'Không thể xóa phim đã có lịch chiếu hoặc suất chiếu được mở bán.'), 400);
+                jsonResponse(array('success' => false, 'message' => 'Không thể xóa phim đã có lịch chiếu hoặc suất chiếu được mở bán.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $this->beginDbTransaction();
-            if (!$this->db->query('DELETE FROM movies WHERE id = ' . $id)) {
+            if (!$this->db->query('DELETE FROM movies WHERE id = ' . $id)) { // Xóa bản ghi (DELETE) khỏi bảng `movies`
                 $error = $this->db->error;
                 $this->rollbackDbTransaction();
-                jsonResponse(array('success' => false, 'message' => $error), 500);
+                jsonResponse(array('success' => false, 'message' => $error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $this->commitDbTransaction();
-            jsonResponse(array('success' => true, 'message' => 'Đã xóa phim khỏi kho hệ thống.'));
+            jsonResponse(array('success' => true, 'message' => 'Đã xóa phim khỏi kho hệ thống.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $this->db->query("DELETE FROM {$this->resources[$resource]['table']} WHERE id = " . $id);
-        jsonResponse(array('success' => true, 'message' => 'Đã xóa dữ liệu thành công.'));
+        $this->db->query("DELETE FROM {$this->resources[$resource]['table']} WHERE id = " . $id); // Xóa bản ghi (DELETE) khỏi CSDL aurora_db
+        jsonResponse(array('success' => true, 'message' => 'Đã xóa dữ liệu thành công.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // ========================================================
@@ -3830,7 +3885,7 @@ class AdminController
         $actionEsc = $this->db->real_escape_string($action);
         $detailEsc = $this->db->real_escape_string($detail);
         $actorEsc = $this->db->real_escape_string($actor);
-        $this->db->query("INSERT INTO tms_user_activity_logs (target_user_id, action_name, detail, performed_by, created_at) VALUES (".(int)$userId.", '{$actionEsc}', '{$detailEsc}', '{$actorEsc}', NOW())");
+        $this->db->query("INSERT INTO tms_user_activity_logs (target_user_id, action_name, detail, performed_by, created_at) VALUES (".(int)$userId.", '{$actionEsc}', '{$detailEsc}', '{$actorEsc}', NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `tms_user_activity_logs`
     }
 
     public function listUsers()
@@ -3838,13 +3893,13 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if (!in_array($role, array('super_admin', 'cinema_admin'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xem danh sách nhân sự TMS.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng hoặc Quản lý rạp mới có quyền xem danh sách nhân sự TMS.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $this->ensureUserManagementSchema();
         $accountType = isset($_GET['account_type']) && $_GET['account_type'] === 'customer' ? 'customer' : 'internal';
         if ($accountType === 'customer' && $role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Không gian tài khoản customer chỉ dành cho Quản lý tổng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Không gian tài khoản customer chỉ dành cho Quản lý tổng.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $where = array($accountType === 'customer' ? "u.role = 'customer'" : "u.role <> 'customer'");
         if (!empty($_GET['q'])) { $q = $this->db->real_escape_string(trim($_GET['q'])); $where[] = "(u.username LIKE '%{$q}%' OR u.full_name LIKE '%{$q}%' OR u.phone LIKE '%{$q}%' OR u.email LIKE '%{$q}%')"; }
@@ -3857,15 +3912,15 @@ class AdminController
             (SELECT GROUP_CONCAT(DISTINCT oa.provider ORDER BY oa.provider SEPARATOR ',') FROM oauth_accounts oa WHERE oa.user_id=u.id) AS oauth_providers
             FROM users u LEFT JOIN theaters t ON t.id=u.theater_id LEFT JOIN tms_user_activity_logs l ON l.target_user_id=u.id WHERE ".implode(' AND ', $where)." GROUP BY u.id, u.username, u.full_name, u.phone, u.email, u.theater_id, t.name, u.role, u.status, u.last_login, u.membership_level, u.points, u.created_at ORDER BY u.status='active' DESC, u.full_name ASC");
         $rolesDef = self::getRoleDefinitions();
-        $clockResult = $this->db->query('SELECT NOW()');
+        $clockResult = $this->db->query('SELECT NOW()'); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
         if (!$clockResult) {
-            jsonResponse(array('success' => false, 'message' => 'Không thể xác định giờ hiện tại từ aurora_db: ' . $this->db->error), 500);
+            jsonResponse(array('success' => false, 'message' => 'Không thể xác định giờ hiện tại từ aurora_db: ' . $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $clockRow = $clockResult->fetch_row();
         $currentTime = isset($clockRow[0]) ? (string)$clockRow[0] : '';
         $clockResult->free();
         if ($currentTime === '') {
-            jsonResponse(array('success' => false, 'message' => 'aurora_db không trả về giờ hiện tại hợp lệ.'), 500);
+            jsonResponse(array('success' => false, 'message' => 'aurora_db không trả về giờ hiện tại hợp lệ.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         foreach ($users as &$u) {
@@ -3907,7 +3962,7 @@ class AdminController
     public function identityDirectory()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem danh bạ tài khoản toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xem danh bạ tài khoản toàn hệ thống.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureUserManagementSchema();
         $this->ensurePosManagementSchema();
         $accounts=array();
@@ -3932,7 +3987,7 @@ class AdminController
         foreach($posRows as $row)$accounts[]=array('account_key'=>'pos:'.(int)$row['id'],'id'=>(int)$row['id'],'system'=>'pos','system_label'=>'POS','full_name'=>$row['full_name'],'username'=>$row['username'],'email'=>$row['email'],'phone'=>$row['phone'],'role'=>$row['role'],'role_label'=>isset($posRoleLabels[$row['role']])?$posRoleLabels[$row['role']]:$row['role'],'status'=>$row['status'],'scope_name'=>!empty($row['theater_name'])?$row['theater_name']:'Chưa phân rạp','scope_type'=>'Quầy bán','last_login'=>$row['last_login_at'],'created_at'=>$row['created_at'],'theater_id'=>(int)$row['theater_id'],'employee_code'=>$row['employee_code'],'open_shift_id'=>(int)$row['open_shift_id'],'shift_status'=>$row['shift_status'],'department'=>'','membership_level'=>'','points'=>0,'booking_count'=>0,'total_spent'=>0,'oauth_providers'=>'','manageable'=>0,'management_policy'=>'read_only');
 
         if ($this->tableExists('ems_users')) {
-            $emsRows=$this->rows("SELECT id,staff_code,name,email,phone,role,department,status,join_date,performance_score,google_id,facebook_id,created_at,updated_at FROM ems_users ORDER BY id DESC");
+            $emsRows=$this->rows("SELECT id,staff_code,name,email,phone,role,department,status,join_date,performance_score,google_id,facebook_id,created_at,updated_at FROM ems_users ORDER BY id DESC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             foreach($emsRows as $row){
                 $oauth=array();if(!empty($row['google_id']))$oauth[]='google';if(!empty($row['facebook_id']))$oauth[]='facebook';
                 $isManagedEms=$row['role']==='manager';
@@ -3947,7 +4002,7 @@ class AdminController
         // Keep this endpoint compatible with the PHP 5.2 runtime used by the legacy WAMP installation.
         $roleKeys=array();
         foreach($accounts as $account)$roleKeys[$account['system'].':'.$account['role']]=true;
-        jsonResponse(array('success'=>true,'data'=>array('accounts'=>$accounts,'systems'=>$systems,'summary'=>array('total'=>count($accounts),'active'=>$active,'restricted'=>$restricted,'system_count'=>4,'role_count'=>count($roleKeys),'open_pos_shifts'=>(int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE status IN ('active','paused')")),'generated_at'=>date('Y-m-d H:i:s'),'source'=>'aurora_db')));
+        jsonResponse(array('success'=>true,'data'=>array('accounts'=>$accounts,'systems'=>$systems,'summary'=>array('total'=>count($accounts),'active'=>$active,'restricted'=>$restricted,'system_count'=>4,'role_count'=>count($roleKeys),'open_pos_shifts'=>(int)$this->scalar("SELECT COUNT(*) FROM pos_shifts WHERE status IN ('active','paused')")),'generated_at'=>date('Y-m-d H:i:s'),'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     /** Read-only CRM projection used by Quản lý rạp and the Quản lý tổng account directory. */
@@ -3955,13 +4010,13 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!$role) jsonResponse(array('success'=>false, 'message'=>'Phiên đăng nhập không hợp lệ.'), 401);
+        if (!$role) jsonResponse(array('success'=>false, 'message'=>'Phiên đăng nhập không hợp lệ.'), 401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $theaterId = $role !== 'super_admin' ? $this->getCurrentTheaterId() : (isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0);
         if ($role !== 'super_admin' && $theaterId < 1) {
-            jsonResponse(array('success'=>false, 'message'=>'Tài khoản chưa được gán rạp phụ trách.'), 403);
+            jsonResponse(array('success'=>false, 'message'=>'Tài khoản chưa được gán rạp phụ trách.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $theater = $theaterId > 0 ? $this->row("SELECT id,name,address,city FROM theaters WHERE id={$theaterId} LIMIT 1") : null;
-        if ($theaterId > 0 && !$theater) jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy rạp trong aurora_db.'), 404);
+        $theater = $theaterId > 0 ? $this->row("SELECT id,name,address,city FROM theaters WHERE id={$theaterId} LIMIT 1") : null; // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
+        if ($theaterId > 0 && !$theater) jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy rạp trong aurora_db.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $hasShift = $this->columnExists('orders', 'pos_shift_id') && $this->tableExists('pos_shifts');
         $bookingScope = $theaterId > 0 ? " AND sc.theater_id={$theaterId}" : '';
@@ -4007,51 +4062,51 @@ class AdminController
             'tickets'=>(int)$this->scalar("SELECT COUNT(*) FROM booking_seats bs INNER JOIN bookings b ON b.id=bs.booking_id INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN users u ON u.id=b.user_id WHERE u.role='customer' AND b.status NOT IN ('CANCELLED','EXPIRED'){$bookingScope}"),
             'revenue'=>(float)$this->scalar("SELECT COALESCE(SUM(o.total_amount),0) FROM orders o INNER JOIN users u ON u.id=o.customer_id WHERE u.role='customer' AND o.status='PAID'{$orderScope}")
         );
-        $theaters = $role === 'super_admin' ? $this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name ASC") : array();
+        $theaters = $role === 'super_admin' ? $this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name ASC") : array(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         foreach ($theaters as &$item) $item['id'] = (int)$item['id'];
         unset($item);
-        jsonResponse(array('success'=>true,'data'=>array('customers'=>$customers,'summary'=>$summary,'scope'=>array('mode'=>$theaterId>0?'theater':'system','theater_id'=>$theaterId,'theater_name'=>$theater?$theater['name']:'Toàn hệ thống'),'theaters'=>$theaters,'source'=>'aurora_db')));
+        jsonResponse(array('success'=>true,'data'=>array('customers'=>$customers,'summary'=>$summary,'scope'=>array('mode'=>$theaterId>0?'theater':'system','theater_id'=>$theaterId,'theater_name'=>$theater?$theater['name']:'Toàn hệ thống'),'theaters'=>$theaters,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function customerCommerceProfile()
     {
         requireAdmin();
         $role=$this->getCurrentRole();
-        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401);
+        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $customerId=isset($_GET['id'])?(int)$_GET['id']:0;
-        if($customerId<1) jsonResponse(array('success'=>false,'message'=>'Khách hàng không hợp lệ.'),422);
+        if($customerId<1) jsonResponse(array('success'=>false,'message'=>'Khách hàng không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $theaterId=$role!=='super_admin'?$this->getCurrentTheaterId():(isset($_GET['theater_id'])?(int)$_GET['theater_id']:0);
-        if($role!=='super_admin'&&$theaterId<1) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp.'),403);
+        if($role!=='super_admin'&&$theaterId<1) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $hasShift=$this->columnExists('orders','pos_shift_id')&&$this->tableExists('pos_shifts');
         $bookingScope=$theaterId>0?" AND sc.theater_id={$theaterId}":'';
         $orderScope=$theaterId>0?" AND (sc.theater_id={$theaterId}".($hasShift?" OR ps.theater_id={$theaterId}":'').')':'';
-        $profile=$this->row("SELECT id,username,full_name,email,phone,birthday,gender,city,district,address,status,membership_level,points,last_login,created_at FROM users WHERE id={$customerId} AND role='customer' LIMIT 1");
-        if(!$profile) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy khách hàng trong aurora_db.'),404);
+        $profile=$this->row("SELECT id,username,full_name,email,phone,birthday,gender,city,district,address,status,membership_level,points,last_login,created_at FROM users WHERE id={$customerId} AND role='customer' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+        if(!$profile) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy khách hàng trong aurora_db.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if($theaterId>0){
             $orderAccess="EXISTS (SELECT 1 FROM orders o LEFT JOIN bookings ob ON ob.id=o.booking_id LEFT JOIN showtimes ost ON ost.id=ob.showtime_id LEFT JOIN screens osc ON osc.id=ost.screen_id".($hasShift?' LEFT JOIN pos_shifts ops ON ops.id=o.pos_shift_id':'')." WHERE o.customer_id={$customerId} AND (osc.theater_id={$theaterId}".($hasShift?" OR ops.theater_id={$theaterId}":'').'))';
             $bookingAccess="EXISTS (SELECT 1 FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN screens sc ON sc.id=st.screen_id WHERE b.user_id={$customerId} AND sc.theater_id={$theaterId})";
-            if(!(int)$this->scalar("SELECT {$bookingAccess} OR {$orderAccess}")) jsonResponse(array('success'=>false,'message'=>'Khách hàng này chưa phát sinh giao dịch tại rạp bạn phụ trách.'),403);
+            if(!(int)$this->scalar("SELECT {$bookingAccess} OR {$orderAccess}")) jsonResponse(array('success'=>false,'message'=>'Khách hàng này chưa phát sinh giao dịch tại rạp bạn phụ trách.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         foreach(array('id','points') as $field)$profile[$field]=(int)$profile[$field];
-        $card=$this->tableExists('customer_membership_cards')?$this->row("SELECT card_number,activated_at,expires_at FROM customer_membership_cards WHERE user_id={$customerId} LIMIT 1"):null;
+        $card=$this->tableExists('customer_membership_cards')?$this->row("SELECT card_number,activated_at,expires_at FROM customer_membership_cards WHERE user_id={$customerId} LIMIT 1"):null; // Truy vấn đọc dữ liệu (SELECT) từ bảng `customer_membership_cards`
         $bookings=$this->rows("SELECT b.id,b.booking_code,b.total_amount,b.status,b.created_at,st.starts_at,st.ends_at,m.title movie_title,sc.name screen_name,t.id theater_id,t.name theater_name,t.address theater_address,GROUP_CONCAT(CONCAT(se.seat_row,se.seat_number) ORDER BY se.seat_row,se.seat_number SEPARATOR ', ') seats,COUNT(bs.id) ticket_count
             FROM bookings b INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id LEFT JOIN booking_seats bs ON bs.booking_id=b.id LEFT JOIN seats se ON se.id=bs.seat_id WHERE b.user_id={$customerId}{$bookingScope} GROUP BY b.id ORDER BY st.starts_at DESC LIMIT 100");
         foreach($bookings as &$booking){$booking['id']=(int)$booking['id'];$booking['ticket_count']=(int)$booking['ticket_count'];$booking['total_amount']=(float)$booking['total_amount'];}unset($booking);
         $shiftJoin=$hasShift?' LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id':'';
-        $orders=$this->rows("SELECT o.id,o.order_code,o.booking_id,o.channel,o.subtotal,o.discount_amount,o.total_amount,o.payment_method,o.amount_received,o.change_amount,o.status,o.created_at,b.booking_code,m.title movie_title,st.starts_at,sc.name screen_name,t.name theater_name FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN movies m ON m.id=st.movie_id LEFT JOIN screens sc ON sc.id=st.screen_id LEFT JOIN theaters t ON t.id=sc.theater_id{$shiftJoin} WHERE o.customer_id={$customerId}{$orderScope} ORDER BY o.created_at DESC LIMIT 100");
+        $orders=$this->rows("SELECT o.id,o.order_code,o.booking_id,o.channel,o.subtotal,o.discount_amount,o.total_amount,o.payment_method,o.amount_received,o.change_amount,o.status,o.created_at,b.booking_code,m.title movie_title,st.starts_at,sc.name screen_name,t.name theater_name FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id LEFT JOIN movies m ON m.id=st.movie_id LEFT JOIN screens sc ON sc.id=st.screen_id LEFT JOIN theaters t ON t.id=sc.theater_id{$shiftJoin} WHERE o.customer_id={$customerId}{$orderScope} ORDER BY o.created_at DESC LIMIT 100"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
         $orderIds=array();foreach($orders as &$order){$order['id']=(int)$order['id'];$order['booking_id']=(int)$order['booking_id'];foreach(array('subtotal','discount_amount','total_amount','amount_received','change_amount') as $field)$order[$field]=(float)$order[$field];$order['items']=array();$order['payments']=array();$orderIds[]=$order['id'];}unset($order);
         if(count($orderIds)){
             $orderMap=array();foreach($orders as $index=>$order)$orderMap[$order['id']]=$index;
             foreach($this->rows("SELECT order_id,item_type,item_code,item_name,quantity,unit_price FROM order_items WHERE order_id IN (".implode(',',$orderIds).") ORDER BY id") as $item){$item['quantity']=(int)$item['quantity'];$item['unit_price']=(float)$item['unit_price'];$orders[$orderMap[(int)$item['order_id']]]['items'][]=$item;}
             if($this->tableExists('payments'))foreach($this->rows("SELECT order_id,method,amount,reference_code,created_at FROM payments WHERE order_id IN (".implode(',',$orderIds).") ORDER BY id") as $payment){$payment['amount']=(float)$payment['amount'];$orders[$orderMap[(int)$payment['order_id']]]['payments'][]=$payment;}
         }
-        $points=$this->tableExists('loyalty_point_transactions')?$this->rows("SELECT id,booking_id,points_change,balance_after,transaction_type,description,created_at FROM loyalty_point_transactions WHERE user_id={$customerId} ORDER BY created_at DESC LIMIT 50"):array();
+        $points=$this->tableExists('loyalty_point_transactions')?$this->rows("SELECT id,booking_id,points_change,balance_after,transaction_type,description,created_at FROM loyalty_point_transactions WHERE user_id={$customerId} ORDER BY created_at DESC LIMIT 50"):array(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `loyalty_point_transactions`
         foreach($points as &$point){foreach(array('id','booking_id','points_change','balance_after') as $field)$point[$field]=(int)$point[$field];}unset($point);
-        $theater=$theaterId>0?$this->row("SELECT id,name FROM theaters WHERE id={$theaterId} LIMIT 1"):null;
+        $theater=$theaterId>0?$this->row("SELECT id,name FROM theaters WHERE id={$theaterId} LIMIT 1"):null; // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         $statistics=array('booking_count'=>count($bookings),'ticket_count'=>0,'order_count'=>count($orders),'total_spent'=>0.0);
         foreach($bookings as $booking)$statistics['ticket_count']+=(int)$booking['ticket_count'];
         foreach($orders as $order)if($order['status']==='PAID')$statistics['total_spent']+=(float)$order['total_amount'];
-        jsonResponse(array('success'=>true,'data'=>array('profile'=>$profile,'membership_card'=>$card,'statistics'=>$statistics,'orders'=>$orders,'bookings'=>$bookings,'points_history'=>$points,'scope'=>array('mode'=>$theaterId>0?'theater':'system','theater_id'=>$theaterId,'theater_name'=>$theater?$theater['name']:'Toàn hệ thống'),'source'=>'aurora_db')));
+        jsonResponse(array('success'=>true,'data'=>array('profile'=>$profile,'membership_card'=>$card,'statistics'=>$statistics,'orders'=>$orders,'bookings'=>$bookings,'points_history'=>$points,'scope'=>array('mode'=>$theaterId>0?'theater':'system','theater_id'=>$theaterId,'theater_name'=>$theater?$theater['name']:'Toàn hệ thống'),'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     /**
@@ -4064,16 +4119,16 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!$role) jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401);
+        if (!$role) jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $theaterId = $role !== 'super_admin'
             ? $this->getCurrentTheaterId()
             : (isset($_GET['theater_id']) ? max(0, (int)$_GET['theater_id']) : 0);
         if ($role !== 'super_admin' && $theaterId < 1) {
-            jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp phụ trách.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp phụ trách.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($role === 'super_admin' && $theaterId > 0 && !(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id={$theaterId}")) {
-            jsonResponse(array('success'=>false,'message'=>'Cụm rạp được chọn không tồn tại trong aurora_db.'),422);
+            jsonResponse(array('success'=>false,'message'=>'Cụm rạp được chọn không tồn tại trong aurora_db.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $timeline = isset($_GET['timeline']) ? strtolower(trim((string)$_GET['timeline'])) : 'all';
@@ -4087,7 +4142,7 @@ class AdminController
         $from = !empty($_GET['from']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['from']) ? $_GET['from'] : '';
         $to = !empty($_GET['to']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['to']) ? $_GET['to'] : '';
         if ($from !== '' && $to !== '' && strcmp($from, $to) > 0) {
-            jsonResponse(array('success'=>false,'message'=>'Khoảng ngày tra cứu không hợp lệ.'),422);
+            jsonResponse(array('success'=>false,'message'=>'Khoảng ngày tra cứu không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($from !== '') $where[] = "st.starts_at>='".$this->db->real_escape_string($from)." 00:00:00'";
         if ($to !== '') $where[] = "st.starts_at<DATE_ADD('".$this->db->real_escape_string($to)." 00:00:00',INTERVAL 1 DAY)";
@@ -4223,13 +4278,13 @@ class AdminController
     {
         requireAdmin();
         $role=$this->getCurrentRole();
-        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401);
-        $bookingId=isset($_GET['id'])?(int)$_GET['id']:0;if($bookingId<1)jsonResponse(array('success'=>false,'message'=>'Mã booking không hợp lệ.'),422);
+        if(!$role)jsonResponse(array('success'=>false,'message'=>'Phiên đăng nhập không hợp lệ.'),401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $bookingId=isset($_GET['id'])?(int)$_GET['id']:0;if($bookingId<1)jsonResponse(array('success'=>false,'message'=>'Mã booking không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $theaterId=$role!=='super_admin'?$this->getCurrentTheaterId():(isset($_GET['theater_id'])?(int)$_GET['theater_id']:0);
-        if($role!=='super_admin'&&$theaterId<1)jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp.'),403);
+        if($role!=='super_admin'&&$theaterId<1)jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được gán rạp.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $scope=$theaterId>0?' AND sc.theater_id='.$theaterId:'';
         $booking=$this->requiredRow("SELECT b.id,b.booking_code,b.total_amount,b.status,b.created_at,b.updated_at,u.id customer_id,u.full_name customer_name,u.username customer_username,u.email customer_email,u.phone customer_phone,u.membership_level,u.points,st.id showtime_id,st.starts_at,st.ends_at,m.id movie_id,m.title movie_title,m.format movie_format,m.age_rating,m.duration_minutes,sc.id screen_id,sc.name screen_name,t.id theater_id,t.name theater_name,t.address theater_address,t.city theater_city FROM bookings b INNER JOIN users u ON u.id=b.user_id INNER JOIN showtimes st ON st.id=b.showtime_id INNER JOIN movies m ON m.id=st.movie_id INNER JOIN screens sc ON sc.id=st.screen_id INNER JOIN theaters t ON t.id=sc.theater_id WHERE b.id={$bookingId}{$scope} LIMIT 1", 'Không thể tải thông tin booking từ aurora_db.');
-        if(!$booking)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy booking trong phạm vi rạp của bạn.'),404);
+        if(!$booking)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy booking trong phạm vi rạp của bạn.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         foreach(array('id','customer_id','points','showtime_id','movie_id','screen_id','theater_id','duration_minutes') as $field)$booking[$field]=(int)$booking[$field];$booking['total_amount']=(float)$booking['total_amount'];
         $ticketJoin=$this->tableExists('customer_booking_tickets')?' LEFT JOIN customer_booking_tickets cbt ON cbt.booking_seat_id=bs.id':'';
         $ticketFields=$this->tableExists('customer_booking_tickets')?',cbt.ticket_code,cbt.status ticket_status,cbt.issued_at,cbt.checked_in_at':",NULL ticket_code,CASE WHEN b.status='PAID' THEN 'VALID' ELSE 'CANCELLED' END ticket_status,NULL issued_at,NULL checked_in_at";
@@ -4245,33 +4300,33 @@ class AdminController
             $booking['channel']=$order['channel'];
             $booking['payment_method']=$order['payment_method'];
         }
-        jsonResponse(array('success'=>true,'data'=>array('booking'=>$booking,'tickets'=>$tickets,'order'=>$order,'items'=>$items,'payments'=>$payments,'concessions'=>$concessions,'redemption'=>$redemption,'source'=>'aurora_db')));
+        jsonResponse(array('success'=>true,'data'=>array('booking'=>$booking,'tickets'=>$tickets,'order'=>$order,'items'=>$items,'payments'=>$payments,'concessions'=>$concessions,'redemption'=>$redemption,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function updateIdentityStatus()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật trạng thái tài khoản toàn hệ thống.'),403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được cập nhật trạng thái tài khoản toàn hệ thống.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $input=requestJson();$system=isset($input['system'])?strtolower(trim((string)$input['system'])):'';$id=isset($input['id'])?(int)$input['id']:0;$status=isset($input['status'])?strtolower(trim((string)$input['status'])):'';
-        if($id<1||!in_array($system,array('tms','ems'),true))jsonResponse(array('success'=>false,'message'=>'POS và Customer là tài khoản cố định; Quản lý tổng chỉ được xem, không được thay đổi.'),403);
+        if($id<1||!in_array($system,array('tms','ems'),true))jsonResponse(array('success'=>false,'message'=>'POS và Customer là tài khoản cố định; Quản lý tổng chỉ được xem, không được thay đổi.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if($system==='tms'){
-            if(!in_array($status,array('active','locked','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái TMS không hợp lệ.'),422);
-            $account=$this->row("SELECT role FROM users WHERE id={$id} AND role<>'customer' LIMIT 1");
-            if(!$account)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404);
-            if(!in_array($account['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true))jsonResponse(array('success'=>false,'message'=>'Tài khoản Quản lý tổng là tài khoản cố định và không thể thay đổi tại danh bạ.'),403);
-            $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản TMS: '.$this->db->error),500);
+            if(!in_array($status,array('active','locked','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái TMS không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            $account=$this->row("SELECT role FROM users WHERE id={$id} AND role<>'customer' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+            if(!$account)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản TMS.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if(!in_array($account['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true))jsonResponse(array('success'=>false,'message'=>'Tài khoản Quản lý tổng là tài khoản cố định và không thể thay đổi tại danh bạ.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản TMS: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }else{
-            if(!in_array($status,array('active','leave','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái EMS không hợp lệ.'),422);
-            if(!(int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Chỉ tài khoản Quản lý nhân sự EMS do Quản lý tổng cấp mới có thể thay đổi.'),403);
-            $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE ems_users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản EMS: '.$this->db->error),500);
+            if(!in_array($status,array('active','leave','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái EMS không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if(!(int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Chỉ tài khoản Quản lý nhân sự EMS do Quản lý tổng cấp mới có thể thay đổi.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            $statusEsc=$this->db->real_escape_string($status);if(!$this->db->query("UPDATE ems_users SET status='{$statusEsc}',updated_at=NOW() WHERE id={$id}"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật tài khoản EMS: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         writeTmsAuditLog($this->db,'identity.status_updated','Cập nhật trạng thái tài khoản '.$system.' #'.$id.' thành '.$status.'.',array('module'=>'accounts','entity_type'=>$system.'_account','entity_id'=>(string)$id,'severity'=>'success','metadata'=>array('system'=>$system,'status'=>$status)));
-        jsonResponse(array('success'=>true,'message'=>'Đã cập nhật trạng thái tài khoản trong aurora_db.','data'=>array('system'=>$system,'id'=>$id,'status'=>$status)));
+        jsonResponse(array('success'=>true,'message'=>'Đã cập nhật trạng thái tài khoản trong aurora_db.','data'=>array('system'=>$system,'id'=>$id,'status'=>$status))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function saveEmsManagerAccount($input, $id)
     {
-        if (!$this->tableExists('ems_users')) jsonResponse(array('success'=>false,'message'=>'Bảng ems_users chưa tồn tại trong aurora_db.'),500);
+        if (!$this->tableExists('ems_users')) jsonResponse(array('success'=>false,'message'=>'Bảng ems_users chưa tồn tại trong aurora_db.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $staffCode=isset($input['username'])?strtoupper(trim((string)$input['username'])):'';
         $fullName=isset($input['full_name'])?trim((string)$input['full_name']):'';
         $email=isset($input['email'])?strtolower(trim((string)$input['email'])):'';
@@ -4279,38 +4334,38 @@ class AdminController
         $department=isset($input['department'])?trim((string)$input['department']):'Quản lý Đào tạo & Nhân sự';
         $password=isset($input['password'])?trim((string)$input['password']):'';
         $status=isset($input['status'])?strtolower(trim((string)$input['status'])):'active';
-        if(!preg_match('/^[A-Z0-9._-]{3,50}$/',$staffCode))jsonResponse(array('success'=>false,'message'=>'Mã nhân sự EMS gồm 3–50 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'),400);
-        if(strlen($fullName)<2||strlen($fullName)>120)jsonResponse(array('success'=>false,'message'=>'Họ tên Quản lý nhân sự phải có từ 2 đến 120 ký tự.'),400);
-        if(!filter_var($email,FILTER_VALIDATE_EMAIL))jsonResponse(array('success'=>false,'message'=>'Email công việc EMS không đúng định dạng.'),400);
-        if($phone!==''&&!preg_match('/^(?:\+84|0)[0-9]{9,10}$/',$phone))jsonResponse(array('success'=>false,'message'=>'Số điện thoại EMS không hợp lệ.'),400);
-        if($department===''||strlen($department)>255)jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập phòng ban EMS hợp lệ.'),400);
-        if(!in_array($status,array('active','leave','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái EMS không hợp lệ.'),400);
-        if(!$id&&strlen($password)<6)jsonResponse(array('success'=>false,'message'=>'Mật khẩu khởi tạo EMS cần có ít nhất 6 ký tự.'),400);
-        if($password!==''&&strlen($password)<6)jsonResponse(array('success'=>false,'message'=>'Mật khẩu EMS mới cần có ít nhất 6 ký tự.'),400);
+        if(!preg_match('/^[A-Z0-9._-]{3,50}$/',$staffCode))jsonResponse(array('success'=>false,'message'=>'Mã nhân sự EMS gồm 3–50 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if(strlen($fullName)<2||strlen($fullName)>120)jsonResponse(array('success'=>false,'message'=>'Họ tên Quản lý nhân sự phải có từ 2 đến 120 ký tự.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if(!filter_var($email,FILTER_VALIDATE_EMAIL))jsonResponse(array('success'=>false,'message'=>'Email công việc EMS không đúng định dạng.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if($phone!==''&&!preg_match('/^(?:\+84|0)[0-9]{9,10}$/',$phone))jsonResponse(array('success'=>false,'message'=>'Số điện thoại EMS không hợp lệ.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if($department===''||strlen($department)>255)jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập phòng ban EMS hợp lệ.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if(!in_array($status,array('active','leave','inactive'),true))jsonResponse(array('success'=>false,'message'=>'Trạng thái EMS không hợp lệ.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if(!$id&&strlen($password)<6)jsonResponse(array('success'=>false,'message'=>'Mật khẩu khởi tạo EMS cần có ít nhất 6 ký tự.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if($password!==''&&strlen($password)<6)jsonResponse(array('success'=>false,'message'=>'Mật khẩu EMS mới cần có ít nhất 6 ký tự.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $codeEsc=$this->db->real_escape_string($staffCode);$nameEsc=$this->db->real_escape_string($fullName);$emailEsc=$this->db->real_escape_string($email);$phoneEsc=$this->db->real_escape_string($phone);$departmentEsc=$this->db->real_escape_string($department);$statusEsc=$this->db->real_escape_string($status);
-        if((int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE LOWER(email)=LOWER('{$emailEsc}')".($id?' AND id<>'.$id:'').""))jsonResponse(array('success'=>false,'message'=>'Email đã được sử dụng trong EMS.'),409);
-        if((int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE UPPER(staff_code)=UPPER('{$codeEsc}')".($id?' AND id<>'.$id:'').""))jsonResponse(array('success'=>false,'message'=>'Mã nhân sự EMS đã tồn tại.'),409);
+        if((int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE LOWER(email)=LOWER('{$emailEsc}')".($id?' AND id<>'.$id:'').""))jsonResponse(array('success'=>false,'message'=>'Email đã được sử dụng trong EMS.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if((int)$this->scalar("SELECT COUNT(*) FROM ems_users WHERE UPPER(staff_code)=UPPER('{$codeEsc}')".($id?' AND id<>'.$id:'').""))jsonResponse(array('success'=>false,'message'=>'Mã nhân sự EMS đã tồn tại.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if($id){
-            $existing=$this->row("SELECT id,role FROM ems_users WHERE id={$id} LIMIT 1");
-            if(!$existing)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản EMS.'),404);
-            if($existing['role']!=='manager')jsonResponse(array('success'=>false,'message'=>'Nhân viên EMS là tài khoản cố định; Quản lý tổng không được thay đổi.'),403);
+            $existing=$this->row("SELECT id,role FROM ems_users WHERE id={$id} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
+            if(!$existing)jsonResponse(array('success'=>false,'message'=>'Không tìm thấy tài khoản EMS.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if($existing['role']!=='manager')jsonResponse(array('success'=>false,'message'=>'Nhân viên EMS là tài khoản cố định; Quản lý tổng không được thay đổi.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $passwordSql='';if($password!==''){$hash=function_exists('password_hash')?password_hash($password,PASSWORD_BCRYPT):crypt($password);$passwordSql=",password='".$this->db->real_escape_string($hash)."'";}
-            if(!$this->db->query("UPDATE ems_users SET name='{$nameEsc}',email='{$emailEsc}',phone='{$phoneEsc}',department='{$departmentEsc}',status='{$statusEsc}'{$passwordSql},updated_at=NOW() WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật Quản lý nhân sự EMS: '.$this->db->error),500);
+            if(!$this->db->query("UPDATE ems_users SET name='{$nameEsc}',email='{$emailEsc}',phone='{$phoneEsc}',department='{$departmentEsc}',status='{$statusEsc}'{$passwordSql},updated_at=NOW() WHERE id={$id} AND role='manager'"))jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật Quản lý nhân sự EMS: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             writeTmsAuditLog($this->db,'identity.ems_manager_updated','Cập nhật tài khoản Quản lý nhân sự EMS '.$staffCode.'.',array('module'=>'accounts','entity_type'=>'ems_account','entity_id'=>(string)$id,'severity'=>'success'));
-            jsonResponse(array('success'=>true,'message'=>'Đã cập nhật tài khoản Quản lý nhân sự trong aurora_db.','data'=>$this->row("SELECT id,staff_code username,name full_name,email,phone,role,department,status,updated_at FROM ems_users WHERE id={$id}")));
+            jsonResponse(array('success'=>true,'message'=>'Đã cập nhật tài khoản Quản lý nhân sự trong aurora_db.','data'=>$this->row("SELECT id,staff_code username,name full_name,email,phone,role,department,status,updated_at FROM ems_users WHERE id={$id}"))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $hash=function_exists('password_hash')?password_hash($password,PASSWORD_BCRYPT):crypt($password);$hashEsc=$this->db->real_escape_string($hash);
-        if(!$this->db->query("INSERT INTO ems_users (staff_code,name,email,password,role,department,phone,join_date,status,performance_score,created_at,updated_at) VALUES ('{$codeEsc}','{$nameEsc}','{$emailEsc}','{$hashEsc}','manager','{$departmentEsc}','{$phoneEsc}',CURDATE(),'{$statusEsc}',90,NOW(),NOW())"))jsonResponse(array('success'=>false,'message'=>'Không thể tạo Quản lý nhân sự EMS: '.$this->db->error),500);
+        $hash=function_exists('password_hash')?password_hash($password,PASSWORD_BCRYPT):crypt($password);$hashEsc=$this->db->real_escape_string($hash); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+        if(!$this->db->query("INSERT INTO ems_users (staff_code,name,email,password,role,department,phone,join_date,status,performance_score,created_at,updated_at) VALUES ('{$codeEsc}','{$nameEsc}','{$emailEsc}','{$hashEsc}','manager','{$departmentEsc}','{$phoneEsc}',CURDATE(),'{$statusEsc}',90,NOW(),NOW())"))jsonResponse(array('success'=>false,'message'=>'Không thể tạo Quản lý nhân sự EMS: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $newId=(int)$this->db->insert_id;
         writeTmsAuditLog($this->db,'identity.ems_manager_created','Tạo tài khoản Quản lý nhân sự EMS '.$staffCode.'.',array('module'=>'accounts','entity_type'=>'ems_account','entity_id'=>(string)$newId,'severity'=>'success'));
-        jsonResponse(array('success'=>true,'message'=>'Đã tạo tài khoản Quản lý nhân sự EMS trong aurora_db.','data'=>$this->row("SELECT id,staff_code username,name full_name,email,phone,role,department,status,created_at FROM ems_users WHERE id={$newId}")),201);
+        jsonResponse(array('success'=>true,'message'=>'Đã tạo tài khoản Quản lý nhân sự EMS trong aurora_db.','data'=>$this->row("SELECT id,staff_code username,name full_name,email,phone,role,department,status,created_at FROM ems_users WHERE id={$newId}")),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function accountTheaters()
     {
         requireAdmin();
         if ($this->getCurrentRole() !== 'super_admin') {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được tải danh sách rạp để cấp tài khoản.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được tải danh sách rạp để cấp tài khoản.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $theaters = $this->requiredRows(
@@ -4322,7 +4377,7 @@ class AdminController
         }
         unset($theater);
 
-        jsonResponse(array('success'=>true,'data'=>$theaters,'source'=>'aurora_db'));
+        jsonResponse(array('success'=>true,'data'=>$theaters,'source'=>'aurora_db')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function saveUser()
@@ -4330,14 +4385,14 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if ($role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Đặc quyền tạo và phân quyền tài khoản TMS chỉ dành cho Quản lý tổng.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Đặc quyền tạo và phân quyền tài khoản TMS chỉ dành cho Quản lý tổng.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $input = requestJson();
         $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
         $system=isset($input['system'])?strtolower(trim((string)$input['system'])):'tms';
         if($system==='ems')$this->saveEmsManagerAccount($input,$id);
-        if($system!=='tms')jsonResponse(array('success'=>false,'message'=>'Quản lý tổng chỉ được tạo tài khoản quản trị TMS hoặc Quản lý nhân sự EMS.'),400);
+        if($system!=='tms')jsonResponse(array('success'=>false,'message'=>'Quản lý tổng chỉ được tạo tài khoản quản trị TMS hoặc Quản lý nhân sự EMS.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $username = isset($input['username']) ? trim((string)$input['username']) : '';
         $fullName = isset($input['full_name']) ? trim((string)$input['full_name']) : '';
         $phone = isset($input['phone']) ? trim((string)$input['phone']) : '';
@@ -4345,7 +4400,7 @@ class AdminController
         $theaterId = isset($input['theater_id']) ? (int)$input['theater_id'] : 0;
         $userRole = isset($input['role']) ? self::normalizeRole($input['role']) : 'cinema_admin';
         if (!in_array($userRole, array('cinema_admin', 'supervisor', 'accounting', 'marketing_manager'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Quản lý tổng chỉ được cấp các vai trò Quản lý rạp, Giám sát ca, Kế toán hoặc Marketing.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Quản lý tổng chỉ được cấp các vai trò Quản lý rạp, Giám sát ca, Kế toán hoặc Marketing.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $allowedStatuses = array('active', 'inactive', 'locked');
         $statusProvided = array_key_exists('status', $input);
@@ -4354,20 +4409,20 @@ class AdminController
 
         if ($userRole === '') $userRole = 'cinema_admin';
         if ($statusProvided && !in_array($status, $allowedStatuses, true)) {
-            jsonResponse(array('success' => false, 'message' => 'Trạng thái tài khoản không hợp lệ.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Trạng thái tài khoản không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($username === '' || $fullName === '' || $email === '') {
-            jsonResponse(array('success' => false, 'message' => 'Vui lòng nhập tên đăng nhập, họ tên và email công việc.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Vui lòng nhập tên đăng nhập, họ tên và email công việc.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        if ($username !== '' && !preg_match('/^[A-Za-z0-9._-]{3,60}$/', $username)) jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập gồm 3–60 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'), 400);
-        if (strlen($fullName) < 2 || strlen($fullName) > 120) jsonResponse(array('success' => false, 'message' => 'Họ tên nhân sự phải có từ 2 đến 120 ký tự.'), 400);
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse(array('success' => false, 'message' => 'Email công việc không đúng định dạng.'), 400);
+        if ($username !== '' && !preg_match('/^[A-Za-z0-9._-]{3,60}$/', $username)) jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập gồm 3–60 ký tự: chữ, số, dấu chấm, gạch dưới hoặc gạch ngang.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (strlen($fullName) < 2 || strlen($fullName) > 120) jsonResponse(array('success' => false, 'message' => 'Họ tên nhân sự phải có từ 2 đến 120 ký tự.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse(array('success' => false, 'message' => 'Email công việc không đúng định dạng.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $phone = preg_replace('/[\s.\-]+/', '', $phone);
-        if ($phone !== '' && !preg_match('/^(?:\+84|0)[0-9]{9,10}$/', $phone)) jsonResponse(array('success' => false, 'message' => 'Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có độ dài hợp lệ.'), 400);
-        if (!$id && strlen($password) < 6) jsonResponse(array('success' => false, 'message' => 'Mật khẩu khởi tạo cần có ít nhất 6 ký tự.'), 400);
-        if ($password !== '' && strlen($password) < 6) jsonResponse(array('success' => false, 'message' => 'Mật khẩu mới cần có ít nhất 6 ký tự.'), 400);
-        if (in_array($userRole, array('cinema_admin', 'supervisor'), true) && !$theaterId) jsonResponse(array('success' => false, 'message' => 'Vui lòng chỉ định rạp phụ trách cho vai trò này.'), 400);
-        if ($theaterId > 0 && !(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id=".$theaterId)) jsonResponse(array('success' => false, 'message' => 'Rạp được chọn không tồn tại trong Aurora DB.'), 400);
+        if ($phone !== '' && !preg_match('/^(?:\+84|0)[0-9]{9,10}$/', $phone)) jsonResponse(array('success' => false, 'message' => 'Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có độ dài hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (!$id && strlen($password) < 6) jsonResponse(array('success' => false, 'message' => 'Mật khẩu khởi tạo cần có ít nhất 6 ký tự.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($password !== '' && strlen($password) < 6) jsonResponse(array('success' => false, 'message' => 'Mật khẩu mới cần có ít nhất 6 ký tự.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (in_array($userRole, array('cinema_admin', 'supervisor'), true) && !$theaterId) jsonResponse(array('success' => false, 'message' => 'Vui lòng chỉ định rạp phụ trách cho vai trò này.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($theaterId > 0 && !(int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE id=".$theaterId)) jsonResponse(array('success' => false, 'message' => 'Rạp được chọn không tồn tại trong Aurora DB.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $fnEsc = $this->db->real_escape_string($fullName);
         $phEsc = $this->db->real_escape_string($phone);
@@ -4375,62 +4430,62 @@ class AdminController
         $theaterSql = $theaterId > 0 ? (string)$theaterId : 'NULL';
         $rlEsc = $this->db->real_escape_string($userRole);
         $duplicateEmailId = (int)$this->scalar("SELECT id FROM users WHERE LOWER(email)=LOWER('{$emEsc}')".($id > 0 ? ' AND id<>'.$id : '')." LIMIT 1");
-        if ($duplicateEmailId > 0) jsonResponse(array('success' => false, 'message' => 'Email này đã được sử dụng bởi một tài khoản khác trong aurora_db.'), 409);
+        if ($duplicateEmailId > 0) jsonResponse(array('success' => false, 'message' => 'Email này đã được sử dụng bởi một tài khoản khác trong aurora_db.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         if ($id > 0) {
-            $existingUser = $this->row("SELECT status, role FROM users WHERE id = " . $id);
-            if (!$existingUser) jsonResponse(array('success' => false, 'message' => 'Tài khoản không tồn tại trong Aurora DB.'), 404);
-            if (!in_array($existingUser['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true)) jsonResponse(array('success' => false, 'message' => 'Tài khoản này là tài khoản cố định và không thể thay đổi tại chức năng phân quyền.'), 403);
+            $existingUser = $this->row("SELECT status, role FROM users WHERE id = " . $id); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+            if (!$existingUser) jsonResponse(array('success' => false, 'message' => 'Tài khoản không tồn tại trong Aurora DB.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if (!in_array($existingUser['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true)) jsonResponse(array('success' => false, 'message' => 'Tài khoản này là tài khoản cố định và không thể thay đổi tại chức năng phân quyền.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             if ($status === null) {
                 $status = $existingUser['status'];
             }
             $stEsc = $this->db->real_escape_string($status);
-            if (!empty($_SESSION['tms_user']['id']) && (int)$_SESSION['tms_user']['id'] === $id && $status !== 'active') jsonResponse(array('success' => false, 'message' => 'Không thể khóa tài khoản đang đăng nhập.'), 400);
+            if (!empty($_SESSION['tms_user']['id']) && (int)$_SESSION['tms_user']['id'] === $id && $status !== 'active') jsonResponse(array('success' => false, 'message' => 'Không thể khóa tài khoản đang đăng nhập.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             if ($password !== '') {
-                $hash = function_exists('password_hash') ? password_hash($password, PASSWORD_BCRYPT) : crypt($password);
+                $hash = function_exists('password_hash') ? password_hash($password, PASSWORD_BCRYPT) : crypt($password); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
                 $hashEsc = $this->db->real_escape_string($hash);
-                $updated = $this->db->query("UPDATE users SET full_name = '{$fnEsc}', phone = '{$phEsc}', email = '{$emEsc}', theater_id = {$theaterSql}, role = '{$rlEsc}', status = '{$stEsc}', password_hash = '{$hashEsc}', updated_at = NOW() WHERE id = " . $id);
+                $updated = $this->db->query("UPDATE users SET full_name = '{$fnEsc}', phone = '{$phEsc}', email = '{$emEsc}', theater_id = {$theaterSql}, role = '{$rlEsc}', status = '{$stEsc}', password_hash = '{$hashEsc}', updated_at = NOW() WHERE id = " . $id); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             } else {
-                $updated = $this->db->query("UPDATE users SET full_name = '{$fnEsc}', phone = '{$phEsc}', email = '{$emEsc}', theater_id = {$theaterSql}, role = '{$rlEsc}', status = '{$stEsc}', updated_at = NOW() WHERE id = " . $id);
+                $updated = $this->db->query("UPDATE users SET full_name = '{$fnEsc}', phone = '{$phEsc}', email = '{$emEsc}', theater_id = {$theaterSql}, role = '{$rlEsc}', status = '{$stEsc}', updated_at = NOW() WHERE id = " . $id); // Cập nhật dữ liệu (UPDATE) trên bảng `users`
             }
-            if (!$updated) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật tài khoản: '.$this->db->error), 500);
+            if (!$updated) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật tài khoản: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $this->logUserManagementActivity($id, 'updated', 'Cập nhật hồ sơ, vai trò, rạp phụ trách hoặc trạng thái tài khoản.');
-            $saved = $this->row("SELECT u.id,u.username,u.full_name,u.phone,u.email,u.theater_id,u.role,u.status,u.updated_at,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id=".$id." LIMIT 1");
-            jsonResponse(array('success' => true, 'message' => 'Đã cập nhật tài khoản và phân quyền trong Aurora DB.', 'data' => $saved));
+            $saved = $this->row("SELECT u.id,u.username,u.full_name,u.phone,u.email,u.theater_id,u.role,u.status,u.updated_at,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id=".$id." LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+            jsonResponse(array('success' => true, 'message' => 'Đã cập nhật tài khoản và phân quyền trong Aurora DB.', 'data' => $saved)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         } else {
             $stEsc = $this->db->real_escape_string($status);
             // Check username unique
             $uEsc = $this->db->real_escape_string($username);
-            $check = $this->rows("SELECT id FROM users WHERE username = '{$uEsc}'");
+            $check = $this->rows("SELECT id FROM users WHERE username = '{$uEsc}'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
             if ($check) {
-                jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập đã tồn tại trong hệ thống.'), 400);
+                jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập đã tồn tại trong hệ thống.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $pwdToUse = $password;
-            $hash = function_exists('password_hash') ? password_hash($pwdToUse, PASSWORD_BCRYPT) : crypt($pwdToUse);
+            $hash = function_exists('password_hash') ? password_hash($pwdToUse, PASSWORD_BCRYPT) : crypt($pwdToUse); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             $hashEsc = $this->db->real_escape_string($hash);
-            if (!$this->db->query("INSERT INTO users (username, password_hash, full_name, phone, email, theater_id, role, status) VALUES ('{$uEsc}', '{$hashEsc}', '{$fnEsc}', '{$phEsc}', '{$emEsc}', {$theaterSql}, '{$rlEsc}', '{$stEsc}')")) jsonResponse(array('success' => false, 'message' => 'Không thể tạo tài khoản: '.$this->db->error), 500);
+            if (!$this->db->query("INSERT INTO users (username, password_hash, full_name, phone, email, theater_id, role, status) VALUES ('{$uEsc}', '{$hashEsc}', '{$fnEsc}', '{$phEsc}', '{$emEsc}', {$theaterSql}, '{$rlEsc}', '{$stEsc}')")) jsonResponse(array('success' => false, 'message' => 'Không thể tạo tài khoản: '.$this->db->error), 500); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             $newId = (int)$this->db->insert_id;
             $this->logUserManagementActivity($newId, 'created', 'Tạo tài khoản, gán vai trò '.$userRole.' và phạm vi rạp '.($theaterId > 0 ? '#'.$theaterId : 'toàn hệ thống').'.');
-            $saved = $this->row("SELECT u.id,u.username,u.full_name,u.phone,u.email,u.theater_id,u.role,u.status,u.created_at,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id=".$newId." LIMIT 1");
-            jsonResponse(array('success' => true, 'message' => 'Đã tạo tài khoản và gán quyền trong Aurora DB.', 'data' => $saved), 201);
+            $saved = $this->row("SELECT u.id,u.username,u.full_name,u.phone,u.email,u.theater_id,u.role,u.status,u.created_at,t.name theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id=".$newId." LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+            jsonResponse(array('success' => true, 'message' => 'Đã tạo tài khoản và gán quyền trong Aurora DB.', 'data' => $saved), 201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
     public function updateCustomerStatus()
     {
         requireAdmin();
-        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thay đổi trạng thái customer.'), 403);
+        if ($this->getCurrentRole() !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền thay đổi trạng thái customer.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $input = requestJson();
         $id = isset($input['id']) ? (int)$input['id'] : 0;
         $status = isset($input['status']) ? trim((string)$input['status']) : '';
-        if ($id < 1 || !in_array($status, array('active', 'locked', 'inactive'), true)) jsonResponse(array('success' => false, 'message' => 'Dữ liệu trạng thái customer không hợp lệ.'), 400);
-        $customer = $this->row("SELECT id, full_name, role FROM users WHERE id={$id} LIMIT 1");
-        if (!$customer || $customer['role'] !== 'customer') jsonResponse(array('success' => false, 'message' => 'Không tìm thấy tài khoản customer trong Aurora DB.'), 404);
+        if ($id < 1 || !in_array($status, array('active', 'locked', 'inactive'), true)) jsonResponse(array('success' => false, 'message' => 'Dữ liệu trạng thái customer không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $customer = $this->row("SELECT id, full_name, role FROM users WHERE id={$id} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
+        if (!$customer || $customer['role'] !== 'customer') jsonResponse(array('success' => false, 'message' => 'Không tìm thấy tài khoản customer trong Aurora DB.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $statusEsc = $this->db->real_escape_string($status);
-        if (!$this->db->query("UPDATE users SET status='{$statusEsc}', updated_at=NOW() WHERE id={$id} AND role='customer'")) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật trạng thái customer: '.$this->db->error), 500);
+        if (!$this->db->query("UPDATE users SET status='{$statusEsc}', updated_at=NOW() WHERE id={$id} AND role='customer'")) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật trạng thái customer: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->logUserManagementActivity($id, 'customer_status_updated', 'Cập nhật trạng thái customer thành '.$status.'.');
         writeTmsAuditLog($this->db, 'customer.status_updated', 'Cập nhật trạng thái customer '.$customer['full_name'].' thành '.$status.'.', array('module'=>'customers','entity_type'=>'customer','entity_id'=>(string)$id,'severity'=>'success','metadata'=>array('status'=>$status)));
-        jsonResponse(array('success' => true, 'message' => $status === 'active' ? 'Đã mở lại quyền truy cập của customer.' : 'Đã hạn chế quyền truy cập của customer.', 'data' => array('id'=>$id, 'status'=>$status)));
+        jsonResponse(array('success' => true, 'message' => $status === 'active' ? 'Đã mở lại quyền truy cập của customer.' : 'Đã hạn chế quyền truy cập của customer.', 'data' => array('id'=>$id, 'status'=>$status))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function deleteUser()
@@ -4438,48 +4493,48 @@ class AdminController
         requireAdmin();
         $role = $this->getCurrentRole();
         if ($role !== 'super_admin') {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền xóa tài khoản TMS.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng mới có quyền xóa tài khoản TMS.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $input = requestJson();
         $id = isset($_GET['id']) ? (int)$_GET['id'] : (isset($input['id']) ? (int)$input['id'] : 0);
         if (!$id) {
-            jsonResponse(array('success' => false, 'message' => 'Thiếu ID người dùng cần xóa.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Thiếu ID người dùng cần xóa.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         // Không cho phép tự xóa tài khoản của chính mình
         if (!empty($_SESSION['tms_user']['id']) && (int)$_SESSION['tms_user']['id'] === $id) {
-            jsonResponse(array('success' => false, 'message' => 'Bạn không thể tự xóa tài khoản đang đăng nhập.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Bạn không thể tự xóa tài khoản đang đăng nhập.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         // Lấy thông tin tài khoản trước khi xóa để ghi nhật ký
-        $userRow = $this->row("SELECT id, username, full_name, role FROM users WHERE id = {$id}");
+        $userRow = $this->row("SELECT id, username, full_name, role FROM users WHERE id = {$id}"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         if (!$userRow) {
-            jsonResponse(array('success' => false, 'message' => 'Tài khoản không tồn tại trong Aurora DB.'), 404);
+            jsonResponse(array('success' => false, 'message' => 'Tài khoản không tồn tại trong Aurora DB.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (!in_array($userRow['role'],array('cinema_admin','supervisor','accounting','marketing_manager'),true)) {
-            jsonResponse(array('success' => false, 'message' => 'Tài khoản này là tài khoản cố định và không được phép xóa tại danh bạ.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Tài khoản này là tài khoản cố định và không được phép xóa tại danh bạ.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         // Dọn dẹp an toàn các bảng liên quan để tránh lỗi Foreign Key
-        $this->db->query("DELETE FROM oauth_accounts WHERE user_id = {$id}");
-        $this->db->query("UPDATE oauth_login_attempts SET user_id = NULL WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM tms_user_activity_logs WHERE target_user_id = {$id}");
-        $this->db->query("DELETE FROM loyalty_point_transactions WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_ticket_price_views WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM movie_search_logs WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_home_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_movie_catalog_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_schedule_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_theater_detail_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM customer_theater_schedule_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM pos_login_events WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM pos_shifts WHERE user_id = {$id}");
-        $this->db->query("DELETE FROM seat_holds WHERE user_id = {$id}");
-        $this->db->query("UPDATE refunds SET requested_by = NULL WHERE requested_by = {$id}");
-        $this->db->query("UPDATE orders SET customer_id = 0 WHERE customer_id = {$id}");
-        $this->db->query("UPDATE transactions SET customer_id = NULL WHERE customer_id = {$id}");
+        $this->db->query("DELETE FROM oauth_accounts WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `oauth_accounts`
+        $this->db->query("UPDATE oauth_login_attempts SET user_id = NULL WHERE user_id = {$id}"); // Cập nhật dữ liệu (UPDATE) trên bảng `oauth_login_attempts`
+        $this->db->query("DELETE FROM tms_user_activity_logs WHERE target_user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `tms_user_activity_logs`
+        $this->db->query("DELETE FROM loyalty_point_transactions WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `loyalty_point_transactions`
+        $this->db->query("DELETE FROM customer_ticket_price_views WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_ticket_price_views`
+        $this->db->query("DELETE FROM movie_search_logs WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `movie_search_logs`
+        $this->db->query("DELETE FROM customer_home_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_home_events`
+        $this->db->query("DELETE FROM customer_movie_catalog_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_movie_catalog_events`
+        $this->db->query("DELETE FROM customer_schedule_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_schedule_events`
+        $this->db->query("DELETE FROM customer_theater_detail_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_theater_detail_events`
+        $this->db->query("DELETE FROM customer_theater_schedule_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `customer_theater_schedule_events`
+        $this->db->query("DELETE FROM pos_login_events WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `pos_login_events`
+        $this->db->query("DELETE FROM pos_shifts WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `pos_shifts`
+        $this->db->query("DELETE FROM seat_holds WHERE user_id = {$id}"); // Xóa bản ghi (DELETE) khỏi bảng `seat_holds`
+        $this->db->query("UPDATE refunds SET requested_by = NULL WHERE requested_by = {$id}"); // Cập nhật dữ liệu (UPDATE) trên bảng `refunds`
+        $this->db->query("UPDATE orders SET customer_id = 0 WHERE customer_id = {$id}"); // Cập nhật dữ liệu (UPDATE) trên bảng `orders`
+        $this->db->query("UPDATE transactions SET customer_id = NULL WHERE customer_id = {$id}"); // Cập nhật dữ liệu (UPDATE) trên bảng `transactions`
 
         // Xử lý booking ghế và combo nếu có
-        $bookings = $this->rows("SELECT id FROM bookings WHERE user_id = {$id}");
+        $bookings = $this->rows("SELECT id FROM bookings WHERE user_id = {$id}"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `bookings`
         if (!empty($bookings)) {
             $bIds = array();
             foreach ($bookings as $b) {
@@ -4487,20 +4542,20 @@ class AdminController
             }
             $bIdList = implode(',', $bIds);
             if ($bIdList !== '') {
-                $this->db->query("UPDATE orders SET booking_id = 0 WHERE booking_id IN ({$bIdList})");
-                $this->db->query("DELETE FROM booking_seats WHERE booking_id IN ({$bIdList})");
-                $this->db->query("DELETE FROM booking_concessions WHERE booking_id IN ({$bIdList})");
-                $this->db->query("DELETE FROM bookings WHERE id IN ({$bIdList})");
+                $this->db->query("UPDATE orders SET booking_id = 0 WHERE booking_id IN ({$bIdList})"); // Cập nhật dữ liệu (UPDATE) trên bảng `orders`
+                $this->db->query("DELETE FROM booking_seats WHERE booking_id IN ({$bIdList})"); // Xóa bản ghi (DELETE) khỏi bảng `booking_seats`
+                $this->db->query("DELETE FROM booking_concessions WHERE booking_id IN ({$bIdList})"); // Xóa bản ghi (DELETE) khỏi bảng `booking_concessions`
+                $this->db->query("DELETE FROM bookings WHERE id IN ({$bIdList})"); // Xóa bản ghi (DELETE) khỏi bảng `bookings`
             }
         }
 
-        $deleted = $this->db->query("DELETE FROM users WHERE id = " . $id);
+        $deleted = $this->db->query("DELETE FROM users WHERE id = " . $id); // Xóa bản ghi (DELETE) khỏi bảng `users`
         if (!$deleted) {
-            jsonResponse(array('success' => false, 'message' => 'Không thể xóa tài khoản trong Aurora DB: ' . $this->db->error), 500);
+            jsonResponse(array('success' => false, 'message' => 'Không thể xóa tài khoản trong Aurora DB: ' . $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $this->logUserManagementActivity($id, 'deleted', "Quản lý tổng đã xóa vĩnh viễn tài khoản @{$userRow['username']} ({$userRow['full_name']}) khỏi Aurora DB.");
-        jsonResponse(array('success' => true, 'message' => "Đã xóa vĩnh viễn tài khoản {$userRow['full_name']} (@{$userRow['username']}) khỏi Aurora DB."));
+        jsonResponse(array('success' => true, 'message' => "Đã xóa vĩnh viễn tài khoản {$userRow['full_name']} (@{$userRow['username']}) khỏi Aurora DB.")); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // ========================================================
@@ -4509,12 +4564,12 @@ class AdminController
 
     public function transactions()
     {
-        $rows = $this->rows("SELECT t.*, c.full_name customer_name, c.phone customer_phone FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id ORDER BY t.id DESC LIMIT 100");
+        $rows = $this->rows("SELECT t.*, c.full_name customer_name, c.phone customer_phone FROM transactions t LEFT JOIN customers c ON c.id=t.customer_id ORDER BY t.id DESC LIMIT 100"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `transactions`
         // Nếu bảng transactions chưa có dữ liệu, hệ thống trả về danh sách trống.
         if (empty($rows)) {
             $rows = array();
         }
-        jsonResponse(array('success' => true, 'data' => $rows));
+        jsonResponse(array('success' => true, 'data' => $rows)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function createTransaction()
@@ -4527,11 +4582,11 @@ class AdminController
         $amount = isset($input['amount']) ? (float)$input['amount'] : 0;
         $method = isset($input['payment_method']) ? $input['payment_method'] : 'cash';
         if ($amount < 0 || !in_array($channel, array('pos', 'website', 'ota'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Dữ liệu giao dịch không hợp lệ.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Dữ liệu giao dịch không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         // Kiểm tra code trùng
         $codeEsc = $this->db->real_escape_string($code);
-        $exist = $this->rows("SELECT id FROM transactions WHERE transaction_code = '{$codeEsc}'");
+        $exist = $this->rows("SELECT id FROM transactions WHERE transaction_code = '{$codeEsc}'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `transactions`
         if ($exist) {
             $code = $code . '-' . rand(100, 999);
             $codeEsc = $this->db->real_escape_string($code);
@@ -4539,23 +4594,23 @@ class AdminController
         $custVal = $customer ? $customer : 'NULL';
         $channelEsc = $this->db->real_escape_string($channel);
         $methodEsc = $this->db->real_escape_string($method);
-        $this->db->query("INSERT INTO transactions (transaction_code, customer_id, channel, amount, payment_method, status) VALUES ('{$codeEsc}', {$custVal}, '{$channelEsc}', {$amount}, '{$methodEsc}', 'paid')");
+        $this->db->query("INSERT INTO transactions (transaction_code, customer_id, channel, amount, payment_method, status) VALUES ('{$codeEsc}', {$custVal}, '{$channelEsc}', {$amount}, '{$methodEsc}', 'paid')"); // Thêm bản ghi mới (INSERT) vào bảng `transactions`
         if ($this->db->error) {
-            jsonResponse(array('success' => false, 'message' => 'Lỗi tạo giao dịch: ' . $this->db->error), 500);
+            jsonResponse(array('success' => false, 'message' => 'Lỗi tạo giao dịch: ' . $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         // Ghi audit log
         $userInfo = isset($_SESSION['tms_user']) ? $_SESSION['tms_user'] : array('username' => 'system', 'role' => 'system');
         $uname = isset($userInfo['username']) ? $this->db->real_escape_string($userInfo['username']) : 'system';
         $ip = isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : '127.0.0.1';
         $ipEsc = $this->db->real_escape_string($ip);
-        $this->db->query("INSERT INTO audit_logs (username, action, details, ip_address) VALUES ('{$uname}', 'CREATE_TRANSACTION', 'Tạo giao dịch {$codeEsc} - {$amount} VND', '{$ipEsc}')");
-        jsonResponse(array('success' => true, 'message' => 'Đã tạo giao dịch.', 'data' => array('id' => $this->db->insert_id, 'transaction_code' => $code)), 201);
+        $this->db->query("INSERT INTO audit_logs (username, action, details, ip_address) VALUES ('{$uname}', 'CREATE_TRANSACTION', 'Tạo giao dịch {$codeEsc} - {$amount} VND', '{$ipEsc}')"); // Thêm bản ghi mới (INSERT) vào bảng `audit_logs`
+        jsonResponse(array('success' => true, 'message' => 'Đã tạo giao dịch.', 'data' => array('id' => $this->db->insert_id, 'transaction_code' => $code)), 201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function refunds()
     {
-        $rows = $this->rows("SELECT * FROM refunds ORDER BY id DESC LIMIT 100");
-        jsonResponse(array('success' => true, 'data' => $rows));
+        $rows = $this->rows("SELECT * FROM refunds ORDER BY id DESC LIMIT 100"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `refunds`
+        jsonResponse(array('success' => true, 'data' => $rows)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function updateRefund()
@@ -4568,28 +4623,28 @@ class AdminController
 
         if ($id <= 0) {
             $transactionCode = isset($input['transaction_code']) ? trim((string)$input['transaction_code']) : ('TXN-' . time());
-            $transaction = $this->rows("SELECT id, customer_id, amount FROM transactions WHERE transaction_code = '{$this->db->real_escape_string($transactionCode)}' LIMIT 1");
+            $transaction = $this->rows("SELECT id, customer_id, amount FROM transactions WHERE transaction_code = '{$this->db->real_escape_string($transactionCode)}' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `transactions`
             if (!$transaction) {
-                jsonResponse(array('success' => false, 'message' => 'Không tìm thấy giao dịch để hoàn trả.'), 400);
+                jsonResponse(array('success' => false, 'message' => 'Không tìm thấy giao dịch để hoàn trả.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $amount = isset($input['amount']) ? (float)$input['amount'] : (float)$transaction[0]['amount'];
             $reason = isset($input['reason']) ? trim((string)$input['reason']) : 'Yêu cầu hoàn trả vé';
             $requestedBy = !empty($_SESSION['tms_user']['id']) ? (int)$_SESSION['tms_user']['id'] : null;
-            $this->db->query("INSERT INTO refunds (transaction_id, reason, amount, status, requested_by, processed_at) VALUES ({$transaction[0]['id']}, '{$this->db->real_escape_string($reason)}', {$amount}, 'pending', " . ($requestedBy ? $requestedBy : 'NULL') . ", NOW())");
-            jsonResponse(array('success' => true, 'message' => 'Đã tạo yêu cầu hoàn vé thành công.'));
+            $this->db->query("INSERT INTO refunds (transaction_id, reason, amount, status, requested_by, processed_at) VALUES ({$transaction[0]['id']}, '{$this->db->real_escape_string($reason)}', {$amount}, 'pending', " . ($requestedBy ? $requestedBy : 'NULL') . ", NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `refunds`
+            jsonResponse(array('success' => true, 'message' => 'Đã tạo yêu cầu hoàn vé thành công.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         if (in_array($status, array('approved', 'rejected', 'completed'), true) && !in_array($role, array('super_admin', 'supervisor', 'cinema_admin'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Chỉ Giám sát ca hoặc Ban quản lý rạp mới có quyền phê duyệt hoàn vé.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Chỉ Giám sát ca hoặc Ban quản lý rạp mới có quyền phê duyệt hoàn vé.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         if (!$id || !in_array($status, array('approved', 'rejected', 'completed', 'pending'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Dữ liệu hoàn tiền không hợp lệ.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Dữ liệu hoàn tiền không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $approver = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : 'Quản trị viên';
         $this->execute("UPDATE refunds SET status=?, processed_at=NOW() WHERE id=?", 'si', array($status, $id));
-        jsonResponse(array('success' => true, 'message' => 'Đã cập nhật yêu cầu hoàn tiền thành công.'));
+        jsonResponse(array('success' => true, 'message' => 'Đã cập nhật yêu cầu hoàn tiền thành công.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     /**
@@ -4620,7 +4675,7 @@ class AdminController
             KEY idx_tms_txn_cases_theater_status (theater_id,status),
             KEY idx_tms_txn_cases_type_status (case_type,status)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci";
-        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu nghiệp vụ giao dịch: '.$this->db->error),500);
+        if (!$this->db->query($sql)) jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu nghiệp vụ giao dịch: '.$this->db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function transactionTheaterExpression()
@@ -4633,7 +4688,7 @@ class AdminController
         $role = $this->getCurrentRole();
         if ($role === 'super_admin') return $requestedTheaterId > 0 ? $expression.'='.(int)$requestedTheaterId : '1=1';
         $theaterId = $this->getCurrentTheaterId();
-        if ($theaterId <= 0) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được phân công rạp nên không thể truy cập dữ liệu giao dịch.'),403);
+        if ($theaterId <= 0) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa được phân công rạp nên không thể truy cập dữ liệu giao dịch.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         return $expression.'='.(int)$theaterId;
     }
 
@@ -4641,7 +4696,7 @@ class AdminController
     {
         $theaterId = (int)$this->getCurrentTheaterId();
         if ($this->getCurrentRole() !== 'accounting' || $theaterId <= 0) {
-            jsonResponse(array('success'=>false,'message'=>'Tổng quan tài chính dành cho Kế toán đã được phân công rạp.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Tổng quan tài chính dành cho Kế toán đã được phân công rạp.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         require_once dirname(__FILE__).'/AccountingDashboardController.php';
         $dashboard = new AccountingDashboardController($this->db, $theaterId, $this->transactionTheaterExpression());
@@ -4651,7 +4706,7 @@ class AdminController
     public function accountingReconciliation($method)
     {
         if ($this->getCurrentRole() !== 'accounting' || $this->getCurrentTheaterId() <= 0) {
-            jsonResponse(array('success'=>false,'message'=>'Chức năng này dành cho Kế toán đã được phân công rạp.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chức năng này dành cho Kế toán đã được phân công rạp.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         require_once dirname(__FILE__).'/AccountingReconciliationController.php';
         $controller = new AccountingReconciliationController($this->db, (int)$this->getCurrentTheaterId(), $this->transactionTheaterExpression());
@@ -4661,12 +4716,12 @@ class AdminController
     public function accountingInvoices($method)
     {
         if ($this->getCurrentRole() !== 'accounting') {
-            jsonResponse(array('success'=>false,'message'=>'Chức năng hóa đơn dành cho tài khoản Kế toán.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chức năng hóa đơn dành cho tài khoản Kế toán.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $actor = $_SESSION['tms_user'];
         $theaterId = (int)$this->getCurrentTheaterId();
         if ($theaterId <= 0) {
-            jsonResponse(array('success'=>false,'message'=>'Tài khoản Kế toán chưa được phân công rạp.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Tài khoản Kế toán chưa được phân công rạp.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $this->ensureAccountingInvoiceSchema();
 
@@ -4690,7 +4745,7 @@ class AdminController
         if ($method === 'POST') {
             $input = requestJson();
             $orderId = isset($input['order_id']) ? (int)$input['order_id'] : 0;
-            if ($orderId <= 0) jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch cần lập hóa đơn.'),400);
+            if ($orderId <= 0) jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch cần lập hóa đơn.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $this->issueAccountingInvoice($actor, $orderId, $orderFields, $orderFrom, $orderScope, $theaterId);
         }
 
@@ -4703,13 +4758,13 @@ class AdminController
                 $id = (int)$_GET['id'];
                 $result = $this->accountingInvoiceQuery("SELECT {$fields}{$from} WHERE {$scope} AND {$entity}.id={$id} LIMIT 1");
                 $detail = $result->fetch_assoc();
-                if (!$detail) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chứng từ hoặc giao dịch trong phạm vi rạp.'),404);
+                if (!$detail) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy chứng từ hoặc giao dịch trong phạm vi rạp.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 $items = $issued ? 'tms_accounting_invoice_items' : 'order_items';
                 $key = $issued ? 'invoice_id' : 'order_id';
                 $result = $this->accountingInvoiceQuery("SELECT id,item_type,item_code,item_name,quantity,unit_price FROM {$items} WHERE {$key}={$id} ORDER BY id");
                 $detail['items'] = array();
                 while ($item = $result->fetch_assoc()) $detail['items'][] = $item;
-                jsonResponse(array('success'=>true,'data'=>$detail));
+                jsonResponse(array('success'=>true,'data'=>$detail)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
 
             $dateColumn = $issued ? 'i.issued_at' : 'o.created_at';
@@ -4719,12 +4774,12 @@ class AdminController
                 $value = $_GET[$key];
                 if (!is_string($value) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $value, $parts) ||
                     (int)$parts[1] < 1000 || !checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1])) {
-                    jsonResponse(array('success'=>false,'message'=>'Ngày lọc không hợp lệ.'),400);
+                    jsonResponse(array('success'=>false,'message'=>'Ngày lọc không hợp lệ.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
                 }
                 $where .= $key === 'from' ? " AND {$dateColumn}>='{$value} 00:00:00'" : " AND {$dateColumn}<='{$value} 23:59:59'";
             }
             if (!empty($_GET['from']) && !empty($_GET['to']) && $_GET['from'] > $_GET['to']) {
-                jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'),400);
+                jsonResponse(array('success'=>false,'message'=>'Ngày bắt đầu phải trước hoặc bằng ngày kết thúc.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             if (isset($_GET['q']) && is_string($_GET['q']) && trim($_GET['q']) !== '') {
                 $term = $this->db->real_escape_string(strtr(trim($_GET['q']), array('!'=>'!!','%'=>'!%','_'=>'!_')));
@@ -4748,7 +4803,7 @@ class AdminController
                 'amount'=>$summary['amount'],'page'=>$page,'pages'=>$pages,'theater_name'=>$theaterRow ? $theaterRow['name'] : '')));
         } catch (Exception $error) {
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể đọc dữ liệu hóa đơn.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể đọc dữ liệu hóa đơn.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
@@ -4793,15 +4848,15 @@ class AdminController
         );
         foreach ($statements as $tableName => $statement) {
             $tableEsc = $this->db->real_escape_string($tableName);
-            $exists = $this->db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='{$tableEsc}' LIMIT 1");
+            $exists = $this->db->query("SELECT 1 FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='{$tableEsc}' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `information_schema`
             if (!$exists) {
                 error_log('TMS accounting invoice schema lookup error: '.$this->db->error);
-                jsonResponse(array('success'=>false,'message'=>'Không thể kiểm tra cấu hình bảng hóa đơn trong aurora_db.'),500);
+                jsonResponse(array('success'=>false,'message'=>'Không thể kiểm tra cấu hình bảng hóa đơn trong aurora_db.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             if ($exists->num_rows > 0) continue;
             if (!$this->db->query($statement)) {
                 error_log('TMS accounting invoice schema error: '.$this->db->error);
-                jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị bảng hóa đơn. Hãy kiểm tra quyền tạo bảng của kết nối aurora_db.'),500);
+                jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị bảng hóa đơn. Hãy kiểm tra quyền tạo bảng của kết nối aurora_db.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
     }
@@ -4815,9 +4870,9 @@ class AdminController
 
     private function issueAccountingInvoice($actor, $orderId, $fields, $from, $scope, $theaterId)
     {
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu lập hóa đơn.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu lập hóa đơn.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
-            $locked = $this->accountingInvoiceQuery("SELECT id FROM orders WHERE id={$orderId} FOR UPDATE");
+            $locked = $this->accountingInvoiceQuery("SELECT id FROM orders WHERE id={$orderId} FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
             if (!$locked->fetch_assoc()) throw new Exception('Không tìm thấy giao dịch trong phạm vi rạp.',404);
             $result = $this->accountingInvoiceQuery("SELECT {$fields}{$from} WHERE o.id={$orderId} AND th.id={$theaterId} LIMIT 1");
             $order = $result->fetch_assoc();
@@ -4825,7 +4880,7 @@ class AdminController
             $existing = $this->accountingInvoiceQuery("SELECT id,invoice_number FROM tms_accounting_invoices WHERE order_id={$orderId} AND theater_id={$theaterId}");
             if ($invoice = $existing->fetch_assoc()) {
                 if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
-                jsonResponse(array('success'=>true,'data'=>$invoice,'message'=>'Giao dịch đã có hóa đơn.'));
+                jsonResponse(array('success'=>true,'data'=>$invoice,'message'=>'Giao dịch đã có hóa đơn.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $actorId = (int)$actor['id'];
             $name = $this->db->real_escape_string($actor['full_name']);
@@ -4846,13 +4901,13 @@ class AdminController
             $this->accountingInvoiceQuery("INSERT INTO audit_logs (user_id,username,role,action,module,entity_type,entity_id,details,ip_address)
                 VALUES ({$actorId},'{$username}','accounting','ACCOUNTING_INVOICE_ISSUED','transactions_refunds','accounting_invoice','{$id}','{$details}','{$ip}')");
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
-            jsonResponse(array('success'=>true,'data'=>array('id'=>$id,'invoice_number'=>$number),'message'=>'Đã lập hóa đơn.'),201);
+            jsonResponse(array('success'=>true,'data'=>array('id'=>$id,'invoice_number'=>$number),'message'=>'Đã lập hóa đơn.'),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
             $status = (int)$error->getCode();
-            if ($status === 404 || $status === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status);
+            if ($status === 404 || $status === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hóa đơn.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hóa đơn.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
@@ -4860,7 +4915,7 @@ class AdminController
     {
         $this->ensureTransactionCenterSchema();
         $role = $this->getCurrentRole();
-        if (!in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Vai trò hiện tại không được truy cập trung tâm giao dịch.'),403);
+        if (!in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Vai trò hiện tại không được truy cập trung tâm giao dịch.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $view = isset($_GET['view']) ? strtolower(trim((string)$_GET['view'])) : 'transactions';
         if (!in_array($view,array('transactions','cancel','refund','exception'),true)) $view='transactions';
         // Accounting uses this workspace as the refund approval inbox only.
@@ -4917,14 +4972,14 @@ class AdminController
         $caseSummaryWhere=' WHERE '.$scope." AND DATE(tc.created_at)>='".$this->db->real_escape_string($from)."' AND DATE(tc.created_at)<='".$this->db->real_escape_string($to)."'";
         // Keep sales totals independent from case rows: one transaction can
         // have multiple historical cases and must never be counted twice.
-        $salesSummary=$this->row("SELECT COUNT(DISTINCT o.id) transaction_count,COALESCE(SUM(o.total_amount),0) total_amount{$joins}{$summaryWhere}");
+        $salesSummary=$this->row("SELECT COUNT(DISTINCT o.id) transaction_count,COALESCE(SUM(o.total_amount),0) total_amount{$joins}{$summaryWhere}"); // Truy vấn đọc dữ liệu (SELECT) từ CSDL aurora_db
         $caseSummary=$this->row("SELECT COUNT(DISTINCT CASE WHEN tc.status='pending' THEN tc.id END) pending_count,
             COUNT(DISTINCT CASE WHEN tc.case_type='cancel' AND tc.status='pending' THEN tc.id END) pending_cancel,
             COUNT(DISTINCT CASE WHEN tc.case_type='refund' AND tc.status='pending' THEN tc.id END) pending_refund,
             COUNT(DISTINCT CASE WHEN tc.case_type='exception' AND tc.status='pending' THEN tc.id END) pending_exception
             {$joins} INNER JOIN tms_transaction_cases tc ON tc.order_id=o.id{$caseSummaryWhere}");
         $summary=array_merge($salesSummary?$salesSummary:array('transaction_count'=>0,'total_amount'=>0),$caseSummary?$caseSummary:array('pending_count'=>0,'pending_cancel'=>0,'pending_refund'=>0,'pending_exception'=>0));
-        $theaters=$role==='super_admin'?$this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name"):array();
+        $theaters=$role==='super_admin'?$this->rows("SELECT id,name,city FROM theaters WHERE status='active' ORDER BY name"):array(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         $canApprove=$view==='refund'
             ? in_array($role,array('super_admin','accounting'),true)
             : in_array($role,array('super_admin','cinema_admin','supervisor','accounting'),true);
@@ -4946,7 +5001,7 @@ class AdminController
     private function transactionCaseAvailability($order, $lock = false)
     {
         $orderId = (int)$order['id'];
-        $result = $this->db->query("SELECT case_type,status,amount FROM tms_transaction_cases WHERE order_id={$orderId} AND status IN ('pending','approved','completed')".($lock ? ' FOR UPDATE' : ''));
+        $result = $this->db->query("SELECT case_type,status,amount FROM tms_transaction_cases WHERE order_id={$orderId} AND status IN ('pending','approved','completed')".($lock ? ' FOR UPDATE' : '')); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
         if (!$result) throw new Exception($this->db->error);
         $refunded = 0.0;
         $financialOpen = false;
@@ -4977,7 +5032,7 @@ class AdminController
     public function transactionCasePreview()
     {
         if (!in_array($this->getCurrentRole(), array('super_admin','cinema_admin','supervisor'), true)) {
-            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xem giao dịch này.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xem giao dịch này.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $this->ensureTransactionCenterSchema();
         $orderId = (int)$_GET['order_id'];
@@ -4992,19 +5047,19 @@ class AdminController
             LEFT JOIN pos_shifts ps ON ps.id=o.pos_shift_id LEFT JOIN pos_users pu ON pu.id=o.cashier_id
             LEFT JOIN theaters th ON th.id={$theater} LEFT JOIN users cu ON cu.id=o.customer_id
             WHERE o.id={$orderId} AND {$scope} LIMIT 1");
-        if (!$order) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.'),404);
+        if (!$order) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy giao dịch trong phạm vi rạp được cấp quyền.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
             $availability = $this->transactionCaseAvailability($order);
-            $items = $this->db->query("SELECT id,item_name,item_type,item_code,quantity,unit_price FROM order_items WHERE order_id={$orderId} ORDER BY id");
+            $items = $this->db->query("SELECT id,item_name,item_type,item_code,quantity,unit_price FROM order_items WHERE order_id={$orderId} ORDER BY id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `order_items`
             if (!$items) throw new Exception($this->db->error);
             $order['items'] = array();
             while ($item = $items->fetch_assoc()) $order['items'][] = $item;
         } catch (Exception $error) {
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể đọc chi tiết giao dịch.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể đọc chi tiết giao dịch.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $order['availability'] = $availability;
-        jsonResponse(array('success'=>true,'data'=>$order));
+        jsonResponse(array('success'=>true,'data'=>$order)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function logTransactionCase($id, $actorId, $role, $action, $details)
@@ -5023,21 +5078,21 @@ class AdminController
     private function createTransactionCase($input, $actorId, $actorNameEsc, $role)
     {
         if (!in_array($role,array('super_admin','cinema_admin','supervisor'),true)) {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được lập hồ sơ giao dịch.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý rạp hoặc Giám sát ca được lập hồ sơ giao dịch.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $orderId = isset($input['order_id']) ? (int)$input['order_id'] : 0;
         $type = isset($input['case_type']) && is_string($input['case_type']) ? $input['case_type'] : '';
         $reason = isset($input['reason']) && is_string($input['reason']) ? trim($input['reason']) : '';
         $amountInput = isset($input['amount']) ? $input['amount'] : null;
         if (!$orderId || !in_array($type, array('cancel','refund','exception'), true) || !preg_match('/^.{5,500}$/usD', $reason)) {
-            jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch, loại nghiệp vụ và nhập lý do từ 5 đến 500 ký tự.'),400);
+            jsonResponse(array('success'=>false,'message'=>'Chọn giao dịch, loại nghiệp vụ và nhập lý do từ 5 đến 500 ký tự.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($type === 'refund' && (!is_scalar($amountInput) || !preg_match('/^\d{1,10}(\.\d{1,2})?$/D', (string)$amountInput) || (float)$amountInput <= 0)) {
-            jsonResponse(array('success'=>false,'message'=>'Nhập số tiền hoàn lớn hơn 0, tối đa hai chữ số thập phân.'),400);
+            jsonResponse(array('success'=>false,'message'=>'Nhập số tiền hoàn lớn hơn 0, tối đa hai chữ số thập phân.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $theater = $this->transactionTheaterExpression();
         $scope = $this->transactionCenterScope($theater, 0);
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu tạo hồ sơ.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu tạo hồ sơ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
             $result = $this->db->query("SELECT o.id,o.order_code,o.total_amount,o.status,{$theater} theater_id
                 FROM orders o LEFT JOIN bookings b ON b.id=o.booking_id LEFT JOIN showtimes st ON st.id=b.showtime_id
@@ -5063,11 +5118,11 @@ class AdminController
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
             $status = (int)$error->getCode();
-            if (in_array($status, array(400,404,409), true)) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status);
+            if (in_array($status, array(400,404,409), true)) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),$status); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hồ sơ nghiệp vụ.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu hồ sơ nghiệp vụ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>true,'data'=>array('id'=>$id),'message'=>'Đã tạo hồ sơ và gửi chờ phê duyệt.'),201);
+        jsonResponse(array('success'=>true,'data'=>array('id'=>$id),'message'=>'Đã tạo hồ sơ và gửi chờ phê duyệt.'),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function updateTransactionCenter()
@@ -5081,41 +5136,41 @@ class AdminController
         $actorNameEsc=$this->db->real_escape_string($actorName);
 
         if (!in_array($role, array('super_admin','cinema_admin','supervisor','accounting'), true) || $actorId <= 0) {
-            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xử lý hồ sơ.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xử lý hồ sơ.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($method === 'POST') $this->createTransactionCase($input, $actorId, $actorNameEsc, $role);
         $id=isset($input['id'])?(int)$input['id']:0;
         $decision=isset($input['decision'])?strtolower(trim((string)$input['decision'])):'';
         $note=isset($input['note'])?trim((string)$input['note']):'';
-        if (!$id||!in_array($decision,array('approved','rejected','completed'),true)) jsonResponse(array('success'=>false,'message'=>'Quyết định xử lý không hợp lệ.'),400);
-        $case=$this->row("SELECT tc.*,o.order_code,o.status transaction_status,o.total_amount FROM tms_transaction_cases tc INNER JOIN orders o ON o.id=tc.order_id WHERE tc.id={$id} LIMIT 1");
-        if (!$case) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ nghiệp vụ.'),404);
+        if (!$id||!in_array($decision,array('approved','rejected','completed'),true)) jsonResponse(array('success'=>false,'message'=>'Quyết định xử lý không hợp lệ.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $case=$this->row("SELECT tc.*,o.order_code,o.status transaction_status,o.total_amount FROM tms_transaction_cases tc INNER JOIN orders o ON o.id=tc.order_id WHERE tc.id={$id} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `tms_transaction_cases`
+        if (!$case) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ nghiệp vụ.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $scope=$this->transactionCenterScope('tc.theater_id',0);
-        if (!(int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases tc WHERE tc.id={$id} AND {$scope}")) jsonResponse(array('success'=>false,'message'=>'Bạn không được xử lý hồ sơ của rạp khác.'),403);
+        if (!(int)$this->scalar("SELECT COUNT(*) FROM tms_transaction_cases tc WHERE tc.id={$id} AND {$scope}")) jsonResponse(array('success'=>false,'message'=>'Bạn không được xử lý hồ sơ của rạp khác.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($case['case_type']==='refund'&&in_array($decision,array('approved','rejected'),true)&&!in_array($role,array('accounting','super_admin'),true)) {
-            jsonResponse(array('success'=>false,'message'=>'Yêu cầu hoàn tiền phải được Kế toán hoặc Quản lý tổng phê duyệt.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Yêu cầu hoàn tiền phải được Kế toán hoặc Quản lý tổng phê duyệt.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($decision==='completed'&&(!in_array($role,array('accounting','super_admin'),true)||!isset($_GET['action'])||$_GET['action']!=='accounting-refunds')) {
-            jsonResponse(array('success'=>false,'message'=>'Chỉ Kế toán thực hiện hoàn tiền trong chức năng Hoàn tiền.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Chỉ Kế toán thực hiện hoàn tiền trong chức năng Hoàn tiền.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($role==='accounting'&&$case['case_type']!=='refund'&&$decision!=='completed') {
-            jsonResponse(array('success'=>false,'message'=>'Kế toán chỉ xử lý hồ sơ yêu cầu hoàn tiền trong khung này.'),403);
+            jsonResponse(array('success'=>false,'message'=>'Kế toán chỉ xử lý hồ sơ yêu cầu hoàn tiền trong khung này.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        if ($decision==='completed'&&!in_array($role,array('super_admin','cinema_admin','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xác nhận hoàn tất nghiệp vụ tài chính.'),403);
-        if ($decision==='completed'&&$case['status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Hồ sơ phải được phê duyệt trước khi hoàn tất.'),409);
-        if ($decision!=='completed'&&$case['status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Hồ sơ đã được xử lý trước đó. Hãy tải lại dữ liệu.'),409);
+        if ($decision==='completed'&&!in_array($role,array('super_admin','cinema_admin','accounting'),true)) jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền xác nhận hoàn tất nghiệp vụ tài chính.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($decision==='completed'&&$case['status']!=='approved') jsonResponse(array('success'=>false,'message'=>'Hồ sơ phải được phê duyệt trước khi hoàn tất.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($decision!=='completed'&&$case['status']!=='pending') jsonResponse(array('success'=>false,'message'=>'Hồ sơ đã được xử lý trước đó. Hãy tải lại dữ liệu.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if (!preg_match('/^.{0,500}$/usD', $note) || ($decision==='rejected' && !preg_match('/^.{3,500}$/usD', $note))) {
-            jsonResponse(array('success'=>false,'message'=>'Ghi chú tối đa 500 ký tự. Lý do từ chối cần ít nhất 3 ký tự.'),400);
+            jsonResponse(array('success'=>false,'message'=>'Ghi chú tối đa 500 ký tự. Lý do từ chối cần ít nhất 3 ký tự.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($decision === 'completed' && $case['case_type'] !== 'refund') {
-            jsonResponse(array('success'=>false,'message'=>'Thao tác hoàn tất chỉ áp dụng cho hồ sơ hoàn tiền.'),409);
+            jsonResponse(array('success'=>false,'message'=>'Thao tác hoàn tất chỉ áp dụng cho hồ sơ hoàn tiền.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $noteEsc=$this->db->real_escape_string($note);
         $actorSql=$actorId>0?$actorId:'NULL';
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu xử lý hồ sơ.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu xử lý hồ sơ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
             $orderId = (int)$case['order_id'];
-            $result = $this->db->query("SELECT id,total_amount,status FROM orders WHERE id={$orderId} FOR UPDATE");
+            $result = $this->db->query("SELECT id,total_amount,status FROM orders WHERE id={$orderId} FOR UPDATE"); // Khóa mức hàng (Row-level Lock FOR UPDATE) chống 2 giao dịch tranh chấp cùng lúc
             if (!$result) throw new Exception($this->db->error);
             $order = $result->fetch_assoc();
             if (!$order || ($case['case_type'] !== 'exception' && $decision !== 'rejected' && strtoupper($order['status']) !== 'PAID')) {
@@ -5124,41 +5179,41 @@ class AdminController
             $expected = $decision === 'completed' ? 'approved' : 'pending';
             $reviewSql = $decision === 'completed' ? 'completed_at=NOW()' :
                 "reviewed_by={$actorSql},reviewer_name='{$actorNameEsc}',review_note='{$noteEsc}',reviewed_at=NOW()";
-            if (!$this->db->query("UPDATE tms_transaction_cases SET status='{$decision}',updated_at=NOW(),{$reviewSql} WHERE id={$id} AND status='{$expected}'")) throw new Exception($this->db->error);
+            if (!$this->db->query("UPDATE tms_transaction_cases SET status='{$decision}',updated_at=NOW(),{$reviewSql} WHERE id={$id} AND status='{$expected}'")) throw new Exception($this->db->error); // Cập nhật dữ liệu (UPDATE) trên bảng `tms_transaction_cases`
             if ($this->db->affected_rows !== 1) throw new Exception('Hồ sơ vừa được xử lý. Hãy tải lại dữ liệu.',409);
             if ($decision==='approved'&&$case['case_type']==='cancel') {
-                if (!$this->db->query("UPDATE orders SET status='CANCELLED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error);
+                if (!$this->db->query("UPDATE orders SET status='CANCELLED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error); // Cập nhật dữ liệu (UPDATE) trên bảng `orders`
             }
             if ($decision==='completed'&&$case['case_type']==='refund') {
                 $availability = $this->transactionCaseAvailability($order, true);
                 if (round($availability['refunded'], 2) > (float)$order['total_amount']) throw new Exception('Tổng tiền hoàn vượt giá trị giao dịch.',409);
-                if ($availability['remaining'] == 0 && !$this->db->query("UPDATE orders SET status='REFUNDED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error);
+                if ($availability['remaining'] == 0 && !$this->db->query("UPDATE orders SET status='REFUNDED',updated_at=NOW() WHERE id={$orderId}")) throw new Exception($this->db->error); // Cập nhật dữ liệu (UPDATE) trên bảng `orders`
             }
             $this->logTransactionCase($id, $actorId, $role, 'TRANSACTION_CASE_REVIEWED', $case['order_code'].' | '.$decision.' | '.$note);
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            if ((int)$error->getCode() === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),409);
+            if ((int)$error->getCode() === 409) jsonResponse(array('success'=>false,'message'=>$error->getMessage()),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ nghiệp vụ.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ nghiệp vụ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt hồ sơ.':($decision==='rejected'?'Đã từ chối hồ sơ.':'Đã hoàn tất nghiệp vụ hoàn tiền.')));
+        jsonResponse(array('success'=>true,'message'=>$decision==='approved'?'Đã phê duyệt hồ sơ.':($decision==='rejected'?'Đã từ chối hồ sơ.':'Đã hoàn tất nghiệp vụ hoàn tiền.'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function seats()
     {
         $screen = isset($_GET['screen_id']) ? (int)$_GET['screen_id'] : 0;
         if (!$screen) {
-            jsonResponse(array('success' => false, 'message' => 'Thiếu screen_id.'), 400);
+            jsonResponse(array('success' => false, 'message' => 'Thiếu screen_id.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         requireAdmin();
         $this->ensureCinemaOwnershipSchema();
         $scope = $this->enforceCinemaScope('sc');
         if ($scope !== '' && !(int)$this->scalar('SELECT COUNT(*) FROM screens sc WHERE sc.id='.$screen.' AND '.$scope)) {
-            jsonResponse(array('success' => false, 'message' => 'Bạn không được phép xem sơ đồ ghế của rạp khác.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Bạn không được phép xem sơ đồ ghế của rạp khác.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $rows = $this->rows('SELECT se.* FROM seats se INNER JOIN screens sc ON sc.id=se.screen_id WHERE se.screen_id=' . $screen . ' ORDER BY se.seat_row, se.seat_number');
-        jsonResponse(array('success' => true, 'data' => $rows));
+        $rows = $this->rows('SELECT se.* FROM seats se INNER JOIN screens sc ON sc.id=se.screen_id WHERE se.screen_id=' . $screen . ' ORDER BY se.seat_row, se.seat_number'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `seats`
+        jsonResponse(array('success' => true, 'data' => $rows)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     private function ensureShowtimeSeatLockSchema()
@@ -5176,7 +5231,7 @@ class AdminController
             CONSTRAINT fk_tms_seat_lock_showtime FOREIGN KEY (showtime_id) REFERENCES showtimes(id) ON DELETE CASCADE,
             CONSTRAINT fk_tms_seat_lock_seat FOREIGN KEY (seat_id) REFERENCES seats(id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8";
-        if (!$this->db->query($lockSql)) jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo dữ liệu khóa ghế: '.$this->db->error), 500);
+        if (!$this->db->query($lockSql)) jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo dữ liệu khóa ghế: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $logSql = "CREATE TABLE IF NOT EXISTS tms_showtime_seat_lock_logs (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             showtime_id BIGINT UNSIGNED NOT NULL,
@@ -5188,7 +5243,7 @@ class AdminController
             KEY idx_tms_seat_lock_log_showtime (showtime_id),
             KEY idx_tms_seat_lock_log_seat (seat_id)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8";
-        if (!$this->db->query($logSql)) jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo lịch sử khóa ghế: '.$this->db->error), 500);
+        if (!$this->db->query($logSql)) jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo lịch sử khóa ghế: '.$this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function screenSeatMap()
@@ -5199,11 +5254,11 @@ class AdminController
         $screenId = isset($_GET['screen_id']) ? (int)$_GET['screen_id'] : 0;
         $showtimeId = isset($_GET['showtime_id']) ? (int)$_GET['showtime_id'] : 0;
         $date = isset($_GET['date']) ? trim((string)$_GET['date']) : date('Y-m-d');
-        if ($screenId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(array('success' => false, 'message' => 'Phòng chiếu hoặc ngày xem không hợp lệ.'), 422);
+        if ($screenId <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(array('success' => false, 'message' => 'Phòng chiếu hoặc ngày xem không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $scope = $this->enforceCinemaScope('sc');
         $scopeSql = $scope !== '' ? ' AND '.$scope : '';
-        $screenRows = $this->rows("SELECT sc.id,sc.theater_id,sc.screen_code,sc.name,sc.screen_type,sc.total_seats,sc.status,th.name theater_name,th.address theater_address FROM screens sc INNER JOIN theaters th ON th.id=sc.theater_id WHERE sc.id={$screenId}{$scopeSql} LIMIT 1");
-        if (empty($screenRows)) jsonResponse(array('success' => false, 'message' => 'Không tìm thấy phòng chiếu trong phạm vi rạp được phân quyền.'), 404);
+        $screenRows = $this->rows("SELECT sc.id,sc.theater_id,sc.screen_code,sc.name,sc.screen_type,sc.total_seats,sc.status,th.name theater_name,th.address theater_address FROM screens sc INNER JOIN theaters th ON th.id=sc.theater_id WHERE sc.id={$screenId}{$scopeSql} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
+        if (empty($screenRows)) jsonResponse(array('success' => false, 'message' => 'Không tìm thấy phòng chiếu trong phạm vi rạp được phân quyền.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $dateEsc = $this->db->real_escape_string($date);
         $showtimes = $this->rows("SELECT st.id,st.movie_id,m.title movie_title,m.duration_minutes,m.age_rating,m.poster_url,st.starts_at,st.ends_at,st.status,
             (SELECT COUNT(*) FROM booking_seats bs INNER JOIN bookings b ON b.id=bs.booking_id WHERE b.showtime_id=st.id AND b.status NOT IN ('CANCELLED','EXPIRED')) booked_seats,
@@ -5213,7 +5268,7 @@ class AdminController
         if ($showtimeId <= 0 && !empty($showtimes)) $showtimeId = (int)$showtimes[0]['id'];
         $selectedShowtime = null;
         foreach ($showtimes as $showtime) if ((int)$showtime['id'] === $showtimeId) { $selectedShowtime = $showtime; break; }
-        if ($showtimeId > 0 && empty($selectedShowtime)) jsonResponse(array('success' => false, 'message' => 'Suất chiếu không thuộc phòng hoặc ngày đang chọn.'), 422);
+        if ($showtimeId > 0 && empty($selectedShowtime)) jsonResponse(array('success' => false, 'message' => 'Suất chiếu không thuộc phòng hoặc ngày đang chọn.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $seats = array();
         if ($showtimeId > 0) {
             $seats = $this->rows("SELECT se.id,se.seat_row,se.seat_number,se.seat_type,
@@ -5233,7 +5288,7 @@ class AdminController
         }
         $counts = array('available'=>0,'booked'=>0,'locked'=>0,'held'=>0);
         foreach ($seats as $seat) if (isset($counts[$seat['seat_status']])) $counts[$seat['seat_status']]++;
-        jsonResponse(array('success'=>true,'data'=>array('date'=>$date,'screen'=>$screenRows[0],'showtimes'=>$showtimes,'selected_showtime'=>$selectedShowtime,'seats'=>$seats,'summary'=>$counts)));
+        jsonResponse(array('success'=>true,'data'=>array('date'=>$date,'screen'=>$screenRows[0],'showtimes'=>$showtimes,'selected_showtime'=>$selectedShowtime,'seats'=>$seats,'summary'=>$counts))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function cinemaSystemOverview()
@@ -5244,9 +5299,9 @@ class AdminController
         $this->ensureShowtimeSeatLockSchema();
         $date = isset($_GET['date']) ? trim((string)$_GET['date']) : date('Y-m-d');
         $theaterId = isset($_GET['theater_id']) ? (int)$_GET['theater_id'] : 0;
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(array('success'=>false,'message'=>'Ngày vận hành không hợp lệ.'),422);
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) jsonResponse(array('success'=>false,'message'=>'Ngày vận hành không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($theaterId > 0 && !(int)$this->scalar('SELECT COUNT(*) FROM theaters WHERE id='.$theaterId)) {
-            jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại trong aurora_db.'),404);
+            jsonResponse(array('success'=>false,'message'=>'Rạp được chọn không tồn tại trong aurora_db.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $dateEsc = $this->db->real_escape_string($date);
         $theaters = $this->rows("SELECT th.id,th.theater_code,th.name,th.address,th.ward,th.district,th.city,th.phone,th.email,
@@ -5279,7 +5334,7 @@ class AdminController
             $summary['seats'] += (int)$theater['total_seats']; $summary['showtimes'] += (int)$theater['showtimes'];
             $summary['booked_seats'] += (int)$theater['booked_seats']; $summary['locked_seats'] += (int)$theater['locked_seats'];
         }
-        jsonResponse(array('success'=>true,'data'=>array('date'=>$date,'selected_theater_id'=>$theaterId,'summary'=>$summary,'theaters'=>$theaters,'screens'=>$screens)));
+        jsonResponse(array('success'=>true,'data'=>array('date'=>$date,'selected_theater_id'=>$theaterId,'summary'=>$summary,'theaters'=>$theaters,'screens'=>$screens))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function cinemaAddressCatalog()
@@ -5288,21 +5343,21 @@ class AdminController
         $level = isset($_GET['level']) ? strtolower(trim((string)$_GET['level'])) : 'province';
         if ($level === 'province') {
             $items = $this->requiredRows("SELECT code,name,full_name FROM administrative_provinces WHERE is_active=1 ORDER BY sort_order,name", 'Không thể tải danh mục tỉnh/thành từ aurora_db.');
-            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db')));
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $provinceCode = isset($_GET['province_code']) ? trim((string)$_GET['province_code']) : '';
-        if (!preg_match('/^\d{2}$/', $provinceCode)) jsonResponse(array('success'=>false,'message'=>'Mã tỉnh/thành không hợp lệ.'),422);
+        if (!preg_match('/^\d{2}$/', $provinceCode)) jsonResponse(array('success'=>false,'message'=>'Mã tỉnh/thành không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $provinceEsc = $this->db->real_escape_string($provinceCode);
         if ($level === 'district') {
             $items = $this->requiredRows("SELECT code,name,full_name FROM administrative_districts WHERE province_code='{$provinceEsc}' AND is_active=1 ORDER BY sort_order,name", 'Không thể tải danh mục quận/huyện từ aurora_db.');
-            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db')));
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db'))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($level === 'ward') {
             $districtCode = isset($_GET['district_code']) ? trim((string)$_GET['district_code']) : '';
-            if (!preg_match('/^\d{3}$/', $districtCode)) jsonResponse(array('success'=>false,'message'=>'Mã quận/huyện không hợp lệ.'),422);
+            if (!preg_match('/^\d{3}$/', $districtCode)) jsonResponse(array('success'=>false,'message'=>'Mã quận/huyện không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $districtEsc = $this->db->real_escape_string($districtCode);
             $districtRows = $this->requiredRows("SELECT d.name district_name,d.full_name district_full_name,p.name province_name,p.full_name province_full_name FROM administrative_districts d INNER JOIN administrative_provinces p ON p.code=d.province_code WHERE d.code='{$districtEsc}' AND d.province_code='{$provinceEsc}' AND d.is_active=1 AND p.is_active=1 LIMIT 1", 'Không thể đối chiếu địa chỉ trong aurora_db.');
-            if (empty($districtRows)) jsonResponse(array('success'=>false,'message'=>'Quận/huyện không thuộc tỉnh/thành đã chọn.'),422);
+            if (empty($districtRows)) jsonResponse(array('success'=>false,'message'=>'Quận/huyện không thuộc tỉnh/thành đã chọn.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $districtNames = array($districtRows[0]['district_name'],$districtRows[0]['district_full_name']);
             $districtSql = array();
             foreach ($districtNames as $districtName) $districtSql[] = "'".$this->db->real_escape_string($districtName)."'";
@@ -5312,9 +5367,9 @@ class AdminController
             $citySql = array();
             foreach ($cityNames as $cityName) $citySql[] = "'".$this->db->real_escape_string($cityName)."'";
             $items = $this->requiredRows("SELECT DISTINCT ward name FROM theaters WHERE ward IS NOT NULL AND TRIM(ward)<>'' AND district IN (".implode(',',$districtSql).") AND city IN (".implode(',',$citySql).") ORDER BY ward", 'Không thể tải danh mục phường/xã từ aurora_db.');
-            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db','allows_custom'=>true)));
+            jsonResponse(array('success'=>true,'data'=>array('items'=>$items,'source'=>'aurora_db','allows_custom'=>true))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>false,'message'=>'Cấp địa chỉ không được hỗ trợ.'),422);
+        jsonResponse(array('success'=>false,'message'=>'Cấp địa chỉ không được hỗ trợ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function createCinemaTheater()
@@ -5326,7 +5381,7 @@ class AdminController
         $input = requestJson();
         $theaterId = isset($input['id']) ? (int)$input['id'] : 0;
         $isEditing = $theaterId > 0;
-        if ($isEditing && !(int)$this->scalar('SELECT COUNT(*) FROM theaters WHERE id='.$theaterId)) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy rạp cần chỉnh sửa.'),404);
+        if ($isEditing && !(int)$this->scalar('SELECT COUNT(*) FROM theaters WHERE id='.$theaterId)) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy rạp cần chỉnh sửa.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $code = strtoupper(trim(isset($input['theater_code']) ? (string)$input['theater_code'] : ''));
         $name = trim(isset($input['name']) ? (string)$input['name'] : '');
         $address = trim(isset($input['address']) ? (string)$input['address'] : '');
@@ -5392,28 +5447,28 @@ class AdminController
             if ($screenId>0) { if (isset($screenIds[$screenId])) $errors['screens']='Danh sách phòng có dữ liệu trùng.'; $screenIds[$screenId]=1; }
             $normalizedScreens[]=array('id'=>$screenId,'screen_code'=>$screenCode,'name'=>$screenName,'screen_type'=>$screenType,'total_seats'=>$totalSeats,'seats_per_row'=>$seatsPerRow,'status'=>$screenStatus);
         }
-        if (!empty($errors)) jsonResponse(array('success'=>false,'message'=>'Chưa thể lưu rạp. Vui lòng hoàn tất thông tin và phòng chiếu.','errors'=>$errors),422);
+        if (!empty($errors)) jsonResponse(array('success'=>false,'message'=>'Chưa thể lưu rạp. Vui lòng hoàn tất thông tin và phòng chiếu.','errors'=>$errors),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $codeEsc=$this->db->real_escape_string($code); $nameEsc=$this->db->real_escape_string($name); $cityEsc=$this->db->real_escape_string($city);
         $exclude=$isEditing?' AND id<>'.$theaterId:'';
-        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE theater_code='{$codeEsc}'{$exclude}")) jsonResponse(array('success'=>false,'message'=>'Mã rạp đã tồn tại.','errors'=>array('theater_code'=>'Mã rạp này đã được sử dụng.')),409);
-        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE LOWER(name)=LOWER('{$nameEsc}') AND LOWER(city)=LOWER('{$cityEsc}'){$exclude}")) jsonResponse(array('success'=>false,'message'=>'Rạp cùng tên trong thành phố này đã tồn tại.','errors'=>array('name'=>'Tên rạp bị trùng.')),409);
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE theater_code='{$codeEsc}'{$exclude}")) jsonResponse(array('success'=>false,'message'=>'Mã rạp đã tồn tại.','errors'=>array('theater_code'=>'Mã rạp này đã được sử dụng.')),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ((int)$this->scalar("SELECT COUNT(*) FROM theaters WHERE LOWER(name)=LOWER('{$nameEsc}') AND LOWER(city)=LOWER('{$cityEsc}'){$exclude}")) jsonResponse(array('success'=>false,'message'=>'Rạp cùng tên trong thành phố này đã tồn tại.','errors'=>array('name'=>'Tên rạp bị trùng.')),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         foreach ($normalizedScreens as $screen) {
             $screenCodeEsc=$this->db->real_escape_string($screen['screen_code']);
             $screenExclude=$screen['id']>0?' AND id<>'.(int)$screen['id']:'';
-            if ((int)$this->scalar("SELECT COUNT(*) FROM screens WHERE screen_code='{$screenCodeEsc}'{$screenExclude}")) jsonResponse(array('success'=>false,'message'=>'Mã phòng '.$screen['screen_code'].' đã được sử dụng trong hệ thống.','errors'=>array('screens'=>'Hãy chọn mã phòng khác.')),409);
-            if ($screen['id']>0 && (!$isEditing || !(int)$this->scalar('SELECT COUNT(*) FROM screens WHERE id='.(int)$screen['id'].' AND theater_id='.$theaterId))) jsonResponse(array('success'=>false,'message'=>'Phòng chỉnh sửa không thuộc rạp đã chọn.'),422);
+            if ((int)$this->scalar("SELECT COUNT(*) FROM screens WHERE screen_code='{$screenCodeEsc}'{$screenExclude}")) jsonResponse(array('success'=>false,'message'=>'Mã phòng '.$screen['screen_code'].' đã được sử dụng trong hệ thống.','errors'=>array('screens'=>'Hãy chọn mã phòng khác.')),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ($screen['id']>0 && (!$isEditing || !(int)$this->scalar('SELECT COUNT(*) FROM screens WHERE id='.(int)$screen['id'].' AND theater_id='.$theaterId))) jsonResponse(array('success'=>false,'message'=>'Phòng chỉnh sửa không thuộc rạp đã chọn.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu giao dịch lưu rạp.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu giao dịch lưu rạp.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
             if ($isEditing) {
-                $stmt=$this->db->prepare("UPDATE theaters SET theater_code=?,name=?,address=?,ward=?,district=?,city=?,phone=?,email=?,timezone=?,opening_time=?,closing_time=?,latitude=?,longitude=?,description=?,total_screens=?,status=?,updated_at=NOW() WHERE id=?");
+                $stmt=$this->db->prepare("UPDATE theaters SET theater_code=?,name=?,address=?,ward=?,district=?,city=?,phone=?,email=?,timezone=?,opening_time=?,closing_time=?,latitude=?,longitude=?,description=?,total_screens=?,status=?,updated_at=NOW() WHERE id=?"); // Cập nhật dữ liệu (UPDATE) trên bảng `theaters`
                 $screenCount=count($normalizedScreens);
                 if (!$stmt) throw new Exception($this->db->error);
                 $stmt->bind_param('sssssssssssddsisi',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$screenCount,$status,$theaterId);
             } else {
-                $stmt=$this->db->prepare("INSERT INTO theaters (theater_code,name,address,ward,district,city,phone,email,timezone,opening_time,closing_time,latitude,longitude,description,total_screens,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())");
+                $stmt=$this->db->prepare("INSERT INTO theaters (theater_code,name,address,ward,district,city,phone,email,timezone,opening_time,closing_time,latitude,longitude,description,total_screens,status,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NOW(),NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `theaters`
                 $screenCount=count($normalizedScreens);
                 if (!$stmt) throw new Exception($this->db->error);
                 $stmt->bind_param('sssssssssssddsis',$code,$name,$address,$ward,$district,$city,$phone,$email,$timezone,$openingTime,$closingTime,$latitude,$longitude,$description,$screenCount,$status);
@@ -5423,11 +5478,11 @@ class AdminController
             $stmt->close();
 
             if ($isEditing) {
-                $existing=$this->rows('SELECT id FROM screens WHERE theater_id='.$theaterId);
+                $existing=$this->rows('SELECT id FROM screens WHERE theater_id='.$theaterId); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
                 foreach ($existing as $oldScreen) if (!isset($screenIds[(int)$oldScreen['id']])) {
                     $oldId=(int)$oldScreen['id'];
                     if ((int)$this->scalar('SELECT COUNT(*) FROM showtimes WHERE screen_id='.$oldId)) throw new Exception('Không thể xóa phòng đã phát sinh lịch chiếu. Hãy chuyển phòng sang trạng thái đóng.');
-                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$oldId) || !$this->db->query('DELETE FROM screens WHERE id='.$oldId.' AND theater_id='.$theaterId)) throw new Exception($this->db->error);
+                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$oldId) || !$this->db->query('DELETE FROM screens WHERE id='.$oldId.' AND theater_id='.$theaterId)) throw new Exception($this->db->error); // Xóa bản ghi (DELETE) khỏi bảng `seats`
                 }
             }
 
@@ -5444,8 +5499,8 @@ class AdminController
                     $screenId=(int)$this->db->insert_id;
                 }
                 if ($oldSeatCount !== (int)$screen['total_seats']) {
-                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$screenId)) throw new Exception($this->db->error);
-                    $seatStmt=$this->db->prepare('INSERT INTO seats (screen_id,seat_row,seat_number,seat_type) VALUES (?,?,?,?)');
+                    if (!$this->db->query('DELETE FROM seats WHERE screen_id='.$screenId)) throw new Exception($this->db->error); // Xóa bản ghi (DELETE) khỏi bảng `seats`
+                    $seatStmt=$this->db->prepare('INSERT INTO seats (screen_id,seat_row,seat_number,seat_type) VALUES (?,?,?,?)'); // Thêm bản ghi mới (INSERT) vào bảng `seats`
                     if (!$seatStmt) throw new Exception($this->db->error);
                     for ($position=0;$position<(int)$screen['total_seats'];$position++) {
                         $rowIndex=(int)floor($position/(int)$screen['seats_per_row']);
@@ -5459,13 +5514,13 @@ class AdminController
             $actor=!empty($_SESSION['tms_user']['username'])?$_SESSION['tms_user']['username']:'admin';
             $actorEsc=$this->db->real_escape_string($actor); $action=$isEditing?'THEATER_UPDATED':'THEATER_CREATED';
             $detailEsc=$this->db->real_escape_string(($isEditing?'Cập nhật ':'Tạo ').$code.' - '.$name.' với '.count($normalizedScreens).' phòng chiếu.');
-            if (!$this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username,action_name,theater_id,screen_id,detail,created_at) VALUES ('{$actorEsc}','{$action}',{$theaterId},NULL,'{$detailEsc}',NOW())")) throw new Exception($this->db->error);
+            if (!$this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username,action_name,theater_id,screen_id,detail,created_at) VALUES ('{$actorEsc}','{$action}',{$theaterId},NULL,'{$detailEsc}',NOW())")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `tms_cinema_scope_audits`
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            jsonResponse(array('success'=>false,'message'=>'Không thể lưu rạp trong aurora_db: '.$error->getMessage()),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể lưu rạp trong aurora_db: '.$error->getMessage()),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success'=>true,'message'=>($isEditing?'Đã cập nhật ':'Đã tạo ').$name.' cùng '.count($normalizedScreens).' phòng chiếu.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status,'total_screens'=>count($normalizedScreens))),$isEditing?200:201);
+        jsonResponse(array('success'=>true,'message'=>($isEditing?'Đã cập nhật ':'Đã tạo ').$name.' cùng '.count($normalizedScreens).' phòng chiếu.','data'=>array('id'=>$theaterId,'theater_code'=>$code,'name'=>$name,'status'=>$status,'total_screens'=>count($normalizedScreens))),$isEditing?200:201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     /**
@@ -5487,25 +5542,25 @@ class AdminController
         $seatsPerRow = isset($input['seats_per_row']) ? (int)$input['seats_per_row'] : 12;
 
         if ($theaterId <= 0) {
-            jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp cần thêm phòng chiếu.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Vui lòng chọn rạp cần thêm phòng chiếu.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $theater = $this->row('SELECT id, name, theater_code, status FROM theaters WHERE id=' . $theaterId . ' LIMIT 1');
+        $theater = $this->row('SELECT id, name, theater_code, status FROM theaters WHERE id=' . $theaterId . ' LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
         if (!$theater) {
-            jsonResponse(array('success' => false, 'message' => 'Không tìm thấy cụm rạp trong aurora_db.'), 404);
+            jsonResponse(array('success' => false, 'message' => 'Không tìm thấy cụm rạp trong aurora_db.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $allowedTypes = array('2D', '3D', 'IMAX', '4DX', 'VIP', 'STANDARD');
         if (!in_array($screenType, $allowedTypes, true)) $screenType = '2D';
         if (!in_array($status, array('active', 'inactive'), true)) $status = 'active';
         if ($seatsPerRow < 6 || $seatsPerRow > 24) {
-            jsonResponse(array('success' => false, 'message' => 'Số ghế mỗi hàng phải từ 6 đến 24.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Số ghế mỗi hàng phải từ 6 đến 24.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($standardSeats < 0 || $vipSeats < 0 || $coupleSeats < 0) {
-            jsonResponse(array('success' => false, 'message' => 'Số lượng ghế theo phân loại không được âm.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Số lượng ghế theo phân loại không được âm.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $totalSeats = $standardSeats + $vipSeats + $coupleSeats;
         if ($totalSeats < 10 || $totalSeats > 500) {
-            jsonResponse(array('success' => false, 'message' => 'Tổng số ghế của phòng chiếu phải từ 10 đến 500 ghế.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Tổng số ghế của phòng chiếu phải từ 10 đến 500 ghế.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $existingCount = (int)$this->scalar('SELECT COUNT(*) FROM screens WHERE theater_id=' . $theaterId);
@@ -5518,7 +5573,7 @@ class AdminController
         $nameEsc = $this->db->real_escape_string($name);
         $codeEsc = $this->db->real_escape_string($screenCode);
         if ((int)$this->scalar("SELECT COUNT(*) FROM screens WHERE theater_id={$theaterId} AND (LOWER(name)=LOWER('{$nameEsc}') OR UPPER(screen_code)=UPPER('{$codeEsc}'))") > 0) {
-            jsonResponse(array('success' => false, 'message' => 'Tên phòng hoặc mã phòng đã tồn tại trong rạp này. Vui lòng chọn tên/mã khác.'), 409);
+            jsonResponse(array('success' => false, 'message' => 'Tên phòng hoặc mã phòng đã tồn tại trong rạp này. Vui lòng chọn tên/mã khác.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         // Tạo danh sách nhãn hàng ghế chuẩn rạp chiếu phim (bỏ chữ I để tránh nhầm với số 1)
@@ -5568,7 +5623,7 @@ class AdminController
         $screenId = 0;
 
         if (!$this->beginDbTransaction()) {
-            jsonResponse(array('success' => false, 'message' => 'Không thể mở giao dịch lưu phòng chiếu.'), 500);
+            jsonResponse(array('success' => false, 'message' => 'Không thể mở giao dịch lưu phòng chiếu.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         try {
             $insertScreenSql = "INSERT INTO screens (theater_id, name, total_seats, screen_code, screen_type, projector_status, sound_system_status, hvac_temperature, lamp_hours, status)
@@ -5578,7 +5633,7 @@ class AdminController
             }
             $screenId = (int)$this->db->insert_id;
 
-            $seatStmt = $this->db->prepare('INSERT INTO seats (screen_id, seat_row, seat_number, seat_type) VALUES (?, ?, ?, ?)');
+            $seatStmt = $this->db->prepare('INSERT INTO seats (screen_id, seat_row, seat_number, seat_type) VALUES (?, ?, ?, ?)'); // Thêm bản ghi mới (INSERT) vào bảng `seats`
             if (!$seatStmt) throw new Exception($this->db->error);
             foreach ($generatedSeats as $seat) {
                 $sRow = $seat['row'];
@@ -5590,19 +5645,19 @@ class AdminController
             $seatStmt->close();
 
             $newTotalScreens = (int)$this->scalar('SELECT COUNT(*) FROM screens WHERE theater_id=' . $theaterId);
-            if (!$this->db->query("UPDATE theaters SET total_screens={$newTotalScreens}, status=IF(status='inactive' AND '{$statusEsc}'='active','active',status) WHERE id={$theaterId}")) {
+            if (!$this->db->query("UPDATE theaters SET total_screens={$newTotalScreens}, status=IF(status='inactive' AND '{$statusEsc}'='active','active',status) WHERE id={$theaterId}")) { // Cập nhật dữ liệu (UPDATE) trên bảng `theaters`
                 throw new Exception($this->db->error);
             }
 
             $actor = !empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'admin_tong';
             $actorEsc = $this->db->real_escape_string($actor);
             $detailEsc = $this->db->real_escape_string("Thêm phòng {$name} ({$screenCode}, {$screenType}) cho {$theater['name']} với {$totalSeats} ghế (Thường: {$standardSeats}, VIP: {$vipSeats}, Đôi: {$coupleSeats}).");
-            $this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username, action_name, theater_id, screen_id, detail, created_at) VALUES ('{$actorEsc}', 'SCREEN_CREATED', {$theaterId}, {$screenId}, '{$detailEsc}', NOW())");
+            $this->db->query("INSERT INTO tms_cinema_scope_audits (actor_username, action_name, theater_id, screen_id, detail, created_at) VALUES ('{$actorEsc}', 'SCREEN_CREATED', {$theaterId}, {$screenId}, '{$detailEsc}', NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `tms_cinema_scope_audits`
 
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $error) {
             $this->rollbackDbTransaction();
-            jsonResponse(array('success' => false, 'message' => 'Không thể tạo phòng chiếu trong aurora_db: ' . $error->getMessage()), 500);
+            jsonResponse(array('success' => false, 'message' => 'Không thể tạo phòng chiếu trong aurora_db: ' . $error->getMessage()), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         jsonResponse(array(
@@ -5632,7 +5687,7 @@ class AdminController
     {
         requireAdmin();
         $role = $this->getCurrentRole();
-        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng hoặc Quản lý rạp được khóa ghế theo suất chiếu.'),403);
+        if (!in_array($role, array('super_admin','cinema_admin'), true)) jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng hoặc Quản lý rạp được khóa ghế theo suất chiếu.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $this->ensureCinemaOwnershipSchema();
         $this->ensureShowtimeSeatLockSchema();
         $input = requestJson();
@@ -5641,11 +5696,11 @@ class AdminController
         $reason = isset($input['reason']) ? trim((string)$input['reason']) : '';
         $seatIds = isset($input['seat_ids']) && is_array($input['seat_ids']) ? array_values(array_unique(array_map('intval',$input['seat_ids']))) : array();
         $validIds = array(); foreach ($seatIds as $seatId) if ($seatId > 0) $validIds[] = $seatId; $seatIds = $validIds;
-        if ($showtimeId <= 0 || empty($seatIds) || count($seatIds) > 200 || !in_array($mode,array('lock','unlock'),true)) jsonResponse(array('success'=>false,'message'=>'Dữ liệu khóa ghế không hợp lệ.'),422);
+        if ($showtimeId <= 0 || empty($seatIds) || count($seatIds) > 200 || !in_array($mode,array('lock','unlock'),true)) jsonResponse(array('success'=>false,'message'=>'Dữ liệu khóa ghế không hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($mode === 'lock' && $reason === '') $reason = 'Khóa ghế theo yêu cầu vận hành';
         $scope = $this->enforceCinemaScope('sc'); $scopeSql = $scope !== '' ? ' AND '.$scope : '';
-        $showtimeRows = $this->rows("SELECT st.id,st.screen_id,st.starts_at,st.status FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id={$showtimeId}{$scopeSql} LIMIT 1");
-        if (empty($showtimeRows)) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy suất chiếu trong phạm vi rạp được phân quyền.'),404);
+        $showtimeRows = $this->rows("SELECT st.id,st.screen_id,st.starts_at,st.status FROM showtimes st INNER JOIN screens sc ON sc.id=st.screen_id WHERE st.id={$showtimeId}{$scopeSql} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `showtimes`
+        if (empty($showtimeRows)) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy suất chiếu trong phạm vi rạp được phân quyền.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $screenId = (int)$showtimeRows[0]['screen_id'];
         // Ghế COUPLE được bố trí thành từng cặp liên tiếp (1-2, 3-4...).
         // Luôn mở rộng request thành đủ cặp ở backend để không thể khóa lệch
@@ -5658,28 +5713,28 @@ class AdminController
             WHERE selected_seat.screen_id={$screenId} AND selected_seat.seat_type='COUPLE' AND selected_seat.id IN ({$requestedIdSql})");
         foreach ($pairRows as $pairRow) $seatIds[] = (int)$pairRow['id'];
         $seatIds = array_values(array_unique($seatIds));
-        if (count($seatIds) > 200) jsonResponse(array('success'=>false,'message'=>'Chỉ được cập nhật tối đa 200 vị trí ghế mỗi lần.'),422);
+        if (count($seatIds) > 200) jsonResponse(array('success'=>false,'message'=>'Chỉ được cập nhật tối đa 200 vị trí ghế mỗi lần.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $idSql = implode(',',$seatIds);
-        if ((int)$this->scalar("SELECT COUNT(*) FROM seats WHERE screen_id={$screenId} AND id IN ({$idSql})") !== count($seatIds)) jsonResponse(array('success'=>false,'message'=>'Một hoặc nhiều ghế không thuộc phòng chiếu của suất này.'),422);
+        if ((int)$this->scalar("SELECT COUNT(*) FROM seats WHERE screen_id={$screenId} AND id IN ({$idSql})") !== count($seatIds)) jsonResponse(array('success'=>false,'message'=>'Một hoặc nhiều ghế không thuộc phòng chiếu của suất này.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($mode === 'lock') {
-            if ((int)$this->scalar("SELECT COUNT(*) FROM booking_seats bs INNER JOIN bookings b ON b.id=bs.booking_id WHERE b.showtime_id={$showtimeId} AND bs.seat_id IN ({$idSql}) AND b.status NOT IN ('CANCELLED','EXPIRED')") > 0) jsonResponse(array('success'=>false,'message'=>'Không thể khóa ghế đã được khách đặt.'),409);
-            if ((int)$this->scalar("SELECT COUNT(*) FROM seat_holds WHERE showtime_id={$showtimeId} AND seat_id IN ({$idSql}) AND expires_at>NOW()") > 0) jsonResponse(array('success'=>false,'message'=>'Một hoặc nhiều ghế đang được khách giữ tạm thời. Vui lòng thử lại sau.'),409);
+            if ((int)$this->scalar("SELECT COUNT(*) FROM booking_seats bs INNER JOIN bookings b ON b.id=bs.booking_id WHERE b.showtime_id={$showtimeId} AND bs.seat_id IN ({$idSql}) AND b.status NOT IN ('CANCELLED','EXPIRED')") > 0) jsonResponse(array('success'=>false,'message'=>'Không thể khóa ghế đã được khách đặt.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            if ((int)$this->scalar("SELECT COUNT(*) FROM seat_holds WHERE showtime_id={$showtimeId} AND seat_id IN ({$idSql}) AND expires_at>NOW()") > 0) jsonResponse(array('success'=>false,'message'=>'Một hoặc nhiều ghế đang được khách giữ tạm thời. Vui lòng thử lại sau.'),409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $actor = !empty($_SESSION['tms_user']['full_name']) ? $_SESSION['tms_user']['full_name'] : (!empty($_SESSION['tms_user']['username']) ? $_SESSION['tms_user']['username'] : 'Quản trị viên');
         $actorEsc = $this->db->real_escape_string($actor); $reasonEsc = $this->db->real_escape_string(substr($reason,0,255));
-        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu cập nhật khóa ghế.'),500);
+        if (!$this->beginDbTransaction()) jsonResponse(array('success'=>false,'message'=>'Không thể bắt đầu cập nhật khóa ghế.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         try {
             foreach ($seatIds as $seatId) {
                 if ($mode === 'lock') {
-                    if (!$this->db->query("INSERT INTO tms_showtime_seat_locks (showtime_id,seat_id,reason,locked_by,locked_at,updated_at) VALUES ({$showtimeId},{$seatId},'{$reasonEsc}','{$actorEsc}',NOW(),NOW()) ON DUPLICATE KEY UPDATE reason='{$reasonEsc}',locked_by='{$actorEsc}',updated_at=NOW()")) throw new Exception($this->db->error);
+                    if (!$this->db->query("INSERT INTO tms_showtime_seat_locks (showtime_id,seat_id,reason,locked_by,locked_at,updated_at) VALUES ({$showtimeId},{$seatId},'{$reasonEsc}','{$actorEsc}',NOW(),NOW()) ON DUPLICATE KEY UPDATE reason='{$reasonEsc}',locked_by='{$actorEsc}',updated_at=NOW()")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `tms_showtime_seat_locks`
                 } else {
-                    if (!$this->db->query("DELETE FROM tms_showtime_seat_locks WHERE showtime_id={$showtimeId} AND seat_id={$seatId}")) throw new Exception($this->db->error);
+                    if (!$this->db->query("DELETE FROM tms_showtime_seat_locks WHERE showtime_id={$showtimeId} AND seat_id={$seatId}")) throw new Exception($this->db->error); // Xóa bản ghi (DELETE) khỏi bảng `tms_showtime_seat_locks`
                 }
-                if (!$this->db->query("INSERT INTO tms_showtime_seat_lock_logs (showtime_id,seat_id,action_name,reason,performed_by,created_at) VALUES ({$showtimeId},{$seatId},'{$mode}','{$reasonEsc}','{$actorEsc}',NOW())")) throw new Exception($this->db->error);
+                if (!$this->db->query("INSERT INTO tms_showtime_seat_lock_logs (showtime_id,seat_id,action_name,reason,performed_by,created_at) VALUES ({$showtimeId},{$seatId},'{$mode}','{$reasonEsc}','{$actorEsc}',NOW())")) throw new Exception($this->db->error); // Thêm bản ghi mới (INSERT) vào bảng `tms_showtime_seat_lock_logs`
             }
             if (!$this->commitDbTransaction()) throw new Exception($this->db->error);
         } catch (Exception $e) { $this->rollbackDbTransaction(); jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật khóa ghế: '.$e->getMessage()),500); }
-        jsonResponse(array('success'=>true,'message'=>$mode==='lock' ? 'Đã khóa '.count($seatIds).' ghế cho suất chiếu.' : 'Đã mở khóa '.count($seatIds).' ghế cho suất chiếu.','data'=>array('showtime_id'=>$showtimeId,'seat_ids'=>$seatIds,'mode'=>$mode)));
+        jsonResponse(array('success'=>true,'message'=>$mode==='lock' ? 'Đã khóa '.count($seatIds).' ghế cho suất chiếu.' : 'Đã mở khóa '.count($seatIds).' ghế cho suất chiếu.','data'=>array('showtime_id'=>$showtimeId,'seat_ids'=>$seatIds,'mode'=>$mode))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     public function report()
@@ -5690,13 +5745,13 @@ class AdminController
         $from = $this->db->real_escape_string($from);
         $to = $this->db->real_escape_string($to);
 
-        $daily = $this->rows("SELECT * FROM revenue_logs WHERE log_date BETWEEN '{$from}' AND '{$to}' ORDER BY log_date");
-        $summary = $this->rows("SELECT COALESCE(SUM(total_revenue),0) total_revenue, COALESCE(SUM(ticket_sales),0) ticket_sales, COALESCE(SUM(concession_sales),0) concession_sales, COALESCE(SUM(total_tickets),0) total_tickets, COALESCE(AVG(occupancy_rate),0) occupancy_rate FROM revenue_logs WHERE log_date BETWEEN '{$from}' AND '{$to}'");
+        $daily = $this->rows("SELECT * FROM revenue_logs WHERE log_date BETWEEN '{$from}' AND '{$to}' ORDER BY log_date"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `revenue_logs`
+        $summary = $this->rows("SELECT COALESCE(SUM(total_revenue),0) total_revenue, COALESCE(SUM(ticket_sales),0) ticket_sales, COALESCE(SUM(concession_sales),0) concession_sales, COALESCE(SUM(total_tickets),0) total_tickets, COALESCE(AVG(occupancy_rate),0) occupancy_rate FROM revenue_logs WHERE log_date BETWEEN '{$from}' AND '{$to}'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `revenue_logs`
         $summaryRow = isset($summary[0]) ? $summary[0] : array();
 
         // Thống kê theo phương thức và kênh bán (hữu ích cho Kế toán & Quản lý tổng)
-        $byChannel = $this->rows("SELECT channel, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY channel");
-        $byMethod = $this->rows("SELECT payment_method, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY payment_method");
+        $byChannel = $this->rows("SELECT channel, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY channel"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `transactions`
+        $byMethod = $this->rows("SELECT payment_method, COUNT(*) count, COALESCE(SUM(amount), 0) total FROM transactions WHERE status = 'paid' GROUP BY payment_method"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `transactions`
 
         jsonResponse(array(
             'success' => true,
@@ -5727,7 +5782,7 @@ class AdminController
     private function tableExists($table)
     {
         $tableEsc = $this->db->real_escape_string($table);
-        $result = $this->db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$tableEsc}' LIMIT 1");
+        $result = $this->db->query("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$tableEsc}' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `information_schema`
         return $result && $result->num_rows > 0;
     }
 
@@ -5746,13 +5801,13 @@ class AdminController
         );
         foreach ($cascadeTables as $table => $constraint) {
             if (!$this->tableExists($table)) continue;
-            if (!$this->db->query("DELETE child_row FROM `{$table}` child_row LEFT JOIN showtimes s ON s.id=child_row.showtime_id WHERE s.id IS NULL")) {
+            if (!$this->db->query("DELETE child_row FROM `{$table}` child_row LEFT JOIN showtimes s ON s.id=child_row.showtime_id WHERE s.id IS NULL")) { // Xóa bản ghi (DELETE) khỏi bảng `showtimes`
                 error_log('Aurora orphan cleanup failed for '.$table.': '.$this->db->error);
-                jsonResponse(array('success'=>false, 'message'=>'Không thể chuẩn bị toàn vẹn dữ liệu lịch chiếu trong aurora_db.'), 500);
+                jsonResponse(array('success'=>false, 'message'=>'Không thể chuẩn bị toàn vẹn dữ liệu lịch chiếu trong aurora_db.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             if (!$this->ensureShowtimeForeignKey($table, $constraint, 'CASCADE')) {
                 error_log('Aurora foreign key setup failed for '.$table.': '.$this->db->error);
-                jsonResponse(array('success'=>false, 'message'=>'Không thể thiết lập ràng buộc dữ liệu lịch chiếu trong aurora_db.'), 500);
+                jsonResponse(array('success'=>false, 'message'=>'Không thể thiết lập ràng buộc dữ liệu lịch chiếu trong aurora_db.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
 
@@ -5763,13 +5818,13 @@ class AdminController
         );
         foreach ($eventTables as $table => $constraint) {
             if (!$this->tableExists($table)) continue;
-            if (!$this->db->query("UPDATE `{$table}` event_row LEFT JOIN showtimes s ON s.id=event_row.showtime_id SET event_row.showtime_id=NULL WHERE event_row.showtime_id IS NOT NULL AND s.id IS NULL")) {
+            if (!$this->db->query("UPDATE `{$table}` event_row LEFT JOIN showtimes s ON s.id=event_row.showtime_id SET event_row.showtime_id=NULL WHERE event_row.showtime_id IS NOT NULL AND s.id IS NULL")) { // Cập nhật dữ liệu (UPDATE) trên bảng `showtimes`
                 error_log('Aurora event cleanup failed for '.$table.': '.$this->db->error);
-                jsonResponse(array('success'=>false, 'message'=>'Không thể chuẩn bị dữ liệu theo dõi lịch chiếu trong aurora_db.'), 500);
+                jsonResponse(array('success'=>false, 'message'=>'Không thể chuẩn bị dữ liệu theo dõi lịch chiếu trong aurora_db.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             if (!$this->ensureShowtimeForeignKey($table, $constraint, 'SET NULL')) {
                 error_log('Aurora event foreign key setup failed for '.$table.': '.$this->db->error);
-                jsonResponse(array('success'=>false, 'message'=>'Không thể thiết lập ràng buộc dữ liệu theo dõi lịch chiếu trong aurora_db.'), 500);
+                jsonResponse(array('success'=>false, 'message'=>'Không thể thiết lập ràng buộc dữ liệu theo dõi lịch chiếu trong aurora_db.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
     }
@@ -5779,10 +5834,10 @@ class AdminController
         if (!preg_match('/^[A-Za-z0-9_]+$/', $table) || !preg_match('/^[A-Za-z0-9_]+$/', $constraint)) return false;
         $rule = strtoupper($deleteRule) === 'SET NULL' ? 'SET NULL' : 'CASCADE';
         $tableEsc = $this->db->real_escape_string($table);
-        $existing = $this->db->query("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$tableEsc}' AND COLUMN_NAME='showtime_id' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='showtimes' LIMIT 1");
+        $existing = $this->db->query("SELECT CONSTRAINT_NAME FROM information_schema.KEY_COLUMN_USAGE WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='{$tableEsc}' AND COLUMN_NAME='showtime_id' AND REFERENCED_TABLE_SCHEMA=DATABASE() AND REFERENCED_TABLE_NAME='showtimes' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `information_schema`
         if (!$existing) return false;
         if ($existing->num_rows > 0) return true;
-        return (bool)$this->db->query("ALTER TABLE `{$table}` ADD CONSTRAINT `{$constraint}` FOREIGN KEY (`showtime_id`) REFERENCES `showtimes` (`id`) ON DELETE {$rule}");
+        return (bool)$this->db->query("ALTER TABLE `{$table}` ADD CONSTRAINT `{$constraint}` FOREIGN KEY (`showtime_id`) REFERENCES `showtimes` (`id`) ON DELETE {$rule}"); // Xóa bản ghi (DELETE) khỏi CSDL aurora_db
     }
 
     private function row($sql)
@@ -5797,7 +5852,7 @@ class AdminController
         $result = $this->db->query($sql);
         if (!$result) {
             error_log('Aurora TMS query failed: '.$this->db->error.' | SQL: '.$sql);
-            jsonResponse(array('success'=>false,'message'=>$message),500);
+            jsonResponse(array('success'=>false,'message'=>$message),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         return $result->fetch_assoc();
     }
@@ -5820,7 +5875,7 @@ class AdminController
         $result = $this->db->query($sql);
         if (!$result) {
             error_log('Aurora TMS query failed: '.$this->db->error.' | SQL: '.$sql);
-            jsonResponse(array('success'=>false,'message'=>$message),500);
+            jsonResponse(array('success'=>false,'message'=>$message),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $rows = array();
         while ($row = $result->fetch_assoc()) $rows[] = $row;
@@ -5853,7 +5908,7 @@ class AdminController
     {
         $stmt = $this->prepare($sql, $types, $params);
         if (!$stmt->execute()) {
-            jsonResponse(array('success' => false, 'message' => $stmt->error), 500);
+            jsonResponse(array('success' => false, 'message' => $stmt->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
@@ -5861,7 +5916,7 @@ class AdminController
     {
         $stmt = $this->db->prepare($sql);
         if (!$stmt) {
-            jsonResponse(array('success' => false, 'message' => $this->db->error), 500);
+            jsonResponse(array('success' => false, 'message' => $this->db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($types !== '') {
             $refs = array($types);

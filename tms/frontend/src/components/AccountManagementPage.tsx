@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Activity, Building2, CheckCircle2, Edit3, ExternalLink, IdCard, KeyRound, LockKeyhole, Monitor, Plus, RefreshCw, Search, Trash2, UserRound, Users, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AccountManagementPage.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: OAuth 2.0 (Google/Facebook)
+ */
+import { useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Activity, Building2, CheckCircle2, Edit3, ExternalLink, IdCard, KeyRound, LockKeyhole, Monitor, Plus, RefreshCw, Search, Trash2, UserRound, Users, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AccountManagementPage.css';
 
 export type IdentitySystem = 'tms' | 'pos' | 'ems' | 'customer';
@@ -28,12 +34,12 @@ const money=(value?:number)=>`${Number(value||0).toLocaleString('vi-VN')} ₫`;
 const initials=(name:string)=>name.trim().split(/\s+/).slice(-2).map(v=>v[0]).join('').toUpperCase()||'AU';
 const statusLabel=(value:string)=>value==='active'?'Đang hoạt động':value==='leave'?'Đang nghỉ phép':value==='locked'?'Tạm khóa':'Ngừng hoạt động';
 
-export default function AccountManagementPage({accounts,systems,summary,loading,formatLastLogin,onRefresh,onCreateInternal,onEditInternal,onDeleteInternal,onToggleStatus,onViewCustomer}:Props){
-  const [system,setSystem]=useState<'all'|IdentitySystem>('all');
-  const [query,setQuery]=useState(''); const [role,setRole]=useState('all'); const [access,setAccess]=useState<'all'|'active'|'restricted'>('all');
-  const [selected,setSelected]=useState<IdentityAccount|null>(null);
-  const roles=useMemo(()=>{const map=new Map<string,string>();accounts.filter(a=>system==='all'||a.system===system).forEach(a=>map.set(`${a.system}:${a.role}`,`${a.role_label} · ${a.system_label}`));return [...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],'vi'));},[accounts,system]);
-  const rows=useMemo(()=>{const key=query.trim().toLocaleLowerCase('vi');return accounts.filter(a=>{const text=`${a.full_name} ${a.username} ${a.email||''} ${a.phone||''} ${a.employee_code||''} ${a.scope_name||''}`.toLocaleLowerCase('vi');return(system==='all'||a.system===system)&&(!key||text.includes(key))&&(role==='all'||`${a.system}:${a.role}`===role)&&(access==='all'||(access==='active'?a.status==='active':a.status!=='active'));});},[accounts,system,query,role,access]);
+export default function AccountManagementPage({accounts,systems,summary,loading,formatLastLogin,onRefresh,onCreateInternal,onEditInternal,onDeleteInternal,onToggleStatus,onViewCustomer}:Props){ // Hàm xử lý nghiệp vụ: AccountManagementPage
+  const [system,setSystem]=useState<'all'|IdentitySystem>('all'); // State lưu trạng thái "system" hiển thị và cập nhật trên giao diện
+  const [query,setQuery]=useState(''); const [role,setRole]=useState('all'); const [access,setAccess]=useState<'all'|'active'|'restricted'>('all'); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [selected,setSelected]=useState<IdentityAccount|null>(null); // State lưu trạng thái "selected" hiển thị và cập nhật trên giao diện
+  const roles=useMemo(()=>{const map=new Map<string,string>();accounts.filter(a=>system==='all'||a.system===system).forEach(a=>map.set(`${a.system}:${a.role}`,`${a.role_label} · ${a.system_label}`));return [...map.entries()].sort((a,b)=>a[1].localeCompare(b[1],'vi'));},[accounts,system]); // Tính toán và ghi nhớ (cache) dữ liệu "roles" để tối ưu tốc độ render
+  const rows=useMemo(()=>{const key=query.trim().toLocaleLowerCase('vi');return accounts.filter(a=>{const text=`${a.full_name} ${a.username} ${a.email||''} ${a.phone||''} ${a.employee_code||''} ${a.scope_name||''}`.toLocaleLowerCase('vi');return(system==='all'||a.system===system)&&(!key||text.includes(key))&&(role==='all'||`${a.system}:${a.role}`===role)&&(access==='all'||(access==='active'?a.status==='active':a.status!=='active'));});},[accounts,system,query,role,access]); // Tính toán và ghi nhớ (cache) dữ liệu "rows" để tối ưu tốc độ render
   const chooseSystem=(value:'all'|IdentitySystem)=>{setSystem(value);setRole('all');};
   return <div className="identity-center">
     <section className="identity-kpis">
@@ -52,7 +58,7 @@ export default function AccountManagementPage({accounts,systems,summary,loading,
   </div>;
 }
 
-function IdentityDetail({account,formatLastLogin,onClose,onToggle}:{account:IdentityAccount;formatLastLogin:Props['formatLastLogin'];onClose:()=>void;onToggle:()=>void}){
+function IdentityDetail({account,formatLastLogin,onClose,onToggle}:{account:IdentityAccount;formatLastLogin:Props['formatLastLogin'];onClose:()=>void;onToggle:()=>void}){ // Hàm xử lý nghiệp vụ: IdentityDetail
   const cfg=SYSTEMS[account.system],Icon=cfg.icon;
   const extra=account.system==='customer'?[['Hạng thành viên',account.membership_level||'STANDARD'],['Điểm thưởng',Number(account.points||0).toLocaleString('vi-VN')],['Lượt đặt vé',String(account.booking_count||0)],['Tổng chi tiêu',money(account.total_spent)],['Kênh đăng nhập',account.oauth_providers||'Email & mật khẩu']]:account.system==='pos'?[['Mã nhân viên',account.employee_code||'—'],['Phiên hiện tại',account.open_shift_id?`PS-${String(account.open_shift_id).padStart(5,'0')} · ${account.shift_status}`:'Không có phiên mở']]:account.system==='ems'?[['Mã nhân sự',account.employee_code||'—'],['Phòng ban',account.department||'Chưa phân phòng'],['Ngày tham gia',account.join_date||'—'],['Điểm hiệu suất',String(account.performance_score||0)]]:[['Username',`@${account.username}`],['Phạm vi RBAC',account.scope_name||'Toàn hệ thống']];
   const canManage=Number(account.manageable)===1;

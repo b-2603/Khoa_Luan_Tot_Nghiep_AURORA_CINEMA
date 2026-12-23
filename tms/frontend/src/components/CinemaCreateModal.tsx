@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
-import { Building2, Clock3, Mail, MapPin, Phone, Save, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/CinemaCreateModal.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: theaters
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Building2, Clock3, Mail, MapPin, Phone, Save, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './CinemaCreateModal.css';
 
 export type CinemaCreateResult = { id: number; theater_code: string; name: string; status: string };
@@ -18,18 +24,18 @@ const EMPTY_FORM = {
   latitude: '', longitude: '', description: '', status: 'inactive',
 };
 
-export default function CinemaCreateModal({ open, apiBase, onClose, onCreated }: Props) {
-  const [form, setForm] = useState(EMPTY_FORM);
+export default function CinemaCreateModal({ open, apiBase, onClose, onCreated }: Props) { // Hàm xử lý nghiệp vụ: CinemaCreateModal
+  const [form, setForm] = useState(EMPTY_FORM); // State lưu trạng thái "form" hiển thị và cập nhật trên giao diện
   const [errors, setErrors] = useState<FieldErrors>({});
-  const [message, setMessage] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [provinces, setProvinces] = useState<AddressOption[]>([]);
-  const [districts, setDistricts] = useState<AddressOption[]>([]);
-  const [wards, setWards] = useState<AddressOption[]>([]);
-  const [customWard, setCustomWard] = useState(false);
-  const [addressLoading, setAddressLoading] = useState(false);
+  const [message, setMessage] = useState(''); // State lưu trạng thái "message" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [provinces, setProvinces] = useState<AddressOption[]>([]); // State lưu trạng thái "provinces" hiển thị và cập nhật trên giao diện
+  const [districts, setDistricts] = useState<AddressOption[]>([]); // State lưu trạng thái "districts" hiển thị và cập nhật trên giao diện
+  const [wards, setWards] = useState<AddressOption[]>([]); // State lưu trạng thái "wards" hiển thị và cập nhật trên giao diện
+  const [customWard, setCustomWard] = useState(false); // State lưu trạng thái "customWard" hiển thị và cập nhật trên giao diện
+  const [addressLoading, setAddressLoading] = useState(false); // State lưu trạng thái "addressLoading" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!open) return;
     setForm(EMPTY_FORM);
     setErrors({});
@@ -52,45 +58,45 @@ export default function CinemaCreateModal({ open, apiBase, onClose, onCreated }:
       .finally(() => setAddressLoading(false));
   }, [open]);
 
-  async function selectProvince(code: string, source = provinces) {
+  async function selectProvince(code: string, source = provinces) { // Hàm xử lý nghiệp vụ: selectProvince
     const selected = source.find(item => item.code === code);
     setForm(current => ({ ...current, province_code: code, city: selected?.name || '', district_code: '', district: '', ward: '' }));
     setDistricts([]); setWards([]); setCustomWard(false);
     if (!code) return;
     try {
-      const response = await fetch(`${apiBase}?action=cinema-address-catalog&level=district&province_code=${encodeURIComponent(code)}`, { credentials: 'include' });
+      const response = await fetch(`${apiBase}?action=cinema-address-catalog&level=district&province_code=${encodeURIComponent(code)}`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải quận/huyện.');
       setDistricts(result.data?.items || []);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Không thể tải quận/huyện.'); }
   }
 
-  async function selectDistrict(code: string) {
+  async function selectDistrict(code: string) { // Hàm xử lý nghiệp vụ: selectDistrict
     const selected = districts.find(item => item.code === code);
     setForm(current => ({ ...current, district_code: code, district: selected?.name || '', ward: '' }));
     setWards([]); setCustomWard(false);
     if (!code || !form.province_code) return;
     try {
-      const response = await fetch(`${apiBase}?action=cinema-address-catalog&level=ward&province_code=${encodeURIComponent(form.province_code)}&district_code=${encodeURIComponent(code)}`, { credentials: 'include' });
+      const response = await fetch(`${apiBase}?action=cinema-address-catalog&level=ward&province_code=${encodeURIComponent(form.province_code)}&district_code=${encodeURIComponent(code)}`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.message || 'Không thể tải phường/xã.');
       setWards(result.data?.items || []);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Không thể tải phường/xã.'); }
   }
 
-  const completion = useMemo(() => {
+  const completion = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "completion" để tối ưu tốc độ render
     const required = ['theater_code', 'name', 'address', 'district', 'city', 'phone', 'email'] as const;
     return Math.round(required.filter(key => String(form[key]).trim()).length / required.length * 100);
   }, [form]);
 
   if (!open) return null;
-  const update = (key: keyof typeof form, value: string) => {
+  const update = (key: keyof typeof form, value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: update
     setForm(current => ({ ...current, [key]: value }));
     setErrors(current => { const next = { ...current }; delete next[key]; return next; });
     setMessage('');
   };
 
-  async function submit(event: FormEvent) {
+  async function submit(event: FormEvent) { // Hàm xử lý nghiệp vụ: submit
     event.preventDefault();
     if (saving) return;
     const localErrors: FieldErrors = {};

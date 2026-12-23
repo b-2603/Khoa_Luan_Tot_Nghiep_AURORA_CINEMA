@@ -1,6 +1,12 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileCheck2, FilePlus2, FileText, Loader2, Printer, RefreshCw, Search, X } from 'lucide-react';
-import { createPortal } from 'react-dom';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/AccountingInvoices.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import { type FormEvent, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { ChevronLeft, ChevronRight, FileCheck2, FilePlus2, FileText, Loader2, Printer, RefreshCw, Search, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { createPortal } from 'react-dom'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './AccountingInvoices.css';
 
 type View = 'pending' | 'issued';
@@ -28,7 +34,7 @@ type Filters = { q: string; from: string; to: string };
 type Props = { apiBase: string; canCreate: boolean; canPrint: boolean };
 const emptyFilters = { q: '', from: '', to: '' };
 const money = (amount: string | number) => `${Number(amount).toLocaleString('vi-VN')} ₫`;
-const dateTime = (value?: string) => {
+const dateTime = (value?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: dateTime
   const date = value?.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})/);
   return date ? `${date[3]}/${date[2]}/${date[1]} · ${date[4]}` : '—';
 };
@@ -36,27 +42,27 @@ const payment: Record<string, string> = { CASH: 'Tiền mặt', CARD: 'Thẻ', T
 const itemType: Record<string, string> = { TICKET: 'Vé phim', COMBO: 'Combo', MERCHANDISE: 'Hàng hóa' };
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { credentials: 'include', cache: 'no-store', ...options });
+  const response = await fetch(url, { credentials: 'include', cache: 'no-store', ...options }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const data = await response.json();
   if (!response.ok || !data.success) throw new Error(data.message || 'Không thể xử lý yêu cầu hóa đơn.');
   return data;
 }
 
-export default function AccountingInvoices({ apiBase, canCreate, canPrint }: Props) {
+export default function AccountingInvoices({ apiBase, canCreate, canPrint }: Props) { // Hàm xử lý nghiệp vụ: AccountingInvoices
   const endpoint = `${apiBase}?action=accounting-invoices`;
   const [view, setView] = useState<View>('pending');
   const [draft, setDraft] = useState<Filters>(emptyFilters);
   const [filters, setFilters] = useState<Filters>(emptyFilters);
-  const [page, setPage] = useState(1);
-  const [version, setVersion] = useState(0);
-  const [rows, setRows] = useState<Invoice[]>([]);
+  const [page, setPage] = useState(1); // State lưu trạng thái "page" hiển thị và cập nhật trên giao diện
+  const [version, setVersion] = useState(0); // State lưu trạng thái "version" hiển thị và cập nhật trên giao diện
+  const [rows, setRows] = useState<Invoice[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
   const [meta, setMeta] = useState<Meta>();
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [selection, setSelection] = useState<{ view: View; id: string }>();
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [notice, setNotice] = useState(''); // State lưu trạng thái "notice" hiển thị và cập nhật trên giao diện
+  const [selection, setSelection] = useState<{ view: View; id: string }>(); // State lưu trạng thái "selection" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     const query = new URLSearchParams({ ...filters, view, page: String(page) });
     setLoading(true);
@@ -74,7 +80,7 @@ export default function AccountingInvoices({ apiBase, canCreate, canPrint }: Pro
     setPage(1);
   }
 
-  function showIssued(id: string, number: string) {
+  function showIssued(id: string, number: string) { // Hàm xử lý nghiệp vụ: showIssued
     setNotice(`Hóa đơn ${number} đã được ghi nhận.`);
     setDraft(emptyFilters);
     setFilters(emptyFilters);
@@ -136,24 +142,24 @@ export default function AccountingInvoices({ apiBase, canCreate, canPrint }: Pro
   </section>;
 }
 
-function InvoiceDialog({ endpoint, view, id, canCreate, canPrint, onClose, onIssued }: {
+function InvoiceDialog({ endpoint, view, id, canCreate, canPrint, onClose, onIssued }: { // Hàm xử lý nghiệp vụ: InvoiceDialog
   endpoint: string; view: View; id: string; canCreate: boolean; canPrint: boolean;
   onClose: () => void; onIssued: (id: string, number: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const inFlight = useRef(false);
+  const inFlight = useRef(false); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "inFlight" không gây render lại
   const [detail, setDetail] = useState<Detail>();
-  const [error, setError] = useState('');
-  const [retry, setRetry] = useState(0);
-  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [retry, setRetry] = useState(0); // State lưu trạng thái "retry" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     setError('');
     request<{ data: Detail }>(`${endpoint}&view=${view}&id=${encodeURIComponent(id)}`, { signal: controller.signal })
@@ -162,7 +168,7 @@ function InvoiceDialog({ endpoint, view, id, canCreate, canPrint, onClose, onIss
     return () => controller.abort();
   }, [endpoint, view, id, retry]);
 
-  async function issue() {
+  async function issue() { // Hàm xử lý nghiệp vụ: issue
     if (!detail || !canCreate || inFlight.current) return;
     inFlight.current = true;
     setSaving(true);
@@ -200,7 +206,7 @@ function InvoiceDialog({ endpoint, view, id, canCreate, canPrint, onClose, onIss
   </dialog>;
 }
 
-function InvoiceSheet({ detail }: { detail: Detail }) {
+function InvoiceSheet({ detail }: { detail: Detail }) { // Hàm xử lý nghiệp vụ: InvoiceSheet
   return <article className="invoice-sheet">
         <div className="invoice-sheet-head"><div><span>Aurora Cinema</span><h3>Hóa đơn nội bộ</h3></div>
           <div><strong>{detail.invoice_number ?? 'Chờ lập'}</strong><small>{detail.theater_name}</small></div></div>

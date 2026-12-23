@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/MoviesPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: movies, cinemas, theaters
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   CalendarDays, ChevronLeft, ChevronRight, Clock3, Film, MapPin, Pause, Play, Search,
   SlidersHorizontal, Sparkles, Ticket, Users, X,
@@ -44,38 +50,38 @@ type Props = {
 type MovieTab = 'NOW_SHOWING' | 'COMING_SOON' | 'SPECIAL_SHOWING';
 type SortMode = 'featured' | 'title' | 'release';
 
-function ratingClass(value: unknown) {
+function ratingClass(value: unknown) { // Hàm xử lý nghiệp vụ: ratingClass
   return `rating-${String(value || 'P').toLowerCase()}`;
 }
 
-function timeLabel(value?: string | null) {
+function timeLabel(value?: string | null) { // Hàm xử lý nghiệp vụ: timeLabel
   return value ? value.slice(11, 16) : '—';
 }
 
-function dateLabel(value: string | undefined, locale: string) {
+function dateLabel(value: string | undefined, locale: string) { // Hàm xử lý nghiệp vụ: dateLabel
   if (!value) return '—';
   return new Intl.DateTimeFormat(locale, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(`${value}T00:00:00+07:00`));
 }
 
-function money(value?: number | null) {
+function money(value?: number | null) { // Hàm xử lý nghiệp vụ: money
   return value == null ? '—' : `${Number(value).toLocaleString('vi-VN')}đ`;
 }
 
-export default function MoviesPage({
+export default function MoviesPage({ // Hàm xử lý nghiệp vụ: MoviesPage
   movies, selectedTheater, language = 'vi', onSelectMovie, onBookMovie,
   onWatchTrailer, initialTab = 'NOW_SHOWING',
 }: Props) {
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
   const locale = language === 'en' ? 'en-GB' : 'vi-VN';
   const [activeTab, setActiveTab] = useState<MovieTab>(initialTab);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGenre, setSelectedGenre] = useState('ALL');
+  const [searchQuery, setSearchQuery] = useState(''); // State lưu trạng thái "searchQuery" hiển thị và cập nhật trên giao diện
+  const [selectedGenre, setSelectedGenre] = useState('ALL'); // State lưu trạng thái "selectedGenre" hiển thị và cập nhật trên giao diện
   const [sortMode, setSortMode] = useState<SortMode>('featured');
-  const [heroIndex, setHeroIndex] = useState(0);
-  const [heroPaused, setHeroPaused] = useState(false);
+  const [heroIndex, setHeroIndex] = useState(0); // State lưu trạng thái "heroIndex" hiển thị và cập nhật trên giao diện
+  const [heroPaused, setHeroPaused] = useState(false); // State lưu trạng thái "heroPaused" hiển thị và cập nhật trên giao diện
 
-  const tabMovies = useMemo(() => movies.filter(movie => movie.status === activeTab), [movies, activeTab]);
-  const genres = useMemo(() => {
+  const tabMovies = useMemo(() => movies.filter(movie => movie.status === activeTab), [movies, activeTab]); // Tính toán và ghi nhớ (cache) dữ liệu "tabMovies" để tối ưu tốc độ render
+  const genres = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "genres" để tối ưu tốc độ render
     const values = new Set<string>();
     tabMovies.forEach(movie => String(movie.genre || '').split(',').forEach(genre => {
       const normalized = genre.trim();
@@ -84,7 +90,7 @@ export default function MoviesPage({
     return Array.from(values).sort((a, b) => a.localeCompare(b, locale));
   }, [tabMovies, locale]);
 
-  const visibleMovies = useMemo(() => {
+  const visibleMovies = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "visibleMovies" để tối ưu tốc độ render
     const keyword = searchQuery.trim().toLocaleLowerCase(locale);
     return tabMovies.filter(movie => {
       const genre = String(movie.genre || '');
@@ -98,21 +104,21 @@ export default function MoviesPage({
     });
   }, [tabMovies, searchQuery, selectedGenre, sortMode, locale]);
 
-  const heroMovies = useMemo(() => [...tabMovies]
+  const heroMovies = useMemo(() => [...tabMovies] // Tính toán và ghi nhớ (cache) dữ liệu "heroMovies" để tối ưu tốc độ render
     .sort((a, b) => Number(Boolean(b.isHot)) - Number(Boolean(a.isHot)) || Number(b.upcomingShowtimeCount || 0) - Number(a.upcomingShowtimeCount || 0))
     .slice(0, 6), [tabMovies]);
   const highlightedMovie = heroMovies[heroIndex] || heroMovies[0];
   const totalUpcomingShows = tabMovies.reduce((total, movie) => total + Number(movie.upcomingShowtimeCount || 0), 0);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setHeroIndex(0);
   }, [activeTab]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroIndex >= heroMovies.length) setHeroIndex(0);
   }, [heroIndex, heroMovies.length]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (heroPaused || heroMovies.length < 2) return;
     const timer = window.setTimeout(() => {
       setHeroIndex(index => (index + 1) % heroMovies.length);
@@ -120,15 +126,15 @@ export default function MoviesPage({
     return () => window.clearTimeout(timer);
   }, [heroPaused, heroIndex, heroMovies.length]);
 
-  function showPreviousHero() {
+  function showPreviousHero() { // Hàm xử lý nghiệp vụ: showPreviousHero
     setHeroIndex(index => (index - 1 + heroMovies.length) % heroMovies.length);
   }
 
-  function showNextHero() {
+  function showNextHero() { // Hàm xử lý nghiệp vụ: showNextHero
     setHeroIndex(index => (index + 1) % heroMovies.length);
   }
 
-  function recordEvent(eventType: string, movieId = 0, overrides: Partial<{ statusFilter: MovieTab; genreFilter: string; searchQuery: string }> = {}) {
+  function recordEvent(eventType: string, movieId = 0, overrides: Partial<{ statusFilter: MovieTab; genreFilter: string; searchQuery: string }> = {}) { // Hàm xử lý nghiệp vụ: recordEvent
     fetch(`${API_URL}?action=movie_catalog_event`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -140,34 +146,34 @@ export default function MoviesPage({
     }).catch(() => {});
   }
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const query = searchQuery.trim();
     if (query.length < 2) return;
     const timer = window.setTimeout(() => recordEvent('SEARCH', 0, { searchQuery: query }), 700);
     return () => window.clearTimeout(timer);
   }, [searchQuery]);
 
-  function changeTab(tab: MovieTab) {
+  function changeTab(tab: MovieTab) { // Hàm xử lý nghiệp vụ: changeTab
     setActiveTab(tab); setSelectedGenre('ALL'); setSearchQuery('');
     recordEvent('CHANGE_TAB', 0, { statusFilter: tab, genreFilter: '', searchQuery: '' });
   }
 
-  function changeGenre(genre: string) {
+  function changeGenre(genre: string) { // Hàm xử lý nghiệp vụ: changeGenre
     setSelectedGenre(genre);
     recordEvent('FILTER_GENRE', 0, { genreFilter: genre === 'ALL' ? '' : genre });
   }
 
-  function viewMovie(movie: Movie) {
+  function viewMovie(movie: Movie) { // Hàm xử lý nghiệp vụ: viewMovie
     recordEvent('VIEW_MOVIE', movie.id);
     onSelectMovie(movie);
   }
 
-  function watchTrailer(movie: Movie) {
+  function watchTrailer(movie: Movie) { // Hàm xử lý nghiệp vụ: watchTrailer
     recordEvent('PLAY_TRAILER', movie.id);
     if (onWatchTrailer) onWatchTrailer(movie); else onSelectMovie(movie);
   }
 
-  function startBooking(movie: Movie) {
+  function startBooking(movie: Movie) { // Hàm xử lý nghiệp vụ: startBooking
     recordEvent('START_BOOKING', movie.id);
     if (movie.status === 'COMING_SOON' || !movie.upcomingShowtimeCount) onSelectMovie(movie);
     else onBookMovie(movie);

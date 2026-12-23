@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Monitor, Plus, Save, Sparkles, X } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/ScreenCreateModal.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: screens, seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useState, type FormEvent } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Monitor, Plus, Save, Sparkles, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 export type ScreenCreateResult = {
   id: number;
@@ -25,7 +31,7 @@ type PreviewSeat = { row: string; number: number; type: 'STANDARD' | 'VIP' | 'CO
 
 const ROW_LABELS = ['A','B','C','D','E','F','G','H','J','K','L','M','N','P','Q','R','S','T','U','V','W','X','Y','Z','AA','AB','AC','AD'];
 
-function buildSeatPreview(standard: number, vip: number, couple: number, seatsPerRow: number): { rows: { label: string; type: 'STANDARD' | 'VIP' | 'COUPLE'; seats: PreviewSeat[] }[]; total: number } {
+function buildSeatPreview(standard: number, vip: number, couple: number, seatsPerRow: number): { rows: { label: string; type: 'STANDARD' | 'VIP' | 'COUPLE'; seats: PreviewSeat[] }[]; total: number } { // Hàm xử lý nghiệp vụ: buildSeatPreview
   const rows: { label: string; type: 'STANDARD' | 'VIP' | 'COUPLE'; seats: PreviewSeat[] }[] = [];
   let rowCursor = 0;
 
@@ -72,7 +78,7 @@ function buildSeatPreview(standard: number, vip: number, couple: number, seatsPe
   return { rows, total: standard + vip + couple };
 }
 
-export default function ScreenCreateModal({
+export default function ScreenCreateModal({ // Hàm xử lý nghiệp vụ: ScreenCreateModal
   open,
   apiBase,
   theaterId,
@@ -84,18 +90,18 @@ export default function ScreenCreateModal({
   const nextIndex = existingScreenCount + 1;
   const padded = String(nextIndex).padStart(2, '0');
 
-  const [name, setName] = useState(`Phòng ${padded}`);
-  const [screenCode, setScreenCode] = useState(`P${padded}`);
-  const [screenType, setScreenType] = useState('2D');
-  const [status, setStatus] = useState<'active' | 'inactive'>('active');
-  const [seatsPerRow, setSeatsPerRow] = useState(12);
-  const [standardSeats, setStandardSeats] = useState(36);
-  const [vipSeats, setVipSeats] = useState(60);
-  const [coupleSeats, setCoupleSeats] = useState(6);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [name, setName] = useState(`Phòng ${padded}`); // State lưu trạng thái "name" hiển thị và cập nhật trên giao diện
+  const [screenCode, setScreenCode] = useState(`P${padded}`); // State lưu trạng thái "screenCode" hiển thị và cập nhật trên giao diện
+  const [screenType, setScreenType] = useState('2D'); // State lưu trạng thái "screenType" hiển thị và cập nhật trên giao diện
+  const [status, setStatus] = useState<'active' | 'inactive'>('active'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
+  const [seatsPerRow, setSeatsPerRow] = useState(12); // State lưu trạng thái "seatsPerRow" hiển thị và cập nhật trên giao diện
+  const [standardSeats, setStandardSeats] = useState(36); // State lưu trạng thái "standardSeats" hiển thị và cập nhật trên giao diện
+  const [vipSeats, setVipSeats] = useState(60); // State lưu trạng thái "vipSeats" hiển thị và cập nhật trên giao diện
+  const [coupleSeats, setCoupleSeats] = useState(6); // State lưu trạng thái "coupleSeats" hiển thị và cập nhật trên giao diện
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!open) return;
     const idx = existingScreenCount + 1;
     const pad = String(idx).padStart(2, '0');
@@ -111,14 +117,14 @@ export default function ScreenCreateModal({
     setSaving(false);
   }, [open, theaterId, existingScreenCount]);
 
-  const preview = useMemo(
+  const preview = useMemo( // Tính toán và ghi nhớ (cache) dữ liệu "preview" để tối ưu tốc độ render
     () => buildSeatPreview(standardSeats, vipSeats, coupleSeats, seatsPerRow),
     [standardSeats, vipSeats, coupleSeats, seatsPerRow]
   );
 
   if (!open) return null;
 
-  const applyPreset = (std: number, vip: number, cpl: number, spr: number, type: string) => {
+  const applyPreset = (std: number, vip: number, cpl: number, spr: number, type: string) => { // Hàm xử lý sự kiện / nghiệp vụ: applyPreset
     setStandardSeats(std);
     setVipSeats(vip);
     setCoupleSeats(cpl);
@@ -127,7 +133,7 @@ export default function ScreenCreateModal({
     setError('');
   };
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) { // Hàm xử lý nghiệp vụ: handleSubmit
     event.preventDefault();
     if (saving) return;
     if (!name.trim()) {

@@ -1,6 +1,12 @@
-import { useEffect, useState } from 'react';
-import { CalendarDays, CheckCircle2, Clock3, Info, Loader2, ShieldCheck, Sparkles, Ticket, Users } from 'lucide-react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/TicketPricingPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: ticket_prices, customers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CalendarDays, CheckCircle2, Clock3, Info, Loader2, ShieldCheck, Sparkles, Ticket, Users } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 const API = CUSTOMER_API_URL;
 type Lang = 'vi' | 'en';
@@ -11,7 +17,7 @@ type PricingData = { selectedDate: string; dayType: string; isHoliday: boolean; 
 function money(value: number) { return Number(value || 0).toLocaleString('vi-VN') + 'đ'; }
 function tr(lang: Lang, vi: string, en: string) { return lang === 'en' ? en : vi; }
 function vietnamToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); }
-function dateInfo(value: string, lang: Lang) {
+function dateInfo(value: string, lang: Lang) { // Hàm xử lý nghiệp vụ: dateInfo
   const date = new Date(`${value}T00:00:00+07:00`);
   return {
     weekday: date.toLocaleDateString(lang === 'vi' ? 'vi-VN' : 'en-US', { weekday: 'short', timeZone: 'Asia/Ho_Chi_Minh' }),
@@ -27,13 +33,13 @@ const ticketMeta: Record<string, { vi: string; en: string; descVi: string; descE
   TICKET_COUPLE: { vi: 'Vé ghế đôi', en: 'Couple seat', descVi: 'Giá trọn gói cho một ghế đôi', descEn: 'Package price for one couple seat', icon: Sparkles, color: '#be185d', bg: '#fdf2f8' },
 };
 
-export default function TicketPricingPage({ language, onViewSchedule }: { language: Lang; onViewSchedule: () => void }) {
+export default function TicketPricingPage({ language, onViewSchedule }: { language: Lang; onViewSchedule: () => void }) { // Hàm xử lý nghiệp vụ: TicketPricingPage
   const [data, setData] = useState<PricingData | null>(null);
-  const [selectedDate, setSelectedDate] = useState(vietnamToday);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [selectedDate, setSelectedDate] = useState(vietnamToday); // State lưu trạng thái "selectedDate" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller = new AbortController();
     setLoading(true); setError('');
     fetch(`${API}?action=ticket_prices&date=${encodeURIComponent(selectedDate)}`, { credentials: 'include', cache: 'no-store', signal: controller.signal })

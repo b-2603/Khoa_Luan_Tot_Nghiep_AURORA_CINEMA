@@ -1,4 +1,10 @@
-import React from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/AiMessageRenderer.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import { 
   Sparkles, AlertTriangle, Lightbulb, CheckCircle2, 
   XCircle, Lock, ShieldAlert, ArrowRight, Table as TableIcon
@@ -13,7 +19,7 @@ interface AiMessageRendererProps {
 /**
  * Format inline text: removes raw asterisks (**bold**, *italic*), pipes, backticks
  */
-function renderInlineText(text: string, isLight = false): React.ReactNode[] {
+function renderInlineText(text: string, isLight = false): React.ReactNode[] { // Hàm xử lý nghiệp vụ: renderInlineText
   // Pattern matching:
   // 1. `code`
   // 2. **bold**

@@ -1,8 +1,14 @@
-import React, { useState, useEffect } from 'react';
-import { Course, CourseModule, Quiz, QuizQuestion } from '../types';
-import { INITIAL_QUIZZES } from '../services/mockData';
-import { fetchQuizzes } from '../services/apiClient';
-import { generateAiQuizFromTopic } from '../services/openai';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/ModuleMiniQuiz.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { Course, CourseModule, Quiz, QuizQuestion } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { INITIAL_QUIZZES } from '../services/mockData'; // Nạp module/thành phần từ ../services/mockData
+import { fetchQuizzes } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { generateAiQuizFromTopic } from '../services/openai'; // Nạp module/thành phần từ ../services/openai
 import { 
   CheckCircle2, 
   XCircle, 
@@ -28,11 +34,11 @@ interface ModuleMiniQuizProps {
   hasNextModule?: boolean;
 }
 
-export function getModuleQuizQuestions(course: Course, moduleIndex: number): QuizQuestion[] {
+export function getModuleQuizQuestions(course: Course, moduleIndex: number): QuizQuestion[] { // Hàm xử lý nghiệp vụ: getModuleQuizQuestions
   // 1. Tìm trong INITIAL_QUIZZES hoặc localStorage
   let allQuizzes: Quiz[] = INITIAL_QUIZZES;
   try {
-    const raw = localStorage.getItem('aurora_ems_quizzes');
+    const raw = localStorage.getItem('aurora_ems_quizzes'); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     if (raw) allQuizzes = JSON.parse(raw);
   } catch {}
 
@@ -97,10 +103,10 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
   onRequestNextModule,
   hasNextModule = false,
 }) => {
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => getModuleQuizQuestions(course, moduleIndex));
-  const [isGeneratingAi, setIsGeneratingAi] = useState(false);
+  const [questions, setQuestions] = useState<QuizQuestion[]>(() => getModuleQuizQuestions(course, moduleIndex)); // State lưu trạng thái "questions" hiển thị và cập nhật trên giao diện
+  const [isGeneratingAi, setIsGeneratingAi] = useState(false); // State lưu trạng thái "isGeneratingAi" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetchQuizzes().then(list => {
       if (!active || !list || list.length === 0) return;
@@ -114,7 +120,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
     return () => { active = false; };
   }, [course.id, course.quizId, moduleIndex]);
 
-  const handleGenerateFreshAiQuestions = async () => {
+  const handleGenerateFreshAiQuestions = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleGenerateFreshAiQuestions
     if (isGeneratingAi) return;
     setIsGeneratingAi(true);
     try {
@@ -131,18 +137,18 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
     }
   };
 
-  const [isTestStarted, setIsTestStarted] = useState(false);
-  const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [score, setScore] = useState<number | null>(null);
-  const [showExitModal, setShowExitModal] = useState(false);
+  const [isTestStarted, setIsTestStarted] = useState(false); // State lưu trạng thái "isTestStarted" hiển thị và cập nhật trên giao diện
+  const [currentIdx, setCurrentIdx] = useState(0); // State lưu trạng thái "currentIdx" hiển thị và cập nhật trên giao diện
+  const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({}); // State lưu trạng thái "selectedAnswers" hiển thị và cập nhật trên giao diện
+  const [isSubmitted, setIsSubmitted] = useState(false); // State lưu trạng thái "isSubmitted" hiển thị và cập nhật trên giao diện
+  const [score, setScore] = useState<number | null>(null); // State lưu trạng thái "score" hiển thị và cập nhật trên giao diện
+  const [showExitModal, setShowExitModal] = useState(false); // State lưu trạng thái "showExitModal" hiển thị và cập nhật trên giao diện
 
   const answeredCount = Object.keys(selectedAnswers).length;
   const currentQ = questions[currentIdx] || questions[0];
 
   // Bắt đầu làm bài
-  const handleStart = () => {
+  const handleStart = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStart
     setIsTestStarted(true);
     setIsSubmitted(false);
     setSelectedAnswers({});
@@ -151,13 +157,13 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
   };
 
   // Chọn đáp án
-  const handleSelectOption = (optIdx: number) => {
+  const handleSelectOption = (optIdx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSelectOption
     if (isSubmitted) return;
     setSelectedAnswers(prev => ({ ...prev, [currentIdx]: optIdx }));
   };
 
   // Nộp bài
-  const handleSubmit = () => {
+  const handleSubmit = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleSubmit
     let correct = 0;
     questions.forEach((q, idx) => {
       if (selectedAnswers[idx] === q.correctAnswerIndex) {
@@ -174,7 +180,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
   };
 
   // Reset test khi out hoặc bấm làm lại (bắt buộc test lại từ đầu)
-  const handleRetestFromStart = () => {
+  const handleRetestFromStart = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRetestFromStart
     setIsTestStarted(true);
     setIsSubmitted(false);
     setSelectedAnswers({});
@@ -183,7 +189,7 @@ export const ModuleMiniQuiz: React.FC<ModuleMiniQuizProps> = ({
   };
 
   // Xác nhận thoát bài test
-  const handleConfirmExit = () => {
+  const handleConfirmExit = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleConfirmExit
     setShowExitModal(false);
     // Bắt buộc reset toàn bộ câu trả lời
     setSelectedAnswers({});

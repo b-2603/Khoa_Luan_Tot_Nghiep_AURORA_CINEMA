@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/backend/public/api.php
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, booking_concessions, showtimes, movies, movie_plans, theaters, rooms
+ * - Dịch vụ / Thư viện tích hợp: VietQR – SePay, Cổng thanh toán VNPAY (HMAC), Gmail SMTP (Gửi vé QR), OAuth 2.0 (Google/Facebook)
+ */
 
 // Keep mysqli error behavior compatible with PHP 5.x/7.x fallback branches
 // (e.g., `if ($stmt) ... else ...`) when running under XAMPP PHP 8.2+.
@@ -39,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
-function aurora_hosting_config() {
+function aurora_hosting_config() { // Hàm Backend xử lý nghiệp vụ: aurora_hosting_config()
     static $cfg = null;
     if ($cfg !== null) return $cfg;
     $cfgFile = dirname(dirname(dirname(dirname(__FILE__)))) . DIRECTORY_SEPARATOR . 'hosting-config.php';
@@ -48,12 +54,12 @@ function aurora_hosting_config() {
     return $cfg;
 }
 
-function aurora_is_local_host() {
+function aurora_is_local_host() { // Hàm Backend xử lý nghiệp vụ: aurora_is_local_host()
     $hostOnly = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : 'localhost';
     return $hostOnly === '' || $hostOnly === 'localhost' || $hostOnly === '127.0.0.1';
 }
 
-function aurora_site_origin() {
+function aurora_site_origin() { // Hàm Backend xử lý nghiệp vụ: aurora_site_origin()
     $cfg = aurora_hosting_config();
     if (!empty($cfg['site_url'])) {
         return rtrim((string)$cfg['site_url'], '/');
@@ -64,12 +70,12 @@ function aurora_site_origin() {
     return $scheme . '://' . $host;
 }
 
-function aurora_current_api_url() {
+function aurora_current_api_url() { // Hàm Backend xử lý nghiệp vụ: aurora_current_api_url()
     $script = isset($_SERVER['SCRIPT_NAME']) ? str_replace(' ', '%20', str_replace('\\', '/', (string)$_SERVER['SCRIPT_NAME'])) : '/customer/backend/public/api.php';
     return aurora_site_origin() . $script;
 }
 
-function aurora_frontend_url() {
+function aurora_frontend_url() { // Hàm Backend xử lý nghiệp vụ: aurora_frontend_url()
     $configured = rtrim((string)(function_exists('aurora_env') ? aurora_env('CUSTOMER_FRONTEND_URL', 'http://localhost:3000') : 'http://localhost:3000'), '/');
     if (!aurora_is_local_host() && ($configured === '' || preg_match('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?#i', $configured))) {
         return aurora_site_origin();
@@ -77,7 +83,7 @@ function aurora_frontend_url() {
     return $configured;
 }
 
-function aurora_rewrite_local_urls($value) {
+function aurora_rewrite_local_urls($value) { // Hàm Backend xử lý nghiệp vụ: aurora_rewrite_local_urls()
     if (aurora_is_local_host()) return $value;
     if (is_string($value)) {
         return preg_replace('#^https?://(?:localhost|127\.0\.0\.1)(?::\d+)?/AURORA(?:%20| )CINEMA/#i', aurora_site_origin() . '/', $value);
@@ -90,38 +96,38 @@ function aurora_rewrite_local_urls($value) {
     return $value;
 }
 
-function aurora_response($payload, $status) {
+function aurora_response($payload, $status) { // Hàm Backend xử lý nghiệp vụ: aurora_response()
     if (function_exists('http_response_code')) {
         http_response_code($status);
     } else {
         $messages = array(200 => 'OK', 201 => 'Created', 204 => 'No Content', 404 => 'Not Found', 409 => 'Conflict', 500 => 'Internal Server Error');
         header('HTTP/1.1 '.$status.' '.(isset($messages[$status]) ? $messages[$status] : 'Error'));
     }
-    echo json_encode(aurora_rewrite_local_urls($payload));
+    echo json_encode(aurora_rewrite_local_urls($payload)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     exit;
 }
 
-function aurora_method($method) {
+function aurora_method($method) { // Hàm Backend xử lý nghiệp vụ: aurora_method()
     if ($_SERVER['REQUEST_METHOD'] !== $method) aurora_response(array('message' => 'Method Not Allowed'), 405);
 }
 
-function aurora_body() {
+function aurora_body() { // Hàm Backend xử lý nghiệp vụ: aurora_body()
     $raw = file_get_contents('php://input');
     $body = json_decode($raw, true);
     return is_array($body) ? $body : array();
 }
 
-function aurora_user_id() {
+function aurora_user_id() { // Hàm Backend xử lý nghiệp vụ: aurora_user_id()
     return isset($_SESSION['aurora_user_id']) ? (int) $_SESSION['aurora_user_id'] : 0;
 }
 
-function aurora_require_user() {
+function aurora_require_user() { // Hàm Backend xử lý nghiệp vụ: aurora_require_user()
     $id = aurora_user_id();
     if (!$id) aurora_response(array('message' => 'Vui lòng đăng nhập.'), 401);
     return $id;
 }
 
-function aurora_voucher_audience_allowed($db, $userId, $audience) {
+function aurora_voucher_audience_allowed($db, $userId, $audience) { // Hàm Backend xử lý nghiệp vụ: aurora_voucher_audience_allowed()
     $userId = (int)$userId;
     $audience = strtolower(trim((string)$audience));
     if ($audience === 'member') {
@@ -129,7 +135,7 @@ function aurora_voucher_audience_allowed($db, $userId, $audience) {
     } elseif ($audience === 'vip') {
         $sql = "SELECT id FROM users WHERE id={$userId} AND role='customer' AND status='active' AND membership_level IN ('VIP','PLATINUM') LIMIT 1";
     } elseif ($audience === 'new_customer') {
-        $result = $db->query("SELECT id FROM orders WHERE customer_id={$userId} AND status IN ('PAID','REFUNDED') LIMIT 1");
+        $result = $db->query("SELECT id FROM orders WHERE customer_id={$userId} AND status IN ('PAID','REFUNDED') LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
         return $result && !$result->fetch_assoc();
     } else {
         return true;
@@ -141,11 +147,11 @@ function aurora_voucher_audience_allowed($db, $userId, $audience) {
 // Customer booking endpoints must not trust the session id alone. The account
 // is checked against aurora_db on every protected request so deleted, locked or
 // internal employee accounts cannot read seat maps or reserve customer seats.
-function aurora_require_customer($db, $message) {
+function aurora_require_customer($db, $message) { // Hàm Backend xử lý nghiệp vụ: aurora_require_customer()
     $id = aurora_user_id();
     if (!$id) aurora_response(array('message' => $message), 401);
 
-    $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='customer' AND status='active' LIMIT 1");
+    $stmt = $db->prepare("SELECT id FROM users WHERE id=? AND role='customer' AND status='active' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if (!$stmt) aurora_response(array('message' => 'Không thể xác minh tài khoản khách hàng.'), 500);
     $stmt->bind_param('i', $id);
     $stmt->execute();
@@ -161,20 +167,20 @@ function aurora_require_customer($db, $message) {
     return (int)$customerId;
 }
 
-function aurora_valid_date($value) {
+function aurora_valid_date($value) { // Hàm Backend xử lý nghiệp vụ: aurora_valid_date()
     if (!is_string($value) || !preg_match('/^\\d{4}-\\d{2}-\\d{2}$/', $value)) return false;
     $parts = explode('-', $value);
     return checkdate((int)$parts[1], (int)$parts[2], (int)$parts[0]);
 }
 
-function aurora_json_list($value) {
+function aurora_json_list($value) { // Hàm Backend xử lý nghiệp vụ: aurora_json_list()
     $decoded = json_decode((string)$value, true);
     return is_array($decoded) ? array_values($decoded) : array();
 }
 
 // All customer schedule views use Vietnam local time and a fixed seven-day
 // window: today plus the next six calendar days.
-function aurora_schedule_dates() {
+function aurora_schedule_dates() { // Hàm Backend xử lý nghiệp vụ: aurora_schedule_dates()
     // Apache in the supplied WAMP stack runs PHP 5.2, so use DateTime rather
     // than DateTimeImmutable here.
     $today = new DateTime('now', new DateTimeZone('Asia/Ho_Chi_Minh'));
@@ -190,7 +196,7 @@ function aurora_schedule_dates() {
 
 // Use one authoritative clock for customer showtime visibility. The server
 // compares database timestamps against Vietnam time, never the browser clock.
-function aurora_vietnam_now() {
+function aurora_vietnam_now() { // Hàm Backend xử lý nghiệp vụ: aurora_vietnam_now()
     $now = new DateTime('now', new DateTimeZone('Asia/Ho_Chi_Minh'));
     return $now->format('Y-m-d H:i:s');
 }
@@ -200,7 +206,7 @@ function aurora_vietnam_now() {
 // Tong and by a confirmed/deploying allocation for its cinema and show date.
 // Legacy AUTO-SCHEDULE records remain in aurora_db for audit, but must never
 // leak back into the customer booking flow.
-function aurora_public_showtime_workflow_sql($showtimeAlias, $screenAlias) {
+function aurora_public_showtime_workflow_sql($showtimeAlias, $screenAlias) { // Hàm Backend xử lý nghiệp vụ: aurora_public_showtime_workflow_sql()
     return "EXISTS (
         SELECT 1
         FROM movie_allocations public_ma
@@ -216,16 +222,16 @@ function aurora_public_showtime_workflow_sql($showtimeAlias, $screenAlias) {
     )";
 }
 
-function aurora_sync_movie_statuses($db) {
+function aurora_sync_movie_statuses($db) { // Hàm Backend xử lý nghiệp vụ: aurora_sync_movie_statuses()
     $today = substr(aurora_vietnam_now(), 0, 10);
     $todayEsc = $db->real_escape_string($today);
-    return $db->query("UPDATE movies SET status=CASE WHEN release_date>'{$todayEsc}' THEN 'coming_soon' ELSE 'now_showing' END WHERE UPPER(status) IN ('COMING_SOON','NOW_SHOWING') AND release_date IS NOT NULL AND status<>CASE WHEN release_date>'{$todayEsc}' THEN 'coming_soon' ELSE 'now_showing' END");
+    return $db->query("UPDATE movies SET status=CASE WHEN release_date>'{$todayEsc}' THEN 'coming_soon' ELSE 'now_showing' END WHERE UPPER(status) IN ('COMING_SOON','NOW_SHOWING') AND release_date IS NOT NULL AND status<>CASE WHEN release_date>'{$todayEsc}' THEN 'coming_soon' ELSE 'now_showing' END"); // Cập nhật dữ liệu (UPDATE) trên bảng `movies`
 }
 
 // Search interactions are retained in aurora_db for reporting without
 // attaching personal data to guests. A session identifier is sufficient for
 // deduplication and becomes traceable to the member after they sign in.
-function aurora_ensure_search_log_schema($db) {
+function aurora_ensure_search_log_schema($db) { // Hàm Backend xử lý nghiệp vụ: aurora_ensure_search_log_schema()
     return $db->query("CREATE TABLE IF NOT EXISTS movie_search_logs (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         session_key VARCHAR(128) NOT NULL,
@@ -242,7 +248,7 @@ function aurora_ensure_search_log_schema($db) {
 // Customer home interactions are persisted for product analytics.  The table
 // stores only the active session/member id and an allow-listed interaction;
 // arbitrary browser payloads are never written directly to SQL.
-function aurora_ensure_home_event_schema($db) {
+function aurora_ensure_home_event_schema($db) { // Hàm Backend xử lý nghiệp vụ: aurora_ensure_home_event_schema()
     return $db->query("CREATE TABLE IF NOT EXISTS customer_home_events (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         session_key VARCHAR(128) NOT NULL,
@@ -258,7 +264,7 @@ function aurora_ensure_home_event_schema($db) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
 }
 
-function aurora_ensure_movie_catalog_event_schema($db) {
+function aurora_ensure_movie_catalog_event_schema($db) { // Hàm Backend xử lý nghiệp vụ: aurora_ensure_movie_catalog_event_schema()
     return $db->query("CREATE TABLE IF NOT EXISTS customer_movie_catalog_events (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         session_key VARCHAR(128) NOT NULL,
@@ -278,7 +284,7 @@ function aurora_ensure_movie_catalog_event_schema($db) {
 // Seat prices are configuration data in aurora_db, not frontend constants.
 // The base price always belongs to the selected showtime; these rules express
 // how each physical seat category is priced from that base.
-function aurora_ensure_seat_price_rules($db) {
+function aurora_ensure_seat_price_rules($db) { // Hàm Backend xử lý nghiệp vụ: aurora_ensure_seat_price_rules()
     $created = $db->query("CREATE TABLE IF NOT EXISTS seat_price_rules (
         seat_type VARCHAR(20) NOT NULL PRIMARY KEY,
         calculation_type VARCHAR(20) NOT NULL,
@@ -296,15 +302,15 @@ function aurora_ensure_seat_price_rules($db) {
         ('COUPLE','MULTIPLIER',2,1,'{$now}')");
 }
 
-function aurora_seat_price_rules($db) {
+function aurora_seat_price_rules($db) { // Hàm Backend xử lý nghiệp vụ: aurora_seat_price_rules()
     if (!aurora_ensure_seat_price_rules($db)) return false;
-    $rules = array(); $result = $db->query("SELECT seat_type, calculation_type, amount FROM seat_price_rules WHERE is_active=1");
+    $rules = array(); $result = $db->query("SELECT seat_type, calculation_type, amount FROM seat_price_rules WHERE is_active=1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `seat_price_rules`
     if (!$result) return false;
     while ($row = $result->fetch_assoc()) $rules[strtoupper($row['seat_type'])] = array('calculation_type'=>$row['calculation_type'], 'amount'=>(float)$row['amount']);
     return $rules;
 }
 
-function aurora_calculate_seat_price($seatType, $basePrice, $rules) {
+function aurora_calculate_seat_price($seatType, $basePrice, $rules) { // Hàm Backend xử lý nghiệp vụ: aurora_calculate_seat_price()
     $type = strtoupper((string)$seatType); if ($type === 'DOUBLE') $type = 'COUPLE';
     $base = (float)$basePrice;
     $rule = isset($rules[$type]) ? $rules[$type] : (isset($rules['STANDARD']) ? $rules['STANDARD'] : array('calculation_type'=>'MULTIPLIER','amount'=>1));
@@ -313,7 +319,7 @@ function aurora_calculate_seat_price($seatType, $basePrice, $rules) {
     return $base * (float)$rule['amount'];
 }
 
-function aurora_public_seat_pricing($basePrice, $rules) {
+function aurora_public_seat_pricing($basePrice, $rules) { // Hàm Backend xử lý nghiệp vụ: aurora_public_seat_pricing()
     return array(
         'STANDARD'=>aurora_calculate_seat_price('STANDARD', $basePrice, $rules),
         'VIP'=>(float)$basePrice,
@@ -942,6 +948,11 @@ function aurora_vnpay_config() {
     );
 }
 
+// =========================================================================// [BẢO VỆ] CẤU HÌNH THANH TOÁN VIETQR (NAPAS247) & ĐỐI SOÁT TỰ ĐỘNG SEPAY
+// - Đọc thông tin tài khoản nhận (MB Bank) và SEPAY_API_TOKEN / SEPAY_WEBHOOK_SECRET từ biến môi trường .env
+// - Dùng chung cho cả Customer Website (đặt vé online) và POS (bán vé tại quầy -> pos/backend/public/api.php)
+// - Không ghi CSDL; chỉ cung cấp cấu hình để sinh mã VietQR động và xác thực Webhook SePay.
+// =========================================================================
 function aurora_vietqr_config() {
     $bankId=strtoupper(trim((string)aurora_env('VIETQR_BANK_ID','MB')));
     $accountNo=trim((string)aurora_env('VIETQR_ACCOUNT_NO','0328754062'));
@@ -990,6 +1001,11 @@ function aurora_payment_simulation_enabled() {
     return $raw!=='false'&&$raw!=='0'&&$raw!=='off';
 }
 
+// =========================================================================
+// [BẢO VỆ] SINH URL ẢNH MÃ VIETQR ĐỘNG CHUẨN NAPAS247 (CHỨA SẴN SỐ TIỀN + MÃ ĐƠN)
+// - Gắn chính xác số tiền (amount) và nội dung chuyển khoản = mã đơn (addInfo = $txnRef)
+// - Khi khách quét chuyển khoản, SePay đọc đúng addInfo gọi Webhook về Backend để tự động xác nhận đơn & gửi vé QR!
+// =========================================================================
 function aurora_vietqr_image_url($txnRef,$amount,$templateOverride=null) {
     $cfg=aurora_vietqr_config();
     $bank=rawurlencode($cfg['bank_id']);
@@ -1345,7 +1361,7 @@ if ($resource === 'address_districts') {
 if ($resource === 'movies') {
     if (!aurora_sync_movie_statuses($db)) aurora_response(array('message'=>'Không thể tự đồng bộ trạng thái phim theo ngày khởi chiếu trong aurora_db.'), 500);
     $status = isset($_GET['status']) ? strtoupper(trim((string)$_GET['status'])) : '';
-    $allowedStatuses = array('COMING_SOON', 'NOW_SHOWING', 'SPECIAL_SHOWING', 'ENDED');
+    $allowedStatuses = array('COMING_SOON', 'NOW_SHOWING', 'SPECIAL_SHOWING');
     $catalogNow = $db->real_escape_string(aurora_vietnam_now());
     $sql = "SELECT m.id, m.title, m.description, m.duration_minutes, m.age_rating, m.format,
                    m.genre, m.poster_url, m.banner_url, m.trailer_url, m.status, m.release_date, m.is_hot,
@@ -1353,8 +1369,9 @@ if ($resource === 'movies') {
                    (SELECT MIN(st.starts_at) FROM showtimes st WHERE st.movie_id=m.id AND st.status='OPEN' AND st.starts_at > '{$catalogNow}') AS next_showtime,
                    (SELECT MIN(st.ticket_price) FROM showtimes st WHERE st.movie_id=m.id AND st.status='OPEN' AND st.starts_at > '{$catalogNow}') AS min_ticket_price,
                    (SELECT COUNT(DISTINCT s.theater_id) FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.movie_id=m.id AND st.status='OPEN' AND st.starts_at > '{$catalogNow}') AS theater_count
-            FROM movies m";
-    if (in_array($status, $allowedStatuses, true)) $sql .= " WHERE UPPER(m.status) = '" . $db->real_escape_string($status) . "'";
+            FROM movies m
+            WHERE UPPER(COALESCE(m.status, '')) NOT IN ('', 'ENDED', 'LOCKED', 'DRAFT')";
+    if (in_array($status, $allowedStatuses, true)) $sql .= " AND UPPER(m.status) = '" . $db->real_escape_string($status) . "'";
     $sql .= ' ORDER BY m.is_hot DESC, m.release_date IS NULL, m.release_date, m.title';
     $result = $db->query($sql);
     if (!$result) aurora_response(array('message' => $db->error), 500);
@@ -1483,7 +1500,7 @@ if ($resource === 'movie_search') {
                    COUNT(st.id) AS upcoming_showtime_count, MIN(st.starts_at) AS next_showtime
             FROM movies m
             LEFT JOIN showtimes st ON st.movie_id=m.id AND st.status='OPEN' AND st.starts_at > '{$nowEsc}'
-            WHERE m.title LIKE '{$like}' OR m.genre LIKE '{$like}' OR m.description LIKE '{$like}'
+            WHERE UPPER(COALESCE(m.status, '')) NOT IN ('', 'ENDED', 'LOCKED', 'DRAFT') AND (m.title LIKE '{$like}' OR m.genre LIKE '{$like}' OR m.description LIKE '{$like}')
             GROUP BY m.id, m.title, m.description, m.duration_minutes, m.age_rating, m.format, m.genre,
                      m.poster_url, m.banner_url, m.trailer_url, m.status, m.release_date, m.is_hot
             ORDER BY (m.title = '{$queryEsc}') DESC, upcoming_showtime_count DESC,
@@ -1605,7 +1622,7 @@ if ($resource === 'concessions') {
 
 if ($resource === 'movie') {
     $movieId = isset($_GET['id']) ? (int)$_GET['id'] : 0;
-    $stmt = $db->prepare('SELECT id, title, description, duration_minutes, age_rating, format, genre, poster_url, trailer_url, status, release_date, is_hot FROM movies WHERE id = ?');
+    $stmt = $db->prepare("SELECT id, title, description, duration_minutes, age_rating, format, genre, poster_url, trailer_url, status, release_date, is_hot FROM movies WHERE id = ? AND UPPER(COALESCE(status, '')) NOT IN ('', 'ENDED', 'LOCKED', 'DRAFT')");
     $stmt->bind_param('i', $movieId); $stmt->execute();
     $stmt->bind_result($id, $title, $description, $duration, $rating, $format, $genre, $poster, $trailer, $status, $releaseDate, $isHot);
     if (!$stmt->fetch()) { $stmt->close(); aurora_response(array('message' => 'Không tìm thấy phim.'), 404); }
@@ -1717,7 +1734,7 @@ if ($resource === 'theater_detail') {
         INNER JOIN movies m ON m.id = st.movie_id
         LEFT JOIN bookings b ON b.showtime_id = st.id AND b.status IN ('PENDING','PAID')
         LEFT JOIN booking_seats bs ON bs.booking_id = b.id
-        WHERE s.theater_id = ".(int)$theaterId." AND st.status = 'OPEN' AND ".$detailWorkflowWhere." AND DATE(st.starts_at) = '".$dateEscaped."' AND st.starts_at > '".$visibilityNow."'
+        WHERE s.theater_id = ".(int)$theaterId." AND st.status = 'OPEN' AND UPPER(COALESCE(m.status, '')) NOT IN ('', 'ENDED', 'LOCKED', 'DRAFT') AND ".$detailWorkflowWhere." AND DATE(st.starts_at) = '".$dateEscaped."' AND st.starts_at > '".$visibilityNow."'
         GROUP BY st.id, st.movie_id, s.id, s.name, s.total_seats, m.title, m.poster_url, m.duration_minutes, m.age_rating, m.format, st.starts_at, st.ends_at, st.ticket_price
         ORDER BY st.starts_at LIMIT 18";
     $showtimesResult = $db->query($showtimesSql);
@@ -4403,7 +4420,7 @@ if ($resource === 'bookings') {
         // temporary holds before committing the same transaction.
         if (aurora_ensure_seat_holds($db)) {
             $holdIds = implode(',', $seatIds);
-            $db->query("DELETE FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$holdIds}) AND session_key='".$db->real_escape_string(session_id())."'");
+            $db->query("DELETE FROM seat_holds WHERE showtime_id=".(int)$showtimeId." AND seat_id IN ({$holdIds}) AND session_key='".$db->real_escape_string(session_id())."'"); // Xóa bản ghi (DELETE) khỏi bảng `seat_holds`
         }
         $paymentPayload = array(
             'id' => $paymentId,
@@ -4447,11 +4464,11 @@ if ($resource === 'bookings') {
             $paymentPayload['transferContent'] = $paymentReference;
             $paymentPayload['sepayAutoSync'] = $vietqrConfig['sepay_enabled'];
         }
-        $db->commit();
+        $db->commit(); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
         $db->autocommit(true);
         aurora_response(array('booking'=>array('id'=>$bookingId,'code'=>$code,'showtimeId'=>$showtimeId,'seatIds'=>$seatIds,'totalAmount'=>$total,'status'=>'PENDING'),'payment'=>$paymentPayload),201);
     } catch (Exception $exception) {
-        $db->rollback();
+        $db->rollback(); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
         $db->autocommit(true);
         $message = $exception->getMessage();
         if (!$message) $message = 'Không thể tạo đặt vé.';
@@ -4475,17 +4492,17 @@ if ($resource === 'membership_card') {
     $card = aurora_membership_card_for_user($db, $userId);
     if (!$card) aurora_response(array('message' => 'Không thể cấp thẻ thành viên trong aurora_db.'), 500);
 
-    $userResult = $db->query("SELECT membership_level, points FROM users WHERE id=".(int)$userId." LIMIT 1");
+    $userResult = $db->query("SELECT membership_level, points FROM users WHERE id=".(int)$userId." LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if (!$userResult || !($user = $userResult->fetch_assoc())) aurora_response(array('message' => 'Tài khoản không tồn tại.'), 404);
     $totalSpent = 0.0;
     $ordersTable = $db->query("SHOW TABLES LIKE 'orders'");
     if ($ordersTable && $ordersTable->num_rows) {
-        $spentResult = $db->query("SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders WHERE customer_id=".(int)$userId." AND status='PAID'");
+        $spentResult = $db->query("SELECT COALESCE(SUM(total_amount), 0) AS total FROM orders WHERE customer_id=".(int)$userId." AND status='PAID'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
         if ($spentResult && ($spent = $spentResult->fetch_assoc())) $totalSpent = (float)$spent['total'];
     }
     $earned = 0; $used = 0;
     if (aurora_ensure_loyalty_schema($db)) {
-        $pointsResult = $db->query("SELECT COALESCE(SUM(CASE WHEN points_change > 0 THEN points_change ELSE 0 END),0) AS earned, COALESCE(SUM(CASE WHEN points_change < 0 THEN -points_change ELSE 0 END),0) AS used FROM loyalty_point_transactions WHERE user_id=".(int)$userId);
+        $pointsResult = $db->query("SELECT COALESCE(SUM(CASE WHEN points_change > 0 THEN points_change ELSE 0 END),0) AS earned, COALESCE(SUM(CASE WHEN points_change < 0 THEN -points_change ELSE 0 END),0) AS used FROM loyalty_point_transactions WHERE user_id=".(int)$userId); // Truy vấn đọc dữ liệu (SELECT) từ bảng `loyalty_point_transactions`
         if ($pointsResult && ($pointRow = $pointsResult->fetch_assoc())) { $earned = (int)$pointRow['earned']; $used = (int)$pointRow['used']; }
     }
     $available = max(0, (int)$user['points']);
@@ -4531,7 +4548,7 @@ if ($resource === 'profile_avatar') {
     $scriptPath = str_replace(' ', '%20', str_replace('\\', '/', $scriptPath));
     $avatarUrl = rtrim($scriptPath, '/').'/uploads/avatars/'.rawurlencode($filename);
     $oldUrl = '';
-    $old = $db->query('SELECT avatar_url FROM users WHERE id='.(int)$userId.' LIMIT 1');
+    $old = $db->query('SELECT avatar_url FROM users WHERE id='.(int)$userId.' LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if ($old && ($oldRow = $old->fetch_assoc())) $oldUrl = isset($oldRow['avatar_url']) ? (string)$oldRow['avatar_url'] : '';
     $urlEsc = $db->real_escape_string($avatarUrl); $nowEsc = $db->real_escape_string(aurora_vietnam_now());
     $sourceName = isset($_POST['source_name']) ? (string)$_POST['source_name'] : (string)$file['name'];
@@ -4545,9 +4562,9 @@ if ($resource === 'profile_avatar') {
     $db->autocommit(false);
     $saved = $db->query("UPDATE users SET avatar_url='{$urlEsc}', updated_at='{$nowEsc}' WHERE id=".(int)$userId)
         && $db->query("UPDATE customer_avatar_uploads SET status='REPLACED', deleted_at='{$nowEsc}' WHERE user_id=".(int)$userId." AND status='ACTIVE'")
-        && $db->query("INSERT INTO customer_avatar_uploads (user_id,avatar_url,storage_name,original_name,mime_type,byte_size,image_width,image_height,source_width,source_height,crop_offset_x,crop_offset_y,crop_zoom,crop_output_size,status,created_at) VALUES (".(int)$userId.",'{$urlEsc}','{$storageEsc}','{$originalEsc}','{$mimeEsc}',".(int)$file['size'].",".(int)$image[0].",".(int)$image[1].",{$sourceWidth},{$sourceHeight},{$cropOffsetX},{$cropOffsetY},{$cropZoom},{$cropOutputSize},'ACTIVE','{$nowEsc}')");
+        && $db->query("INSERT INTO customer_avatar_uploads (user_id,avatar_url,storage_name,original_name,mime_type,byte_size,image_width,image_height,source_width,source_height,crop_offset_x,crop_offset_y,crop_zoom,crop_output_size,status,created_at) VALUES (".(int)$userId.",'{$urlEsc}','{$storageEsc}','{$originalEsc}','{$mimeEsc}',".(int)$file['size'].",".(int)$image[0].",".(int)$image[1].",{$sourceWidth},{$sourceHeight},{$cropOffsetX},{$cropOffsetY},{$cropZoom},{$cropOutputSize},'ACTIVE','{$nowEsc}')"); // Thêm bản ghi mới (INSERT) vào bảng `customer_avatar_uploads`
     if (!$saved) { $db->rollback(); $db->autocommit(true); @unlink($destination); aurora_response(array('message'=>'Không thể lưu thông tin ảnh trong aurora_db.'), 500); }
-    $db->commit(); $db->autocommit(true);
+    $db->commit(); $db->autocommit(true); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
     $oldPath = aurora_avatar_storage_path($oldUrl, $directory);
     if ($oldPath !== '' && is_file($oldPath) && $oldPath !== $destination) @unlink($oldPath);
     aurora_response(array('message'=>'Đã cập nhật ảnh đại diện.', 'avatarUrl'=>aurora_public_asset_url($avatarUrl), 'user'=>aurora_public_user($db, $userId)), 200);
@@ -4558,14 +4575,14 @@ if ($resource === 'profile_avatar_delete') {
     $userId = aurora_require_user();
     if (!aurora_ensure_profile_avatar_schema($db) || !aurora_ensure_avatar_upload_schema($db)) aurora_response(array('message'=>'Không thể chuẩn bị dữ liệu ảnh đại diện trong aurora_db.'), 500);
     $oldUrl = '';
-    $old = $db->query('SELECT avatar_url FROM users WHERE id='.(int)$userId.' LIMIT 1');
+    $old = $db->query('SELECT avatar_url FROM users WHERE id='.(int)$userId.' LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if ($old && ($oldRow = $old->fetch_assoc())) $oldUrl = isset($oldRow['avatar_url']) ? (string)$oldRow['avatar_url'] : '';
     $nowEsc = $db->real_escape_string(aurora_vietnam_now());
     $db->autocommit(false);
     $deleted = $db->query("UPDATE users SET avatar_url=NULL, updated_at='{$nowEsc}' WHERE id=".(int)$userId)
-        && $db->query("UPDATE customer_avatar_uploads SET status='DELETED', deleted_at='{$nowEsc}' WHERE user_id=".(int)$userId." AND status='ACTIVE'");
+        && $db->query("UPDATE customer_avatar_uploads SET status='DELETED', deleted_at='{$nowEsc}' WHERE user_id=".(int)$userId." AND status='ACTIVE'"); // Cập nhật dữ liệu (UPDATE) trên bảng `customer_avatar_uploads`
     if (!$deleted) { $db->rollback(); $db->autocommit(true); aurora_response(array('message'=>'Không thể xóa ảnh trong aurora_db.'), 500); }
-    $db->commit(); $db->autocommit(true);
+    $db->commit(); $db->autocommit(true); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
     $directory = dirname(__FILE__).DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR.'avatars';
     $oldPath = aurora_avatar_storage_path($oldUrl, $directory);
     if ($oldPath !== '' && is_file($oldPath)) @unlink($oldPath);
@@ -4620,19 +4637,19 @@ if ($resource === 'profile_update') {
     $districtVal = $district !== '' ? $district : null;
     $addressVal  = $address  !== '' ? $address  : null;
 
-    $stmt = $db->prepare('UPDATE users SET full_name=?, phone=?, id_number=?, birthday=?, gender=?, city=?, district=?, address=?, updated_at=? WHERE id=?');
+    $stmt = $db->prepare('UPDATE users SET full_name=?, phone=?, id_number=?, birthday=?, gender=?, city=?, district=?, address=?, updated_at=? WHERE id=?'); // Cập nhật dữ liệu (UPDATE) trên bảng `users`
     if (!$stmt) aurora_response(array('message'=>'Không thể chuẩn bị thao tác cập nhật hồ sơ.'), 500);
     $db->autocommit(false);
     $stmt->bind_param('sssssssssi', $fullName, $phoneVal, $idNumberVal, $birthdayVal, $genderVal, $cityVal, $districtVal, $addressVal, $now, $userId);
     if (!$stmt->execute()) {
         $dbError = $db->error;
         $stmt->close();
-        $db->rollback(); $db->autocommit(true);
+        $db->rollback(); $db->autocommit(true); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
         error_log('Aurora profile update failed for user '.$userId.': '.$dbError);
         aurora_response(array('message'=>'Không thể cập nhật hồ sơ trong aurora_db.'), 500);
     }
     $stmt->close();
-    $db->commit(); $db->autocommit(true);
+    $db->commit(); $db->autocommit(true); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
     $profile = aurora_profile_for_user($db, $userId);
     if (!$profile) aurora_response(array('message'=>'Đã lưu nhưng không thể tải lại hồ sơ.'), 500);
     aurora_response(array('message'=>'Cập nhật thông tin thành công.', 'profile'=>$profile, 'user'=>aurora_public_user($db, $userId)), 200);
@@ -4651,7 +4668,7 @@ if ($resource === 'change_password') {
     if ($currentPass === '' || $newPass === '') aurora_response(array('message' => 'Vui lòng nhập đầy đủ mật khẩu.'), 422);
     if (strlen($newPass) < 6) aurora_response(array('message' => 'Mật khẩu mới cần ít nhất 6 ký tự.'), 422);
 
-    $stmt = $db->prepare('SELECT password_hash FROM users WHERE id = ?');
+    $stmt = $db->prepare('SELECT password_hash FROM users WHERE id = ?'); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     $stmt->bind_param('i', $userId);
     $stmt->execute();
     $hash = null;
@@ -4659,13 +4676,13 @@ if ($resource === 'change_password') {
     $stmt->fetch();
     $stmt->close();
 
-    if (!aurora_password_verify($currentPass, $hash)) {
+    if (!aurora_password_verify($currentPass, $hash)) { // Đối chiếu mật khẩu người dùng nhập với chuỗi băm Bcrypt lưu trong CSDL
         aurora_response(array('message' => 'Mật khẩu hiện tại không đúng.'), 401);
     }
 
-    $newHash = aurora_password_hash($newPass);
+    $newHash = aurora_password_hash($newPass); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     $now = date('Y-m-d H:i:s');
-    $stmt = $db->prepare('UPDATE users SET password_hash=?, updated_at=? WHERE id=?');
+    $stmt = $db->prepare('UPDATE users SET password_hash=?, updated_at=? WHERE id=?'); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     $stmt->bind_param('ssi', $newHash, $now, $userId);
     $stmt->execute();
     $stmt->close();
@@ -4727,7 +4744,7 @@ if ($resource === 'booking_history') {
 if ($resource === 'movie_schedule') {
     $movieId = isset($_GET['movie_id']) ? (int)$_GET['movie_id'] : 0;
     if ($movieId < 1) aurora_response(array('message'=>'Phim không hợp lệ.'), 422);
-    $movieCheck = $db->query("SELECT id FROM movies WHERE id={$movieId} LIMIT 1");
+    $movieCheck = $db->query("SELECT id FROM movies WHERE id={$movieId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
     if (!$movieCheck || !$movieCheck->num_rows) aurora_response(array('message'=>'Không tìm thấy phim.'), 404);
     $scheduleDates = aurora_schedule_dates();
     $date = isset($_GET['date']) ? trim((string)$_GET['date']) : $scheduleDates[0];
@@ -4787,12 +4804,12 @@ if ($resource === 'schedule_event') {
     $eventType=isset($body['eventType'])?strtoupper(trim((string)$body['eventType'])):'';
     if ($movieId<1 || $theaterId<1 || !aurora_valid_date($date) || !in_array($date,aurora_schedule_dates(),true) || !in_array($eventType,array('SELECT_THEATER','SELECT_SHOWTIME'),true)) aurora_response(array('message'=>'Dữ liệu sự kiện lịch chiếu không hợp lệ.'),422);
     $dateEsc=$db->real_escape_string($date);
-    $theaterCheck=$db->query("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1");
+    $theaterCheck=$db->query("SELECT id FROM theaters WHERE id={$theaterId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
     if (!$theaterCheck || !$theaterCheck->num_rows) aurora_response(array('message'=>'Cụm rạp không tồn tại.'),404);
     if ($eventType==='SELECT_SHOWTIME') {
         $nowEsc=$db->real_escape_string(aurora_vietnam_now());
         $workflowWhere=aurora_public_showtime_workflow_sql('st','s');
-        $check=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND st.movie_id={$movieId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." LIMIT 1");
+        $check=$db->query("SELECT st.id FROM showtimes st INNER JOIN screens s ON s.id=st.screen_id WHERE st.id={$showtimeId} AND st.movie_id={$movieId} AND s.theater_id={$theaterId} AND DATE(st.starts_at)='{$dateEsc}' AND st.status='OPEN' AND st.starts_at > '{$nowEsc}' AND ".$workflowWhere." LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `showtimes`
         if (!$check || !$check->num_rows) aurora_response(array('message'=>'Suất chiếu không còn khả dụng.'),409);
     }
     if (!aurora_record_schedule_event($db,$movieId,$theaterId,$showtimeId,$date,$eventType)) aurora_response(array('message'=>'Không thể ghi nhận thao tác.'),500);
@@ -4954,7 +4971,7 @@ if ($resource === 'apply_voucher') {
 
     if (!aurora_ensure_vouchers($db)) aurora_response(array('message' => 'Không thể đọc danh mục voucher.'), 500);
     $nowChk = $db->real_escape_string(aurora_vietnam_now());
-    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions,audience,source_promotion_id FROM vouchers WHERE code=? AND status='active' AND (starts_at IS NULL OR starts_at <= '{$nowChk}') AND (ends_at IS NULL OR ends_at >= '{$nowChk}') AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1");
+    $stmt = $db->prepare("SELECT name, discount_type, discount_value, min_order_amount, max_discount,benefit_title,benefit_description,redemption_instructions,audience,source_promotion_id FROM vouchers WHERE code=? AND status='active' AND (starts_at IS NULL OR starts_at <= '{$nowChk}') AND (ends_at IS NULL OR ends_at >= '{$nowChk}') AND (usage_limit=0 OR used_count < usage_limit) LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `vouchers`
     if (!$stmt) aurora_response(array('message'=>'Không thể kiểm tra mã voucher.'),500);
     $sourcePromoId = null;
     $stmt->bind_param('s', $code); $stmt->execute(); $stmt->bind_result($voucherName, $voucherType, $voucherValue, $minimumOrder, $maximumDiscount,$benefitTitle,$benefitDescription,$redemptionInstructions,$voucherAudience,$sourcePromoId);
@@ -5032,10 +5049,10 @@ if ($resource === 'booking_detail') {
 
     if (!aurora_issue_booking_tickets($db, (int)$row['id'], $row['booking_code'], $row['status'])) aurora_response(array('message'=>'Không thể phát hành dữ liệu vé điện tử.'),500);
 
-    $ticketsBySeat=array();$ticketResult=$db->query("SELECT booking_seat_id,ticket_code,qr_token,status,issued_at,checked_in_at FROM customer_booking_tickets WHERE booking_id=".(int)$row['id']." ORDER BY id");
+    $ticketsBySeat=array();$ticketResult=$db->query("SELECT booking_seat_id,ticket_code,qr_token,status,issued_at,checked_in_at FROM customer_booking_tickets WHERE booking_id=".(int)$row['id']." ORDER BY id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `customer_booking_tickets`
     while($ticketResult&&($ticket=$ticketResult->fetch_assoc()))$ticketsBySeat[(int)$ticket['booking_seat_id']]=$ticket;
     $seatsArr=array();$tickets=array();
-    $seatResult=$db->query("SELECT bs.id booking_seat_id,bs.price,se.seat_row,se.seat_number,se.seat_type FROM booking_seats bs INNER JOIN seats se ON se.id=bs.seat_id WHERE bs.booking_id=".(int)$row['id']." ORDER BY se.seat_row,se.seat_number");
+    $seatResult=$db->query("SELECT bs.id booking_seat_id,bs.price,se.seat_row,se.seat_number,se.seat_type FROM booking_seats bs INNER JOIN seats se ON se.id=bs.seat_id WHERE bs.booking_id=".(int)$row['id']." ORDER BY se.seat_row,se.seat_number"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `booking_seats`
     while($seatResult&&($seat=$seatResult->fetch_assoc())){
         $seatId=(int)$seat['booking_seat_id'];$label=$seat['seat_row'].$seat['seat_number'];
         $seatsArr[]=array('label'=>$label,'row'=>$seat['seat_row'],'number'=>(int)$seat['seat_number'],'type'=>$seat['seat_type'],'price'=>(float)$seat['price']);
@@ -5057,7 +5074,7 @@ if ($resource === 'booking_detail') {
         // booking_code/order_code are unique. Ownership was already verified by
         // bookings.user_id above, so this safely recovers legacy POS orders whose
         // booking_id and customer_id were not backfilled when the sale was made.
-        $orderResult=$db->query("SELECT id,order_code,booking_id,customer_id,cashier_id,channel,subtotal,discount_amount,{$voucherSelect},total_amount,payment_method,amount_received,change_amount,status,created_at,updated_at FROM orders WHERE booking_id=".(int)$row['id']." OR order_code='{$bookingCodeEsc}' ORDER BY CASE WHEN booking_id=".(int)$row['id']." THEN 0 ELSE 1 END,id DESC LIMIT 1");
+        $orderResult=$db->query("SELECT id,order_code,booking_id,customer_id,cashier_id,channel,subtotal,discount_amount,{$voucherSelect},total_amount,payment_method,amount_received,change_amount,status,created_at,updated_at FROM orders WHERE booking_id=".(int)$row['id']." OR order_code='{$bookingCodeEsc}' ORDER BY CASE WHEN booking_id=".(int)$row['id']." THEN 0 ELSE 1 END,id DESC LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `orders`
         if(!$orderResult)aurora_response(array('message'=>'Khong the doc thong tin don hang tu aurora_db.'),500);
         if($orderResult&&($orderRow=$orderResult->fetch_assoc())){
             $orderId=(int)$orderRow['id'];$cashierId=(int)$orderRow['cashier_id'];$cashier=null;

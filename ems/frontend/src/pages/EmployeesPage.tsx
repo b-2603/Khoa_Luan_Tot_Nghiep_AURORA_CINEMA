@@ -1,7 +1,13 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { User, Department, Role } from '../types';
-import { getUsers } from '../services/storage';
-import { fetchEmployees, createEmployee, updateEmployee, deleteEmployee } from '../services/apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/EmployeesPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Department, Role } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getUsers } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchEmployees, createEmployee, updateEmployee, deleteEmployee } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import { 
   getEnrolledFace, saveEnrolledFace, removeEnrolledFace, 
   startWebcamStream, extractFaceFromVideo, getAvailableCameras, 
@@ -22,7 +28,7 @@ export const BRANCH_POSITIONS = [
   { id: 'Processing', title: 'Chế biến', desc: 'Nhân viên chế biến', badge: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
 ];
 
-export function normalizeBranchDept(dept?: string): string {
+export function normalizeBranchDept(dept?: string): string { // Hàm xử lý nghiệp vụ: normalizeBranchDept
   if (!dept) return 'Box ticket';
   const d = dept.toLowerCase();
   if (d.includes('vé') || d.includes('box') || d.includes('ticket')) return 'Box ticket';
@@ -32,7 +38,7 @@ export function normalizeBranchDept(dept?: string): string {
   return dept;
 }
 
-export function getBranchDeptMeta(dept?: string) {
+export function getBranchDeptMeta(dept?: string) { // Hàm xử lý nghiệp vụ: getBranchDeptMeta
   const norm = normalizeBranchDept(dept);
   const found = BRANCH_POSITIONS.find(b => b.id === norm);
   if (found) return found;
@@ -44,70 +50,70 @@ interface EmployeesPageProps {
 }
 
 export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal }) => {
-  const [users, setUsers] = useState<User[]>(getUsers());
-  const [loading, setLoading] = useState(false);
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedDept, setSelectedDept] = useState<string>('all');
-  const [selectedStatus, setSelectedStatus] = useState<string>('all');
+  const [users, setUsers] = useState<User[]>(getUsers()); // State lưu trạng thái "users" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [searchTerm, setSearchTerm] = useState(''); // State lưu trạng thái "searchTerm" hiển thị và cập nhật trên giao diện
+  const [selectedDept, setSelectedDept] = useState<string>('all'); // State lưu trạng thái "selectedDept" hiển thị và cập nhật trên giao diện
+  const [selectedStatus, setSelectedStatus] = useState<string>('all'); // State lưu trạng thái "selectedStatus" hiển thị và cập nhật trên giao diện
 
   // Modals
   const [viewingUser, setViewingUser] = useState<User | null>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(initialAddModal));
+  const [isAddModalOpen, setIsAddModalOpen] = useState(Boolean(initialAddModal)); // State lưu trạng thái "isAddModalOpen" hiển thị và cập nhật trên giao diện
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
 
   // Face ID Manager Modal State (Quản lý đăng ký Face ID cho nhân viên)
   const [faceModalUser, setFaceModalUser] = useState<User | null>(null);
   const [enrolledFaceForUser, setEnrolledFaceForUser] = useState<FaceFeatures | null>(null);
-  const [capturedFacePreview, setCapturedFacePreview] = useState<string | null>(null);
-  const [faceCameraReady, setFaceCameraReady] = useState(false);
-  const [faceCameraError, setFaceCameraError] = useState(false);
-  const [faceCameraErrorMessage, setFaceCameraErrorMessage] = useState('');
-  const [activeFaceCameraName, setActiveFaceCameraName] = useState('');
-  const [availableFaceCameras, setAvailableFaceCameras] = useState<MediaDeviceInfo[]>([]);
-  const [selectedFaceCameraId, setSelectedFaceCameraId] = useState<string>('');
-  const [faceVersion, setFaceVersion] = useState(0);
+  const [capturedFacePreview, setCapturedFacePreview] = useState<string | null>(null); // State lưu trạng thái "capturedFacePreview" hiển thị và cập nhật trên giao diện
+  const [faceCameraReady, setFaceCameraReady] = useState(false); // State lưu trạng thái "faceCameraReady" hiển thị và cập nhật trên giao diện
+  const [faceCameraError, setFaceCameraError] = useState(false); // State lưu trạng thái "faceCameraError" hiển thị và cập nhật trên giao diện
+  const [faceCameraErrorMessage, setFaceCameraErrorMessage] = useState(''); // State lưu trạng thái "faceCameraErrorMessage" hiển thị và cập nhật trên giao diện
+  const [activeFaceCameraName, setActiveFaceCameraName] = useState(''); // State lưu trạng thái "activeFaceCameraName" hiển thị và cập nhật trên giao diện
+  const [availableFaceCameras, setAvailableFaceCameras] = useState<MediaDeviceInfo[]>([]); // State lưu trạng thái "availableFaceCameras" hiển thị và cập nhật trên giao diện
+  const [selectedFaceCameraId, setSelectedFaceCameraId] = useState<string>(''); // State lưu trạng thái "selectedFaceCameraId" hiển thị và cập nhật trên giao diện
+  const [faceVersion, setFaceVersion] = useState(0); // State lưu trạng thái "faceVersion" hiển thị và cập nhật trên giao diện
 
   const faceVideoRef = useRef<HTMLVideoElement | null>(null);
   const faceMediaStreamRef = useRef<MediaStream | null>(null);
 
   // Face ID state & refs cho Modal Thêm Nhân Viên Mới
   const [addFace, setAddFace] = useState<FaceFeatures | null>(null);
-  const [isAddCameraActive, setIsAddCameraActive] = useState(false);
+  const [isAddCameraActive, setIsAddCameraActive] = useState(false); // State lưu trạng thái "isAddCameraActive" hiển thị và cập nhật trên giao diện
   const addVideoRef = useRef<HTMLVideoElement | null>(null);
   const addStreamRef = useRef<MediaStream | null>(null);
 
   // Face ID state & refs cho Modal Chỉnh Sửa Nhân Viên
   const [editFace, setEditFace] = useState<FaceFeatures | null>(null);
-  const [isEditCameraActive, setIsEditCameraActive] = useState(false);
+  const [isEditCameraActive, setIsEditCameraActive] = useState(false); // State lưu trạng thái "isEditCameraActive" hiển thị và cập nhật trên giao diện
   const editVideoRef = useRef<HTMLVideoElement | null>(null);
   const editStreamRef = useRef<MediaStream | null>(null);
 
   // Toast feedback
-  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null); // State lưu trạng thái "notification" hiển thị và cập nhật trên giao diện
 
   // Form states - Add
-  const [addName, setAddName] = useState('');
-  const [addEmail, setAddEmail] = useState('');
-  const [addPhone, setAddPhone] = useState('');
+  const [addName, setAddName] = useState(''); // State lưu trạng thái "addName" hiển thị và cập nhật trên giao diện
+  const [addEmail, setAddEmail] = useState(''); // State lưu trạng thái "addEmail" hiển thị và cập nhật trên giao diện
+  const [addPhone, setAddPhone] = useState(''); // State lưu trạng thái "addPhone" hiển thị và cập nhật trên giao diện
   const [addDept, setAddDept] = useState<Department>('Box ticket');
-  const [addScore, setAddScore] = useState(90);
-  const [addPassword, setAddPassword] = useState('123456');
+  const [addScore, setAddScore] = useState(90); // State lưu trạng thái "addScore" hiển thị và cập nhật trên giao diện
+  const [addPassword, setAddPassword] = useState('123456'); // State lưu trạng thái "addPassword" hiển thị và cập nhật trên giao diện
 
   // Form states - Edit
-  const [editName, setEditName] = useState('');
-  const [editEmail, setEditEmail] = useState('');
-  const [editPhone, setEditPhone] = useState('');
+  const [editName, setEditName] = useState(''); // State lưu trạng thái "editName" hiển thị và cập nhật trên giao diện
+  const [editEmail, setEditEmail] = useState(''); // State lưu trạng thái "editEmail" hiển thị và cập nhật trên giao diện
+  const [editPhone, setEditPhone] = useState(''); // State lưu trạng thái "editPhone" hiển thị và cập nhật trên giao diện
   const [editDept, setEditDept] = useState<Department>('Box ticket');
-  const [editStatus, setEditStatus] = useState<'active' | 'leave' | 'inactive'>('active');
-  const [editScore, setEditScore] = useState(90);
+  const [editStatus, setEditStatus] = useState<'active' | 'leave' | 'inactive'>('active'); // State lưu trạng thái "editStatus" hiển thị và cập nhật trên giao diện
+  const [editScore, setEditScore] = useState(90); // State lưu trạng thái "editScore" hiển thị và cập nhật trên giao diện
 
-  const showNotification = (type: 'success' | 'error', message: string) => {
+  const showNotification = (type: 'success' | 'error', message: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showNotification
     setNotification({ type, message });
     setTimeout(() => setNotification(null), 4000);
   };
 
-  const loadData = async () => {
+  const loadData = async () => { // Hàm xử lý sự kiện / nghiệp vụ: loadData
     setLoading(true);
     try {
       const data = await fetchEmployees();
@@ -121,12 +127,12 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     loadData();
   }, []);
 
   // Handlers Quản lý Đăng ký Face ID cho nhân viên
-  const handleOpenFaceModal = (u: User) => {
+  const handleOpenFaceModal = (u: User) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenFaceModal
     setFaceModalUser(u);
     setEnrolledFaceForUser(getEnrolledFace(u.id));
     setCapturedFacePreview(null);
@@ -134,7 +140,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setFaceCameraError(false);
   };
 
-  const handleCloseFaceModal = () => {
+  const handleCloseFaceModal = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCloseFaceModal
     if (faceMediaStreamRef.current) {
       faceMediaStreamRef.current.getTracks().forEach(t => t.stop());
       faceMediaStreamRef.current = null;
@@ -144,7 +150,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setFaceCameraReady(false);
   };
 
-  const initFaceCamera = async (targetDeviceId?: string) => {
+  const initFaceCamera = async (targetDeviceId?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: initFaceCamera
     setFaceCameraError(false);
     setFaceCameraReady(false);
     setFaceCameraErrorMessage('');
@@ -170,7 +176,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (faceModalUser) {
       initFaceCamera();
     } else {
@@ -188,7 +194,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     };
   }, [faceModalUser]);
 
-  const handleCaptureFaceForEmployee = async () => {
+  const handleCaptureFaceForEmployee = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCaptureFaceForEmployee
     const video = faceVideoRef.current;
     if (!video || !faceCameraReady || !faceModalUser) {
       alert('Camera chưa sẵn sàng!');
@@ -208,7 +214,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     showNotification('success', `Đã chụp và kích hoạt Face ID thành công cho nhân viên ${faceModalUser.name} (${faceModalUser.staffCode})!`);
   };
 
-  const handleRemoveFaceForEmployee = () => {
+  const handleRemoveFaceForEmployee = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRemoveFaceForEmployee
     if (!faceModalUser) return;
     if (window.confirm(`Bạn có chắc muốn xóa dữ liệu Face ID của nhân viên ${faceModalUser.name}? Nhân viên sẽ không thể quét mặt để điểm danh cho đến khi được kích hoạt lại.`)) {
       removeEnrolledFace(faceModalUser.id);
@@ -245,7 +251,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
   // ==========================================
   // Handlers Face ID cho Modal Thêm Nhân Viên Mới
   // ==========================================
-  const handleStartAddCamera = async () => {
+  const handleStartAddCamera = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStartAddCamera
     setIsAddCameraActive(true);
     await new Promise(r => setTimeout(r, 120));
     const video = addVideoRef.current;
@@ -259,7 +265,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     }
   };
 
-  const handleStopAddCamera = () => {
+  const handleStopAddCamera = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStopAddCamera
     if (addStreamRef.current) {
       addStreamRef.current.getTracks().forEach(t => t.stop());
       addStreamRef.current = null;
@@ -267,7 +273,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setIsAddCameraActive(false);
   };
 
-  const handleCaptureAddFace = async () => {
+  const handleCaptureAddFace = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCaptureAddFace
     const video = addVideoRef.current;
     if (!video) return;
     const face = await extractFaceFromVideo(video);
@@ -280,7 +286,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     showNotification('success', 'Đã chụp & trích xuất khuôn mặt Face ID thành công!');
   };
 
-  const handleOpenAddModal = () => {
+  const handleOpenAddModal = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenAddModal
     handleStopAddCamera();
     handleStopEditCamera();
     setAddName('');
@@ -294,13 +300,13 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setIsAddModalOpen(true);
   };
 
-  const handleCloseAddModal = () => {
+  const handleCloseAddModal = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCloseAddModal
     handleStopAddCamera();
     setIsAddModalOpen(false);
     setAddFace(null);
   };
 
-  const handleCreateSubmit = async (e: React.FormEvent) => {
+  const handleCreateSubmit = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCreateSubmit
     e.preventDefault();
     if (!addName.trim() || !addEmail.trim()) {
       showNotification('error', 'Vui lòng nhập đầy đủ Họ Tên và Email.');
@@ -340,7 +346,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
   // ==========================================
   // Handlers Face ID cho Modal Chỉnh Sửa Nhân Viên
   // ==========================================
-  const handleStartEditCamera = async () => {
+  const handleStartEditCamera = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStartEditCamera
     setIsEditCameraActive(true);
     await new Promise(r => setTimeout(r, 120));
     const video = editVideoRef.current;
@@ -354,7 +360,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     }
   };
 
-  const handleStopEditCamera = () => {
+  const handleStopEditCamera = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleStopEditCamera
     if (editStreamRef.current) {
       editStreamRef.current.getTracks().forEach(t => t.stop());
       editStreamRef.current = null;
@@ -362,7 +368,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setIsEditCameraActive(false);
   };
 
-  const handleCaptureEditFace = async () => {
+  const handleCaptureEditFace = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCaptureEditFace
     const video = editVideoRef.current;
     if (!video || !editingUser) return;
     const face = await extractFaceFromVideo(video);
@@ -377,7 +383,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     showNotification('success', `Đã cập nhật dữ liệu Face ID mới cho ${editingUser.name}!`);
   };
 
-  const handleRemoveEditFace = () => {
+  const handleRemoveEditFace = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRemoveEditFace
     if (!editingUser) return;
     if (window.confirm(`Xác nhận xóa dữ liệu Face ID của nhân viên ${editingUser.name}?`)) {
       removeEnrolledFace(editingUser.id);
@@ -387,7 +393,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     }
   };
 
-  const handleOpenEditModal = (u: User) => {
+  const handleOpenEditModal = (u: User) => { // Hàm xử lý sự kiện / nghiệp vụ: handleOpenEditModal
     handleStopAddCamera();
     handleStopEditCamera();
     setEditingUser(u);
@@ -401,13 +407,13 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
     setIsEditCameraActive(false);
   };
 
-  const handleCloseEditModal = () => {
+  const handleCloseEditModal = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCloseEditModal
     handleStopEditCamera();
     setEditingUser(null);
     setEditFace(null);
   };
 
-  const handleEditSubmit = async (e: React.FormEvent) => {
+  const handleEditSubmit = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleEditSubmit
     e.preventDefault();
     if (!editingUser) return;
     if (!editName.trim() || !editEmail.trim()) {
@@ -440,7 +446,7 @@ export const EmployeesPage: React.FC<EmployeesPageProps> = ({ initialAddModal })
   };
 
   // Action: Delete Employee
-  const handleDeleteConfirm = async () => {
+  const handleDeleteConfirm = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleDeleteConfirm
     if (!deletingUser) return;
     try {
       await deleteEmployee(deletingUser.id);

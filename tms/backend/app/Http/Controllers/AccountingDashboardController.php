@@ -1,6 +1,12 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/app/Http/Controllers/AccountingDashboardController.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, showtimes, theaters, screens, pos_shifts, payments, refunds
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
-class AccountingDashboardController
+class AccountingDashboardController // Lớp Controller/Service xử lý nghiệp vụ: AccountingDashboardController
 {
     private $db;
     private $theaterId;
@@ -24,12 +30,12 @@ class AccountingDashboardController
         $to = isset($_GET['to']) ? $_GET['to'] : $today;
         if (!$this->validDate($from) || !$this->validDate($to) || $from > $to || $to > $today ||
             strtotime($to)-strtotime($from) > 365*86400) {
-            jsonResponse(array('success'=>false,'message'=>'Chọn kỳ hợp lệ từ 1 đến 366 ngày, kết thúc tối đa hôm nay.'),422);
+            jsonResponse(array('success'=>false,'message'=>'Chọn kỳ hợp lệ từ 1 đến 366 ngày, kết thúc tối đa hôm nay.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $days = (int)round((strtotime($to)-strtotime($from))/86400)+1;
         try {
             $theater = $this->one("SELECT id,name FROM theaters WHERE id={$this->theaterId}");
-            if (!$theater) jsonResponse(array('success'=>false,'message'=>'Rạp được phân công không còn tồn tại.'),404);
+            if (!$theater) jsonResponse(array('success'=>false,'message'=>'Rạp được phân công không còn tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $sales = $this->sales($from,$to);
             $previous = $this->sales(date('Y-m-d',strtotime($from." -{$days} days")),date('Y-m-d',strtotime($from.' -1 day')));
             $paymentRange = $this->range('p.created_at',$from,$to);
@@ -84,7 +90,7 @@ class AccountingDashboardController
             )));
         } catch (Exception $error) {
             error_log($error->getMessage());
-            jsonResponse(array('success'=>false,'message'=>'Không thể tổng hợp dữ liệu tài chính từ aurora_db.'),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể tổng hợp dữ liệu tài chính từ aurora_db.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 

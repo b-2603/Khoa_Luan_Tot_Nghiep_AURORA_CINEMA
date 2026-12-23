@@ -1,5 +1,11 @@
-import { useMemo, useState, type CSSProperties } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/PromotionsPage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, promotions, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useMemo, useState, type CSSProperties } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   ArrowRight, CalendarDays, Check, ChevronRight, Clock3,
   Copy, Gift, Search, ShieldCheck, Sparkles, Ticket, Users, X,
@@ -41,7 +47,7 @@ type Promotion = {
   isPromotion?: boolean;
 };
 
-function isPosOnlyPromotion(p: Promotion) {
+function isPosOnlyPromotion(p: Promotion) { // Hàm xử lý nghiệp vụ: isPosOnlyPromotion
   return Boolean(p.isPromotion || (p.code && p.code.toUpperCase().startsWith('CTKM-')));
 }
 
@@ -62,18 +68,18 @@ const CATEGORY_LABELS: Record<string, { vi: string; en: string }> = {
   experience: { vi: 'Trải nghiệm đặc biệt', en: 'Premium experiences' },
 };
 
-function money(value: unknown) {
+function money(value: unknown) { // Hàm xử lý nghiệp vụ: money
   return `${Number(value || 0).toLocaleString('vi-VN')}đ`;
 }
 
-function dateLabel(value: string | undefined, language: Language) {
+function dateLabel(value: string | undefined, language: Language) { // Hàm xử lý nghiệp vụ: dateLabel
   if (!value) return '—';
   return new Intl.DateTimeFormat(language === 'vi' ? 'vi-VN' : 'en-GB', {
     day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh',
   }).format(new Date(value.replace(' ', 'T') + '+07:00'));
 }
 
-function offerValue(promotion: Promotion, language: Language) {
+function offerValue(promotion: Promotion, language: Language) { // Hàm xử lý nghiệp vụ: offerValue
   const val = Number(promotion.discountValue || 0);
   const rawType = promotion.benefitType || promotion.discountType;
   const type = (promotion.discountType === 'amount' || (rawType === 'percent' && val > 100)) ? 'amount' : rawType;
@@ -84,24 +90,24 @@ function offerValue(promotion: Promotion, language: Language) {
   return promotion.benefitTitle || (language === 'vi' ? 'Quyền lợi đặc biệt' : 'Special benefit');
 }
 
-function categoryIcon(category: string | undefined) {
+function categoryIcon(category: string | undefined) { // Hàm xử lý nghiệp vụ: categoryIcon
   if (category === 'member') return Users;
   if (category === 'combo') return Gift;
   if (category === 'experience') return Sparkles;
   return Ticket;
 }
 
-export default function PromotionsPage({ language, promotions, loading, error, onRetry, onBook }: PromotionsPageProps) {
+export default function PromotionsPage({ language, promotions, loading, error, onRetry, onBook }: PromotionsPageProps) { // Hàm xử lý nghiệp vụ: PromotionsPage
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
-  const [category, setCategory] = useState('all');
-  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState('all'); // State lưu trạng thái "category" hiển thị và cập nhật trên giao diện
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
   const [selected, setSelected] = useState<Promotion | null>(null);
-  const [detailLoading, setDetailLoading] = useState(false);
-  const [copiedCode, setCopiedCode] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false); // State lưu trạng thái "detailLoading" hiển thị và cập nhật trên giao diện
+  const [copiedCode, setCopiedCode] = useState(''); // State lưu trạng thái "copiedCode" hiển thị và cập nhật trên giao diện
 
   const featured = promotions.find(item => item.isFeatured) || promotions[0];
-  const categories = useMemo(() => ['all', ...Array.from(new Set(promotions.map(item => item.category || 'ticket')))], [promotions]);
-  const visible = useMemo(() => {
+  const categories = useMemo(() => ['all', ...Array.from(new Set(promotions.map(item => item.category || 'ticket')))], [promotions]); // Tính toán và ghi nhớ (cache) dữ liệu "categories" để tối ưu tốc độ render
+  const visible = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "visible" để tối ưu tốc độ render
     const keyword = query.trim().toLocaleLowerCase(language === 'vi' ? 'vi' : 'en');
     return promotions.filter(item => {
       const categoryMatches = category === 'all' || (item.category || 'ticket') === category;
@@ -110,7 +116,7 @@ export default function PromotionsPage({ language, promotions, loading, error, o
     });
   }, [promotions, category, query, language]);
 
-  async function openPromotion(promotion: Promotion) {
+  async function openPromotion(promotion: Promotion) { // Hàm xử lý nghiệp vụ: openPromotion
     setSelected(promotion);
     setDetailLoading(true);
     fetch(`${API_URL}?action=promotion_detail&id=${promotion.id}`, { credentials: 'include', cache: 'no-store' })
@@ -124,7 +130,7 @@ export default function PromotionsPage({ language, promotions, loading, error, o
     }).catch(() => {});
   }
 
-  async function copyCode(code: string) {
+  async function copyCode(code: string) { // Hàm xử lý nghiệp vụ: copyCode
     try {
       await navigator.clipboard.writeText(code);
       setCopiedCode(code);
@@ -134,7 +140,7 @@ export default function PromotionsPage({ language, promotions, loading, error, o
     }
   }
 
-  function renderArtwork(promotion: Promotion, featuredCard = false) {
+  function renderArtwork(promotion: Promotion, featuredCard = false) { // Hàm xử lý nghiệp vụ: renderArtwork
     const Icon = categoryIcon(promotion.category);
     return <div className={`offers-artwork ${featuredCard ? 'featured' : ''}`} style={{ '--offer-color': promotion.themeColor || '#f4c04a' } as CSSProperties}>
       {promotion.imageUrl ? <img src={encodeURI(promotion.imageUrl)} alt="" /> : <>

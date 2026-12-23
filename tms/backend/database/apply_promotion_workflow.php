@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/database/apply_promotion_workflow.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 $databaseDir = dirname(__FILE__);
 $config = require dirname($databaseDir) . '/config/app.php';
@@ -37,7 +43,7 @@ $promotionColumns = array(
 foreach ($promotionColumns as $column=>$definition) {
     if (!addColumnWhenMissing($db, 'marketing_promotions', $column, $definition)) { fwrite(STDERR, "Loi marketing_promotions.{$column}: {$db->error}\n"); exit(1); }
 }
-$db->query("UPDATE marketing_promotions SET approval_status='pending_approval' WHERE approval_status='pending'");
+$db->query("UPDATE marketing_promotions SET approval_status='pending_approval' WHERE approval_status='pending'"); // Cập nhật dữ liệu (UPDATE) trên bảng `marketing_promotions`
 if (!$db->query("CREATE TABLE IF NOT EXISTS marketing_promotion_history (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,promotion_id BIGINT UNSIGNED NOT NULL,action_name VARCHAR(40) NOT NULL,
     from_status VARCHAR(30) NULL,to_status VARCHAR(30) NOT NULL,actor_id BIGINT UNSIGNED NULL,actor_name VARCHAR(120) NOT NULL,
@@ -70,7 +76,7 @@ foreach ($voucherColumns as $column=>$definition) {
 $orderColumns=array('promotion_deployment_id'=>'BIGINT UNSIGNED NULL','voucher_code'=>'VARCHAR(40) NULL','promotion_discount_amount'=>'DECIMAL(12,2) NOT NULL DEFAULT 0');
 foreach($orderColumns as $column=>$definition){if(!addColumnWhenMissing($db,'orders',$column,$definition)){fwrite(STDERR,"Loi orders.{$column}: {$db->error}\n");exit(1);}}
 $checks = array();
-$result = $db->query("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='marketing_promotions' AND COLUMN_NAME IN ('publication_status','review_note','voucher_id')) OR (TABLE_NAME='vouchers' AND COLUMN_NAME IN ('source_promotion_id','short_description','terms_text'))) ORDER BY TABLE_NAME,COLUMN_NAME");
+$result = $db->query("SELECT TABLE_NAME,COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND ((TABLE_NAME='marketing_promotions' AND COLUMN_NAME IN ('publication_status','review_note','voucher_id')) OR (TABLE_NAME='vouchers' AND COLUMN_NAME IN ('source_promotion_id','short_description','terms_text'))) ORDER BY TABLE_NAME,COLUMN_NAME"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `information_schema`
 while ($row = $result->fetch_assoc()) $checks[] = $row['TABLE_NAME'] . '.' . $row['COLUMN_NAME'];
 echo "Da nang cap quy trinh khuyen mai trong aurora_db.\n";
 echo "Da xac minh: " . implode(', ', $checks) . "\n";

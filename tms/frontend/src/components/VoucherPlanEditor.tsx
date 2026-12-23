@@ -1,6 +1,12 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { CalendarRange, Check, Gift, RefreshCw, TicketPercent, X } from 'lucide-react';
-import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/VoucherPlanEditor.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { type FormEvent, useEffect, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CalendarRange, Check, Gift, RefreshCw, TicketPercent, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './VoucherPlanEditor.css';
 
 export type VoucherForm = {
@@ -26,10 +32,10 @@ const date = (value: string) => formatVietnameseDate(value, 'Chưa chọn');
 const numeric = (value: string | number) => Number(value) || 0;
 const amountMax = 9999999999.99;
 
-export default function VoucherPlanEditor({ form, setForm, saving, error, onClose, onSubmit }: Props) {
+export default function VoucherPlanEditor({ form, setForm, saving, error, onClose, onSubmit }: Props) { // Hàm xử lý nghiệp vụ: VoucherPlanEditor
   const dialog = useRef<HTMLDialogElement>(null);
-  const [example, setExample] = useState('');
-  useEffect(() => {
+  const [example, setExample] = useState(''); // State lưu trạng thái "example" hiển thị và cập nhật trên giao diện
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const element = dialog.current;
     element?.showModal();
     return () => element?.close();

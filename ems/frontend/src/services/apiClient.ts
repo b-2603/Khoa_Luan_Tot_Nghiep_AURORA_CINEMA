@@ -1,11 +1,17 @@
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/apiClient.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: promotions, payrolls
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * AURORA CINEMAS EMS - Unified API Client Service
  * Kết nối đồng bộ với Backend PHP & CSDL MySQL (aurora_db)
  * Tự động đồng bộ với LocalStorage khi Offline để đảm bảo 100% trải nghiệm mượt mà
  */
 
-import { User, Course, Quiz, QuizAttempt, Certificate, Shift, ShiftRegistration, WorkSchedule, Attendance, AttendanceException } from '../types';
-import * as storage from './storage';
+import { User, Course, Quiz, QuizAttempt, Certificate, Shift, ShiftRegistration, WorkSchedule, Attendance, AttendanceException } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import * as storage from './storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
 
 const emsViteEnv = (import.meta as ImportMeta & { env?: Record<string, string | undefined>; PROD?: boolean }).env;
 export const EMS_BASE_URL = (emsViteEnv?.BASE_URL || '/').replace(/\/?$/, '/');
@@ -16,7 +22,7 @@ export const EMS_ORIGIN = (
 ).replace(/\/+$/, '');
 export const API_BASE_URL = `${EMS_ORIGIN}/api/v1`;
 
-function buildApiUrl(path: string): URL {
+function buildApiUrl(path: string): URL { // Hàm xử lý nghiệp vụ: buildApiUrl
   const base = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8000';
   return new URL(`${API_BASE_URL}${path}`, base);
 }
@@ -62,9 +68,9 @@ export type CommunicationMessage = {
   reactions: { emoji: string; count: number; mine: boolean }[];
 };
 
-export async function fetchCommunicationContacts(userId: string) {
+export async function fetchCommunicationContacts(userId: string) { // Hàm xử lý nghiệp vụ: fetchCommunicationContacts
   const id = String(userId).replace('usr-', '');
-  const r = await fetch(`${API_BASE_URL}/communications/contacts?user_id=${id}`, { cache: 'no-store' });
+  const r = await fetch(`${API_BASE_URL}/communications/contacts?user_id=${id}`, { cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const j = await r.json();
   if (!r.ok || j.status !== 'success') throw new Error(j.message);
   return j.data as {
@@ -74,7 +80,7 @@ export async function fetchCommunicationContacts(userId: string) {
   };
 }
 
-export async function fetchCommunicationMessages(userId: string, partner: string) {
+export async function fetchCommunicationMessages(userId: string, partner: string) { // Hàm xử lý nghiệp vụ: fetchCommunicationMessages
   const id = String(userId).replace('usr-', '');
   const r = await fetch(
     `${API_BASE_URL}/communications/messages?user_id=${id}&partner=${encodeURIComponent(partner)}`,
@@ -109,13 +115,13 @@ export async function sendCommunicationMessage(
     headers = { 'Content-Type': 'application/json' };
     body = JSON.stringify({ user_id: id, partner, content, topic_tag: topicTag, reply_to_id: replyToId });
   }
-  const r = await fetch(`${API_BASE_URL}/communications/messages`, { method: 'POST', headers, body });
+  const r = await fetch(`${API_BASE_URL}/communications/messages`, { method: 'POST', headers, body }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
   const j = await r.json();
   if (!r.ok || j.status !== 'success') throw new Error(j.message);
   return j;
 }
 
-export async function markCommunicationRead(userId: string, partner: string) {
+export async function markCommunicationRead(userId: string, partner: string) { // Hàm xử lý nghiệp vụ: markCommunicationRead
   await fetch(`${API_BASE_URL}/communications/read`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
@@ -144,14 +150,14 @@ export async function reactCommunicationMessage(
   return Boolean(j.data?.active);
 }
 
-export function communicationFileUrl(userId: string, attachmentId: number, preview = false) {
+export function communicationFileUrl(userId: string, attachmentId: number, preview = false) { // Hàm xử lý nghiệp vụ: communicationFileUrl
   return `${API_BASE_URL}/communications/files?user_id=${String(userId).replace('usr-', '')}&id=${attachmentId}${preview ? '&preview=1' : ''}`;
 }
 
 // Kiểm tra trạng thái kết nối MySQL Backend
-export async function checkBackendHealth(): Promise<{ connected: boolean; message: string; data?: any }> {
+export async function checkBackendHealth(): Promise<{ connected: boolean; message: string; data?: any }> { // Hàm xử lý nghiệp vụ: checkBackendHealth
   try {
-    const res = await fetch(`${EMS_ORIGIN}/health`, { method: 'GET', signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${EMS_ORIGIN}/health`, { method: 'GET', signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) throw new Error('Status not OK');
     const data = await res.json();
     return {
@@ -168,13 +174,13 @@ export async function checkBackendHealth(): Promise<{ connected: boolean; messag
 }
 
 // 1. NHÂN SỰ & HỒ SƠ (UC02, UC03, UC04)
-export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]> {
+export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]> { // Hàm xử lý nghiệp vụ: fetchEmployees
   try {
     const url = buildApiUrl('/employees');
     if (search) url.searchParams.set('search', search);
     if (dept !== 'all') url.searchParams.set('dept', dept);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000), cache: 'no-store' });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000), cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -209,7 +215,7 @@ export async function fetchEmployees(search = '', dept = 'all'): Promise<User[]>
             bankAccountName: u.bank_account_name || ''
           };
         });
-        localStorage.setItem('aurora_ems_users', JSON.stringify(mappedUsers));
+        localStorage.setItem('aurora_ems_users', JSON.stringify(mappedUsers)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return mappedUsers;
       }
     }
@@ -308,7 +314,7 @@ export async function updateEmployee(id: string, updates: Partial<User>): Promis
   return updatedLocal;
 }
 
-export async function deleteEmployee(id: string): Promise<boolean> {
+export async function deleteEmployee(id: string): Promise<boolean> { // Hàm xử lý nghiệp vụ: deleteEmployee
   const deletedLocal = storage.deleteUser(id);
   const numericId = id.replace('usr-', '');
 
@@ -328,9 +334,9 @@ export async function deleteEmployee(id: string): Promise<boolean> {
 }
 
 // 2. KHÓA ĐÀO TẠO (UC05)
-export async function fetchCourses(): Promise<Course[]> {
+export async function fetchCourses(): Promise<Course[]> { // Hàm xử lý nghiệp vụ: fetchCourses
   try {
-    const res = await fetch(`${API_BASE_URL}/courses`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${API_BASE_URL}/courses`, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -358,7 +364,7 @@ export async function fetchCourses(): Promise<Course[]> {
             examCheckpoints: (c.examCheckpoints && c.examCheckpoints.length > 0) ? c.examCheckpoints : (matched?.examCheckpoints || [])
           };
         });
-        localStorage.setItem('aurora_ems_courses', JSON.stringify(mappedCourses));
+        localStorage.setItem('aurora_ems_courses', JSON.stringify(mappedCourses)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return mappedCourses;
       }
     }
@@ -368,7 +374,7 @@ export async function fetchCourses(): Promise<Course[]> {
   return storage.getCourses();
 }
 
-export async function saveCourseApi(course: Course, isEdit = false): Promise<{ course: Course; syncedToDb: boolean }> {
+export async function saveCourseApi(course: Course, isEdit = false): Promise<{ course: Course; syncedToDb: boolean }> { // Hàm xử lý nghiệp vụ: saveCourseApi
   const payload = {
     title: course.title,
     description: course.description,
@@ -424,7 +430,7 @@ export interface SyncedPayrollRecord {
   paid_at?: string | null;
 }
 
-export async function fetchMonthlyPayrollsApi(monthKey: string): Promise<SyncedPayrollRecord[]> {
+export async function fetchMonthlyPayrollsApi(monthKey: string): Promise<SyncedPayrollRecord[]> { // Hàm xử lý nghiệp vụ: fetchMonthlyPayrollsApi
   try {
     const res = await fetch(`${API_BASE_URL}/payrolls?month=${encodeURIComponent(monthKey)}`, {
       signal: AbortSignal.timeout(4000),
@@ -471,7 +477,7 @@ export async function syncMonthlyPayrollsApi(
   }
 }
 
-export async function deleteCourseApi(id: string): Promise<boolean> {
+export async function deleteCourseApi(id: string): Promise<boolean> { // Hàm xử lý nghiệp vụ: deleteCourseApi
   storage.deleteCourse(id);
   const numericId = parseInt(String(id).replace('crs-', ''), 10);
   if (!isNaN(numericId) && numericId > 0 && numericId < 1000000000) {
@@ -488,7 +494,7 @@ export async function deleteCourseApi(id: string): Promise<boolean> {
   return false;
 }
 
-export async function saveQuizApi(quiz: Quiz): Promise<{ quiz: Quiz; syncedToDb: boolean }> {
+export async function saveQuizApi(quiz: Quiz): Promise<{ quiz: Quiz; syncedToDb: boolean }> { // Hàm xử lý nghiệp vụ: saveQuizApi
   const numericCourseId = parseInt(String(quiz.courseId).replace('crs-', ''), 10);
   if (!isNaN(numericCourseId) && numericCourseId > 0 && numericCourseId < 1000000000) {
     try {
@@ -529,9 +535,9 @@ export async function saveQuizApi(quiz: Quiz): Promise<{ quiz: Quiz; syncedToDb:
 }
 
 // 3. BÀI KIỂM TRA ĐÁNH GIÁ (UC06, UC08)
-export async function fetchQuizzes(): Promise<Quiz[]> {
+export async function fetchQuizzes(): Promise<Quiz[]> { // Hàm xử lý nghiệp vụ: fetchQuizzes
   try {
-    const res = await fetch(`${API_BASE_URL}/quizzes`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${API_BASE_URL}/quizzes`, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -551,7 +557,7 @@ export async function fetchQuizzes(): Promise<Quiz[]> {
             explanation: qt.explanation
           }))
         }));
-        localStorage.setItem('aurora_ems_quizzes', JSON.stringify(mappedQuizzes));
+        localStorage.setItem('aurora_ems_quizzes', JSON.stringify(mappedQuizzes)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return mappedQuizzes;
       }
     }
@@ -604,7 +610,7 @@ export async function submitQuizAttemptApi(
 }
 
 // 4. CHỨNG CHỈ ĐIỆN TỬ (UC07)
-export async function saveCertificateApi(cert: Certificate): Promise<boolean> {
+export async function saveCertificateApi(cert: Certificate): Promise<boolean> { // Hàm xử lý nghiệp vụ: saveCertificateApi
   try {
     const numUserId = parseInt(String(cert.userId).replace('usr-', ''), 10);
     const numCourseId = parseInt(String(cert.courseId).replace('crs-', ''), 10);
@@ -631,7 +637,7 @@ export async function saveCertificateApi(cert: Certificate): Promise<boolean> {
   }
 }
 
-export async function fetchCertificates(userId?: string): Promise<Certificate[]> {
+export async function fetchCertificates(userId?: string): Promise<Certificate[]> { // Hàm xử lý nghiệp vụ: fetchCertificates
   try {
     let url = `${API_BASE_URL}/certificates`;
     if (userId) {
@@ -639,7 +645,7 @@ export async function fetchCertificates(userId?: string): Promise<Certificate[]>
       if (numUserId) url += `?user_id=${numUserId}`;
     }
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -671,7 +677,7 @@ export async function fetchCertificates(userId?: string): Promise<Certificate[]>
         });
 
         const finalCerts = Array.from(mergedMap.values());
-        localStorage.setItem('aurora_ems_certificates', JSON.stringify(finalCerts));
+        localStorage.setItem('aurora_ems_certificates', JSON.stringify(finalCerts)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return finalCerts;
       }
     }
@@ -682,9 +688,9 @@ export async function fetchCertificates(userId?: string): Promise<Certificate[]>
 }
 
 // 5. CA LÀM VIỆC & PHÂN LỊCH BẰNG AI (UC09, UC10, UC11)
-export async function fetchShifts(): Promise<Shift[]> {
+export async function fetchShifts(): Promise<Shift[]> { // Hàm xử lý nghiệp vụ: fetchShifts
   try {
-    const res = await fetch(`${API_BASE_URL}/shifts`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${API_BASE_URL}/shifts`, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -707,7 +713,7 @@ export async function fetchShifts(): Promise<Shift[]> {
 }
 
 // 5.1. LẤY DANH SÁCH NGUYỆN VỌNG ĐĂNG KÝ CA (UC09, UC11)
-export async function fetchShiftRegistrations(userId?: string, date?: string): Promise<ShiftRegistration[]> {
+export async function fetchShiftRegistrations(userId?: string, date?: string): Promise<ShiftRegistration[]> { // Hàm xử lý nghiệp vụ: fetchShiftRegistrations
   try {
     const url = buildApiUrl('/shifts/registrations');
     if (userId) {
@@ -716,7 +722,7 @@ export async function fetchShiftRegistrations(userId?: string, date?: string): P
     }
     if (date) url.searchParams.set('date', date);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -750,7 +756,7 @@ export async function fetchShiftRegistrations(userId?: string, date?: string): P
         });
 
         const mergedList = Array.from(mergedMap.values());
-        localStorage.setItem('aurora_ems_registrations', JSON.stringify(mergedList));
+        localStorage.setItem('aurora_ems_registrations', JSON.stringify(mergedList)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return mergedList;
       }
     }
@@ -761,7 +767,7 @@ export async function fetchShiftRegistrations(userId?: string, date?: string): P
 }
 
 // 5.2. ĐĂNG KÝ NGUYỆN VỌNG CA LÀM VIỆC (UC09)
-export async function registerShiftPreference(userId: string, shiftId: string, date: string, forceOverride?: boolean): Promise<boolean> {
+export async function registerShiftPreference(userId: string, shiftId: string, date: string, forceOverride?: boolean): Promise<boolean> { // Hàm xử lý nghiệp vụ: registerShiftPreference
   const numUserId = parseInt(userId.replace('usr-', '')) || 2;
   const numShiftId = parseInt(shiftId.replace('shift-', '')) || 1;
 
@@ -784,7 +790,7 @@ export async function registerShiftPreference(userId: string, shiftId: string, d
 }
 
 // 5.3. HỦY NGUYỆN VỌNG ĐĂNG KÝ CA LÀM VIỆC (UC09)
-export async function cancelShiftRegistration(userId: string, shiftId: string, date: string, forceOverride?: boolean): Promise<boolean> {
+export async function cancelShiftRegistration(userId: string, shiftId: string, date: string, forceOverride?: boolean): Promise<boolean> { // Hàm xử lý nghiệp vụ: cancelShiftRegistration
   const numUserId = parseInt(userId.replace('usr-', '')) || 2;
   const numShiftId = parseInt(shiftId.replace('shift-', '')) || 1;
 
@@ -807,12 +813,12 @@ export async function cancelShiftRegistration(userId: string, shiftId: string, d
 }
 
 // 5.4. LẤY LỊCH LÀM VIỆC CHÍNH THỨC (UC10, UC11)
-export async function fetchWorkSchedules(date?: string): Promise<WorkSchedule[]> {
+export async function fetchWorkSchedules(date?: string): Promise<WorkSchedule[]> { // Hàm xử lý nghiệp vụ: fetchWorkSchedules
   try {
     const url = buildApiUrl('/schedules');
     if (date) url.searchParams.set('date', date);
 
-    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+    const res = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -847,7 +853,7 @@ export async function fetchWorkSchedules(date?: string): Promise<WorkSchedule[]>
           undefined,
           Array.from(mergedMap.values())
         );
-        localStorage.setItem('aurora_ems_schedules', JSON.stringify(mergedSchedules));
+        localStorage.setItem('aurora_ems_schedules', JSON.stringify(mergedSchedules)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return mergedSchedules;
       }
     }
@@ -859,7 +865,7 @@ export async function fetchWorkSchedules(date?: string): Promise<WorkSchedule[]>
 
 // 5.5. AI TỰ ĐỘNG XẾP LỊCH TỐI ƯU DỰA TRÊN NGUYỆN VỌNG (UC11)
 // Hỗ trợ xếp 1 ngày hoặc cả tuần, kèm seed để đổi phương án khi bấm tối ưu lại
-export async function triggerAiAutoScheduler(dateOrDates: string | string[], seed?: number): Promise<{ success: boolean; data?: any }> {
+export async function triggerAiAutoScheduler(dateOrDates: string | string[], seed?: number): Promise<{ success: boolean; data?: any }> { // Hàm xử lý nghiệp vụ: triggerAiAutoScheduler
   try {
     const payload: any = {};
     if (Array.isArray(dateOrDates)) {
@@ -888,7 +894,7 @@ export async function triggerAiAutoScheduler(dateOrDates: string | string[], see
 }
 
 // 5.5.1. QUẢN LÝ TINH CHỈNH THỦ CÔNG 1 CA LÀM VIỆC
-export async function assignWorkSchedule(params: { 
+export async function assignWorkSchedule(params: {  // Hàm xử lý nghiệp vụ: assignWorkSchedule
   userId: string; 
   shiftId: string; 
   date: string; 
@@ -919,7 +925,7 @@ export async function assignWorkSchedule(params: {
 }
 
 // 5.5.2. QUẢN LÝ XÓA / CHO NGHỈ CA PHÂN CÔNG
-export async function deleteWorkScheduleApi(params: { 
+export async function deleteWorkScheduleApi(params: {  // Hàm xử lý nghiệp vụ: deleteWorkScheduleApi
   id?: string | number; 
   userId?: string; 
   date?: string 
@@ -942,7 +948,7 @@ export async function deleteWorkScheduleApi(params: {
 }
 
 // 5.6. XUẤT BẢN & PHÊ DUYỆT LỊCH LÀM VIỆC CHÍNH THỨC (UC11 -> UC10)
-export async function publishWorkSchedules(schedules: WorkSchedule[], date: string, managerName?: string): Promise<boolean> {
+export async function publishWorkSchedules(schedules: WorkSchedule[], date: string, managerName?: string): Promise<boolean> { // Hàm xử lý nghiệp vụ: publishWorkSchedules
   try {
     const res = await fetch(`${API_BASE_URL}/schedules/publish`, {
       method: 'POST',
@@ -982,9 +988,9 @@ export async function publishMonthlySchedulesApi(
   }
 }
 
-export async function fetchPlannerGateApi(): Promise<'open' | 'locked' | null> {
+export async function fetchPlannerGateApi(): Promise<'open' | 'locked' | null> { // Hàm xử lý nghiệp vụ: fetchPlannerGateApi
   try {
-    const res = await fetch(`${API_BASE_URL}/planner/gate`, { signal: AbortSignal.timeout(3000) });
+    const res = await fetch(`${API_BASE_URL}/planner/gate`, { signal: AbortSignal.timeout(3000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) return null;
     const json = await res.json();
     return json.gate === 'locked' ? 'locked' : 'open';
@@ -993,7 +999,7 @@ export async function fetchPlannerGateApi(): Promise<'open' | 'locked' | null> {
   }
 }
 
-export async function setPlannerGateApi(gate: 'open' | 'locked'): Promise<boolean> {
+export async function setPlannerGateApi(gate: 'open' | 'locked'): Promise<boolean> { // Hàm xử lý nghiệp vụ: setPlannerGateApi
   try {
     const res = await fetch(`${API_BASE_URL}/planner/gate`, {
       method: 'POST',
@@ -1007,7 +1013,7 @@ export async function setPlannerGateApi(gate: 'open' | 'locked'): Promise<boolea
   }
 }
 
-export async function fetchAvailabilitiesApi(): Promise<Array<{
+export async function fetchAvailabilitiesApi(): Promise<Array<{ // Hàm xử lý nghiệp vụ: fetchAvailabilitiesApi
   userId: string;
   userName: string;
   month: string;
@@ -1016,7 +1022,7 @@ export async function fetchAvailabilitiesApi(): Promise<Array<{
   updatedAt: string;
 }> | null> {
   try {
-    const res = await fetch(`${API_BASE_URL}/planner/availabilities`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${API_BASE_URL}/planner/availabilities`, { signal: AbortSignal.timeout(4000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) return null;
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
@@ -1025,7 +1031,7 @@ export async function fetchAvailabilitiesApi(): Promise<Array<{
   }
 }
 
-export async function saveAvailabilityApi(av: {
+export async function saveAvailabilityApi(av: { // Hàm xử lý nghiệp vụ: saveAvailabilityApi
   userId: string;
   userName: string;
   month: string;
@@ -1045,9 +1051,9 @@ export async function saveAvailabilityApi(av: {
   }
 }
 
-export async function fetchSwapRequestsApi(): Promise<any[] | null> {
+export async function fetchSwapRequestsApi(): Promise<any[] | null> { // Hàm xử lý nghiệp vụ: fetchSwapRequestsApi
   try {
-    const res = await fetch(`${API_BASE_URL}/planner/swaps`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${API_BASE_URL}/planner/swaps`, { signal: AbortSignal.timeout(4000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) return null;
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
@@ -1056,7 +1062,7 @@ export async function fetchSwapRequestsApi(): Promise<any[] | null> {
   }
 }
 
-export async function upsertSwapRequestApi(swap: Record<string, any>): Promise<boolean> {
+export async function upsertSwapRequestApi(swap: Record<string, any>): Promise<boolean> { // Hàm xử lý nghiệp vụ: upsertSwapRequestApi
   try {
     const res = await fetch(`${API_BASE_URL}/planner/swaps`, {
       method: 'POST',
@@ -1070,9 +1076,9 @@ export async function upsertSwapRequestApi(swap: Record<string, any>): Promise<b
   }
 }
 
-export async function fetchChatMessagesApi(): Promise<any[] | null> {
+export async function fetchChatMessagesApi(): Promise<any[] | null> { // Hàm xử lý nghiệp vụ: fetchChatMessagesApi
   try {
-    const res = await fetch(`${API_BASE_URL}/chat/messages`, { signal: AbortSignal.timeout(4000) });
+    const res = await fetch(`${API_BASE_URL}/chat/messages`, { signal: AbortSignal.timeout(4000) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) return null;
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
@@ -1081,7 +1087,7 @@ export async function fetchChatMessagesApi(): Promise<any[] | null> {
   }
 }
 
-export async function syncChatMessageApi(msg: Record<string, any>): Promise<boolean> {
+export async function syncChatMessageApi(msg: Record<string, any>): Promise<boolean> { // Hàm xử lý nghiệp vụ: syncChatMessageApi
   try {
     const res = await fetch(`${API_BASE_URL}/chat/messages`, {
       method: 'POST',
@@ -1113,9 +1119,9 @@ export interface LivePromotionItem {
   training_course_id?: string | null;
 }
 
-export async function fetchLivePromotionsApi(): Promise<LivePromotionItem[]> {
+export async function fetchLivePromotionsApi(): Promise<LivePromotionItem[]> { // Hàm xử lý nghiệp vụ: fetchLivePromotionsApi
   try {
-    const res = await fetch(`${API_BASE_URL}/integrations/live-promotions`, { signal: AbortSignal.timeout(8000), cache: 'no-store' });
+    const res = await fetch(`${API_BASE_URL}/integrations/live-promotions`, { signal: AbortSignal.timeout(8000), cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (!res.ok) return [];
     const json = await res.json();
     return Array.isArray(json.data) ? json.data : [];
@@ -1143,7 +1149,7 @@ export interface KpiRankingRow {
   grade: 'S' | 'A' | 'B' | 'C';
 }
 
-export async function fetchKpiRankingApi(month: string): Promise<KpiRankingRow[]> {
+export async function fetchKpiRankingApi(month: string): Promise<KpiRankingRow[]> { // Hàm xử lý nghiệp vụ: fetchKpiRankingApi
   try {
     const res = await fetch(`${API_BASE_URL}/kpi/ranking?month=${encodeURIComponent(month)}`, {
       signal: AbortSignal.timeout(4000),
@@ -1156,7 +1162,7 @@ export async function fetchKpiRankingApi(month: string): Promise<KpiRankingRow[]
   }
 }
 
-export async function syncKpiScoresApi(month: string): Promise<KpiRankingRow[] | null> {
+export async function syncKpiScoresApi(month: string): Promise<KpiRankingRow[] | null> { // Hàm xử lý nghiệp vụ: syncKpiScoresApi
   try {
     const res = await fetch(`${API_BASE_URL}/kpi/sync-scores`, {
       method: 'POST',
@@ -1172,7 +1178,7 @@ export async function syncKpiScoresApi(month: string): Promise<KpiRankingRow[] |
   }
 }
 
-export async function generateKpiAiReviewApi(month: string): Promise<string | null> {
+export async function generateKpiAiReviewApi(month: string): Promise<string | null> { // Hàm xử lý nghiệp vụ: generateKpiAiReviewApi
   try {
     const res = await fetch(`${API_BASE_URL}/kpi/ai-review`, {
       method: 'POST',
@@ -1188,7 +1194,7 @@ export async function generateKpiAiReviewApi(month: string): Promise<string | nu
   }
 }
 
-export async function aiAuditPayrollApi(payload: {
+export async function aiAuditPayrollApi(payload: { // Hàm xử lý nghiệp vụ: aiAuditPayrollApi
   monthName: string;
   totalEmployees: number;
   totalFund: number;
@@ -1212,7 +1218,7 @@ export async function aiAuditPayrollApi(payload: {
   }
 }
 
-export async function aiAdviceExceptionApi(payload: {
+export async function aiAdviceExceptionApi(payload: { // Hàm xử lý nghiệp vụ: aiAdviceExceptionApi
   userId: string;
   userName: string;
   typeTitle: string;
@@ -1235,7 +1241,7 @@ export async function aiAdviceExceptionApi(payload: {
   }
 }
 
-export async function aiDraftChatMessageApi(payload: {
+export async function aiDraftChatMessageApi(payload: { // Hàm xử lý nghiệp vụ: aiDraftChatMessageApi
   senderRole: string;
   senderName: string;
   topic?: string;
@@ -1258,7 +1264,7 @@ export async function aiDraftChatMessageApi(payload: {
 }
 
 // 5.7. QUẢN LÝ DUYỆT TỪNG NGUYỆN VỌNG ĐĂNG KÝ CA (UC09 -> UC11)
-export async function approveShiftRegistration(regId: string, location?: string): Promise<{ success: boolean; message: string }> {
+export async function approveShiftRegistration(regId: string, location?: string): Promise<{ success: boolean; message: string }> { // Hàm xử lý nghiệp vụ: approveShiftRegistration
   const numId = parseInt(regId.replace('reg-', '')) || 1;
   try {
     const res = await fetch(`${API_BASE_URL}/shifts/registrations/${numId}/approve`, {
@@ -1275,7 +1281,7 @@ export async function approveShiftRegistration(regId: string, location?: string)
 }
 
 // 5.8. QUẢN LÝ TỪ CHỐI NGUYỆN VỌNG ĐĂNG KÝ CA
-export async function rejectShiftRegistration(regId: string, reason?: string): Promise<{ success: boolean; message: string }> {
+export async function rejectShiftRegistration(regId: string, reason?: string): Promise<{ success: boolean; message: string }> { // Hàm xử lý nghiệp vụ: rejectShiftRegistration
   const numId = parseInt(regId.replace('reg-', '')) || 1;
   try {
     const res = await fetch(`${API_BASE_URL}/shifts/registrations/${numId}/reject`, {
@@ -1292,7 +1298,7 @@ export async function rejectShiftRegistration(regId: string, reason?: string): P
 }
 
 // 5.9. QUẢN LÝ DUYỆT TẤT CẢ NGUYỆN VỌNG ĐANG CHỜ
-export async function approveAllShiftRegistrations(date?: string): Promise<{ success: boolean; message: string }> {
+export async function approveAllShiftRegistrations(date?: string): Promise<{ success: boolean; message: string }> { // Hàm xử lý nghiệp vụ: approveAllShiftRegistrations
   try {
     const res = await fetch(`${API_BASE_URL}/shifts/registrations/approve-all`, {
       method: 'POST',
@@ -1308,7 +1314,7 @@ export async function approveAllShiftRegistrations(date?: string): Promise<{ suc
 }
 
 // 6. CHẤM CÔNG & XỬ LÝ ĐƠN (UC12, UC13)
-export async function saveAttendanceApi(att: Attendance): Promise<boolean> {
+export async function saveAttendanceApi(att: Attendance): Promise<boolean> { // Hàm xử lý nghiệp vụ: saveAttendanceApi
   const numericUserId = parseInt(String(att.userId).replace('usr-', '')) || 2;
   try {
     const res = await fetch(`${API_BASE_URL}/attendances`, {
@@ -1333,13 +1339,13 @@ export async function saveAttendanceApi(att: Attendance): Promise<boolean> {
 
 const attendanceExceptionSubmissions = new Map<string, Promise<boolean>>();
 
-export async function submitAttendanceExceptionApi(exc: Omit<AttendanceException, 'id'>): Promise<boolean> {
+export async function submitAttendanceExceptionApi(exc: Omit<AttendanceException, 'id'>): Promise<boolean> { // Hàm xử lý nghiệp vụ: submitAttendanceExceptionApi
   const numericUserId = parseInt(String(exc.userId).replace('usr-', '')) || 2;
   const requestKey = [numericUserId, exc.type, exc.targetDate, exc.reason.trim(), exc.submittedAt].join('|');
   const inFlight = attendanceExceptionSubmissions.get(requestKey);
   if (inFlight) return inFlight;
 
-  const request = (async () => {
+  const request = (async () => { // Hàm xử lý sự kiện / nghiệp vụ: request
     try {
       const res = await fetch(`${API_BASE_URL}/attendance-exceptions`, {
       method: 'POST',
@@ -1370,9 +1376,9 @@ export async function submitAttendanceExceptionApi(exc: Omit<AttendanceException
   }
 }
 
-export async function fetchAttendances(): Promise<Attendance[]> {
+export async function fetchAttendances(): Promise<Attendance[]> { // Hàm xử lý nghiệp vụ: fetchAttendances
   try {
-    const res = await fetch(`${API_BASE_URL}/attendances`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${API_BASE_URL}/attendances`, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -1414,7 +1420,7 @@ export async function fetchAttendances(): Promise<Attendance[]> {
 
         const merged = Array.from(mergedMap.values());
         merged.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-        localStorage.setItem('aurora_ems_attendance', JSON.stringify(merged));
+        localStorage.setItem('aurora_ems_attendance', JSON.stringify(merged)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return storage.getAttendances();
       }
     }
@@ -1424,9 +1430,9 @@ export async function fetchAttendances(): Promise<Attendance[]> {
   return storage.getAttendances();
 }
 
-export async function fetchAttendanceExceptions(): Promise<AttendanceException[]> {
+export async function fetchAttendanceExceptions(): Promise<AttendanceException[]> { // Hàm xử lý nghiệp vụ: fetchAttendanceExceptions
   try {
-    const res = await fetch(`${API_BASE_URL}/attendance-exceptions`, { signal: AbortSignal.timeout(2500) });
+    const res = await fetch(`${API_BASE_URL}/attendance-exceptions`, { signal: AbortSignal.timeout(2500) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     if (res.ok) {
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
@@ -1448,7 +1454,7 @@ export async function fetchAttendanceExceptions(): Promise<AttendanceException[]
         const localList = storage.getAttendanceExceptions();
         const mergedMap = new Map<string, AttendanceException>();
         const cleanId = (value: string) => String(value || '').replace(/^usr-/, '').trim();
-        const minuteKey = (value: string) => {
+        const minuteKey = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: minuteKey
           const iso = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
           if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}T${iso[4]}:${iso[5]}`;
           const dmy = String(value || '').match(/^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})/);
@@ -1475,7 +1481,7 @@ export async function fetchAttendanceExceptions(): Promise<AttendanceException[]
 
         const merged = Array.from(mergedMap.values());
         merged.sort((a, b) => (b.submittedAt || '').localeCompare(a.submittedAt || ''));
-        localStorage.setItem('aurora_ems_exceptions', JSON.stringify(merged));
+        localStorage.setItem('aurora_ems_exceptions', JSON.stringify(merged)); // Lưu dữ liệu tạm vào localStorage trình duyệt
         return merged;
       }
     }
@@ -1485,7 +1491,7 @@ export async function fetchAttendanceExceptions(): Promise<AttendanceException[]
   return storage.getAttendanceExceptions();
 }
 
-export async function handleExceptionActionApi(id: string, action: 'approved' | 'rejected', comment?: string): Promise<boolean> {
+export async function handleExceptionActionApi(id: string, action: 'approved' | 'rejected', comment?: string): Promise<boolean> { // Hàm xử lý nghiệp vụ: handleExceptionActionApi
   const numericId = parseInt(id.replace('exc-', '')) || 1;
   try {
     const res = await fetch(`${API_BASE_URL}/attendance-exceptions/${numericId}/action`, {

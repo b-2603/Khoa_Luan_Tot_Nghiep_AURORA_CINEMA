@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/ShowtimeTool.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: showtimes
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
 use App\AI\Contracts\AITool;
 use PDO;
 
-class ShowtimeTool implements AITool
+class ShowtimeTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: ShowtimeTool
 {
     public function name(): string
     {
@@ -52,7 +58,7 @@ class ShowtimeTool implements AITool
 
         // Nếu có movie_title mà chưa có movie_id, tìm movie_id
         if (!$movieId && $movieTitle !== '') {
-            $stmM = $pdo->prepare("SELECT id, title FROM ems_movies WHERE title LIKE ? OR original_title LIKE ? LIMIT 1");
+            $stmM = $pdo->prepare("SELECT id, title FROM ems_movies WHERE title LIKE ? OR original_title LIKE ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_movies`
             $stmM->execute(["%{$movieTitle}%", "%{$movieTitle}%"]);
             $m = $stmM->fetch(PDO::FETCH_ASSOC);
             if ($m) {

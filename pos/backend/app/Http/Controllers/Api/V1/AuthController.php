@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/backend/app/Http/Controllers/Api/V1/AuthController.php
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\Http\Controllers\Api\V1;
 
 use App\Services\AuthService;
 use Throwable;
 
-class AuthController
+class AuthController // Lớp Controller/Service xử lý nghiệp vụ: AuthController
 {
     public function __construct(private readonly AuthService $authService)
     {

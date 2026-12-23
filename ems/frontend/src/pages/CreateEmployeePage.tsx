@@ -1,19 +1,25 @@
-import React, { useState } from 'react';
-import { UserPlus, CheckCircle, Shield, Mail, Lock, User as UserIcon, Phone, Building } from 'lucide-react';
-import { createEmployee } from '../services/apiClient';
-import { Department, Role } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/CreateEmployeePage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { UserPlus, CheckCircle, Shield, Mail, Lock, User as UserIcon, Phone, Building } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { createEmployee } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { Department, Role } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 
 export const CreateEmployeePage: React.FC = () => {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
+  const [name, setName] = useState(''); // State lưu trạng thái "name" hiển thị và cập nhật trên giao diện
+  const [email, setEmail] = useState(''); // State lưu trạng thái "email" hiển thị và cập nhật trên giao diện
+  const [phone, setPhone] = useState(''); // State lưu trạng thái "phone" hiển thị và cập nhật trên giao diện
   const [department, setDepartment] = useState<Department>('Box ticket');
   const [role, setRole] = useState<Role>('staff');
-  const [password, setPassword] = useState('8888');
-  const [submitted, setSubmitted] = useState(false);
-  const [createdCode, setCreatedCode] = useState('');
+  const [password, setPassword] = useState('8888'); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [submitted, setSubmitted] = useState(false); // State lưu trạng thái "submitted" hiển thị và cập nhật trên giao diện
+  const [createdCode, setCreatedCode] = useState(''); // State lưu trạng thái "createdCode" hiển thị và cập nhật trên giao diện
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSubmit
     e.preventDefault();
     if (!name || !email || !phone) return;
 
@@ -38,7 +44,7 @@ export const CreateEmployeePage: React.FC = () => {
     setSubmitted(true);
   };
 
-  const handleReset = () => {
+  const handleReset = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleReset
     setName('');
     setEmail('');
     setPhone('');

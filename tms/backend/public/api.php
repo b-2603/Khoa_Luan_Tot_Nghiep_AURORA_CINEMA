@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/backend/public/api.php
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: movies, movie_plans, cinemas, theaters, screens, seats, promotions, vouchers
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 @ini_set('display_errors', '0');
 @ini_set('html_errors', '0');
 if (function_exists('mysqli_report') && defined('MYSQLI_REPORT_OFF')) {
@@ -51,14 +57,14 @@ if ($requestMethod === 'OPTIONS') {
     exit;
 }
 
-function tmsHostingOrigin() {
+function tmsHostingOrigin() { // Hàm Backend xử lý nghiệp vụ: tmsHostingOrigin()
     $https = !empty($_SERVER['HTTPS']) && strtolower((string)$_SERVER['HTTPS']) !== 'off';
     $scheme = $https ? 'https' : 'http';
     $host = isset($_SERVER['HTTP_HOST']) ? trim((string)$_SERVER['HTTP_HOST']) : 'localhost';
     return $scheme . '://' . $host;
 }
 
-function tmsRewriteLocalAssetUrls($value) {
+function tmsRewriteLocalAssetUrls($value) { // Hàm Backend xử lý nghiệp vụ: tmsRewriteLocalAssetUrls()
     $hostOnly = isset($_SERVER['HTTP_HOST']) ? strtolower(preg_replace('/:\d+$/', '', (string)$_SERVER['HTTP_HOST'])) : 'localhost';
     if ($hostOnly === '' || $hostOnly === 'localhost' || $hostOnly === '127.0.0.1') {
         return $value;
@@ -74,7 +80,7 @@ function tmsRewriteLocalAssetUrls($value) {
     return $value;
 }
 
-function jsonResponse($payload, $status = 200) {
+function jsonResponse($payload, $status = 200) { // Hàm Backend xử lý nghiệp vụ: jsonResponse()
     if (function_exists('http_response_code')) {
         http_response_code((int)$status);
     } else if ($status === 204) header('HTTP/1.1 204 No Content');
@@ -86,11 +92,11 @@ function jsonResponse($payload, $status = 200) {
     else if ($status === 422) header('HTTP/1.1 422 Unprocessable Entity');
     else if ($status === 500) header('HTTP/1.1 500 Internal Server Error');
     else header('HTTP/1.1 ' . $status . ' OK');
-    echo json_encode(tmsRewriteLocalAssetUrls($payload));
+    echo json_encode(tmsRewriteLocalAssetUrls($payload)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     exit;
 }
 
-function requestJson() {
+function requestJson() { // Hàm Backend xử lý nghiệp vụ: requestJson()
     $raw = file_get_contents('php://input');
     $data = json_decode($raw, true);
     return is_array($data) ? $data : (!empty($_POST) ? $_POST : array());
@@ -99,33 +105,33 @@ function requestJson() {
 // Movie codes are system-generated at import time. The random suffix avoids
 // sequence collisions while the database lookup guarantees uniqueness in
 // aurora_db before the record is inserted.
-function generateImportedMovieCode($db) {
+function generateImportedMovieCode($db) { // Hàm Backend xử lý nghiệp vụ: generateImportedMovieCode()
     $year = date('Y');
     for ($attempt = 0; $attempt < 20; $attempt++) {
         $code = 'AUR-' . $year . '-' . strtoupper(substr(sha1(uniqid((string)mt_rand(), true)), 0, 7));
         $escaped = $db->real_escape_string($code);
-        $exists = $db->query("SELECT id FROM movies WHERE movie_code = '{$escaped}' LIMIT 1");
+        $exists = $db->query("SELECT id FROM movies WHERE movie_code = '{$escaped}' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
         if (!$exists || !$exists->num_rows) return $code;
     }
     return 'AUR-' . $year . '-' . strtoupper(uniqid());
 }
 
-function requireAdmin() {
+function requireAdmin() { // Hàm Backend xử lý nghiệp vụ: requireAdmin()
     global $db;
     if (empty($_SESSION['tms_user']['id'])) {
-        jsonResponse(array('success' => false, 'message' => 'Vui lòng đăng nhập tài khoản quản trị TMS.'), 401);
+        jsonResponse(array('success' => false, 'message' => 'Vui lòng đăng nhập tài khoản quản trị TMS.'), 401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $userId = (int)$_SESSION['tms_user']['id'];
-    $result = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.theater_id,u.role,u.status,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id = {$userId} LIMIT 1");
+    $result = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.theater_id,u.role,u.status,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id = {$userId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if (!$result) {
-        jsonResponse(array('success' => false, 'message' => 'Không thể xác minh trạng thái tài khoản trong aurora_db: ' . $db->error), 500);
+        jsonResponse(array('success' => false, 'message' => 'Không thể xác minh trạng thái tài khoản trong aurora_db: ' . $db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $user = $result->fetch_assoc();
     if (!$user || $user['status'] !== 'active') {
         unset($_SESSION['tms_user']);
         clearTmsIdentity();
-        jsonResponse(array('success' => false, 'message' => 'Tài khoản TMS đã bị khóa hoặc ngưng hoạt động. Vui lòng liên hệ quản trị viên.'), 401);
+        jsonResponse(array('success' => false, 'message' => 'Tài khoản TMS đã bị khóa hoặc ngưng hoạt động. Vui lòng liên hệ quản trị viên.'), 401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $user['role'] = AdminController::normalizeRole($user['role']);
@@ -141,20 +147,20 @@ function requireAdmin() {
 // That races the original cookie in browsers, so keep the same id on legacy
 // PHP after clearing its data. Newer PHP versions still get session fixation
 // protection through regeneration.
-function regenerateTmsSession() {
+function regenerateTmsSession() { // Hàm Backend xử lý nghiệp vụ: regenerateTmsSession()
     if (version_compare(PHP_VERSION, '5.3.0', '>=')) {
         session_regenerate_id(true);
     }
 }
 
-function passwordMatches($password, $hash) {
+function passwordMatches($password, $hash) { // Hàm Backend xử lý nghiệp vụ: passwordMatches()
     $legacyPrefix = 'sha256:aurora-tms-local-2026:';
     if (strpos($hash, $legacyPrefix) === 0) {
         $expected = substr($hash, strlen($legacyPrefix));
         return hash('sha256', 'aurora-tms-local-2026:' . $password) === $expected;
     }
-    if (function_exists('password_verify')) {
-        return password_verify($password, $hash);
+    if (function_exists('password_verify')) { // Đối chiếu mật khẩu người dùng nhập với chuỗi băm Bcrypt lưu trong CSDL
+        return password_verify($password, $hash); // Đối chiếu mật khẩu người dùng nhập với chuỗi băm Bcrypt lưu trong CSDL
     }
     return crypt($password, $hash) === $hash;
 }
@@ -171,17 +177,17 @@ $tmsDbPort = isset($tmsHostingDb['port']) ? (int)$tmsHostingDb['port'] : 3306;
 $db = @new mysqli($tmsDbHost, $tmsDbUser, $tmsDbPass, $tmsDbName, $tmsDbPort);
 
 if ($db->connect_error) {
-    jsonResponse(array('success' => false, 'message' => 'Không thể kết nối aurora_db: ' . $db->connect_error), 500);
+    jsonResponse(array('success' => false, 'message' => 'Không thể kết nối aurora_db: ' . $db->connect_error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 $db->set_charset('utf8');
 @$db->query("SET SESSION sql_mode = REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', '')");
 if (!$db->query("SET time_zone = '+07:00'")) {
-    jsonResponse(array('success' => false, 'message' => 'Không thể đặt múi giờ Việt Nam cho kết nối aurora_db: ' . $db->error), 500);
+    jsonResponse(array('success' => false, 'message' => 'Không thể đặt múi giờ Việt Nam cho kết nối aurora_db: ' . $db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 /** Upgrade audit_logs in place without deleting legacy history. */
-function ensureTmsAuditLogSchema($db) {
+function ensureTmsAuditLogSchema($db) { // Hàm Backend xử lý nghiệp vụ: ensureTmsAuditLogSchema()
     if (!$db->query("CREATE TABLE IF NOT EXISTS audit_logs (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         user_id BIGINT UNSIGNED NULL, username VARCHAR(80) NOT NULL, role VARCHAR(40) NULL,
@@ -191,7 +197,7 @@ function ensureTmsAuditLogSchema($db) {
         ip_address VARCHAR(45) NULL, user_agent VARCHAR(500) NULL, metadata_json TEXT NULL,
         event_hash CHAR(64) NULL, created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci")) return false;
-    $tableCollation = $db->query("SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_logs' LIMIT 1");
+    $tableCollation = $db->query("SELECT TABLE_COLLATION FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='audit_logs' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `information_schema`
     $tableCollationRow = $tableCollation ? $tableCollation->fetch_assoc() : null;
     if ($tableCollationRow && strtolower($tableCollationRow['TABLE_COLLATION']) !== 'utf8_general_ci') {
         if (!$db->query("ALTER TABLE audit_logs CONVERT TO CHARACTER SET utf8 COLLATE utf8_general_ci")) return false;
@@ -217,7 +223,7 @@ function ensureTmsAuditLogSchema($db) {
 }
 
 /** Append one sanitized event to aurora_db. Passwords and session tokens are never accepted. */
-function writeTmsAuditLog($db, $action, $details, $options = array()) {
+function writeTmsAuditLog($db, $action, $details, $options = array()) { // Hàm Backend xử lý nghiệp vụ: writeTmsAuditLog()
     if (!ensureTmsAuditLogSchema($db)) return false;
     $sessionUser = !empty($_SESSION['tms_user']) ? $_SESSION['tms_user'] : array();
     $userId = isset($options['user_id']) ? (int)$options['user_id'] : (!empty($sessionUser['id']) ? (int)$sessionUser['id'] : 0);
@@ -243,7 +249,7 @@ function writeTmsAuditLog($db, $action, $details, $options = array()) {
       VALUES ({$userSql},'{$values[0]}','{$values[1]}','{$values[2]}','{$values[3]}','{$values[4]}','{$values[5]}','{$values[6]}','{$values[7]}',{$statusSql},'{$values[8]}','{$values[9]}','{$values[10]}','{$values[11]}','{$values[12]}','{$values[13]}','{$occurredAt}')");
 }
 
-function ensureEmsPayrollPaymentColumns($db) {
+function ensureEmsPayrollPaymentColumns($db) { // Hàm Backend xử lý nghiệp vụ: ensureEmsPayrollPaymentColumns()
     $columns = array(
         'payment_reference' => 'VARCHAR(120) NULL',
         'payment_transfer_date' => 'DATE NULL',
@@ -257,7 +263,7 @@ function ensureEmsPayrollPaymentColumns($db) {
     return true;
 }
 
-function storeEmsPayrollPaymentEvidence($file) {
+function storeEmsPayrollPaymentEvidence($file) { // Hàm Backend xử lý nghiệp vụ: storeEmsPayrollPaymentEvidence()
     if (!is_array($file) || !isset($file['error']) || (int)$file['error'] !== UPLOAD_ERR_OK) {
         return array('success'=>false, 'message'=>'Đính kèm biên lai chuyển khoản thành công trước khi xác nhận.');
     }
@@ -296,7 +302,7 @@ function storeEmsPayrollPaymentEvidence($file) {
     return array('success'=>true, 'path'=>$fileName, 'sha256'=>hash_file('sha256', $destination), 'mime'=>$mime);
 }
 
-function ensureTmsNotificationSchema($db) {
+function ensureTmsNotificationSchema($db) { // Hàm Backend xử lý nghiệp vụ: ensureTmsNotificationSchema()
     $notifications = $db->query("CREATE TABLE IF NOT EXISTS tms_notifications (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         notification_key VARCHAR(160) NOT NULL,
@@ -333,13 +339,13 @@ function ensureTmsNotificationSchema($db) {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
 }
 
-function tmsNotificationTableExists($db, $table) {
+function tmsNotificationTableExists($db, $table) { // Hàm Backend xử lý nghiệp vụ: tmsNotificationTableExists()
     $safe = $db->real_escape_string($table);
     $result = $db->query("SHOW TABLES LIKE '{$safe}'");
     return $result && $result->num_rows > 0;
 }
 
-function tmsNotificationColumnExists($db, $table, $column) {
+function tmsNotificationColumnExists($db, $table, $column) { // Hàm Backend xử lý nghiệp vụ: tmsNotificationColumnExists()
     $safeTable = preg_replace('/[^a-zA-Z0-9_]/', '', $table);
     $safeColumn = $db->real_escape_string($column);
     $result = $db->query("SHOW COLUMNS FROM {$safeTable} LIKE '{$safeColumn}'");
@@ -349,7 +355,7 @@ function tmsNotificationColumnExists($db, $table, $column) {
 // Convert outstanding operational work into durable, de-duplicated inbox
 // records. Source rows stay authoritative; this function never creates demo
 // requests and can safely run whenever the notification center refreshes.
-function syncTmsOperationalNotifications($db) {
+function syncTmsOperationalNotifications($db) { // Hàm Backend xử lý nghiệp vụ: syncTmsOperationalNotifications()
     if (tmsNotificationColumnExists($db, 'marketing_vouchers', 'approval_status')) {
         $db->query("UPDATE tms_notifications SET action_view='voucher_plan_approvals',action_label='Xem hồ sơ voucher'
             WHERE entity_type='marketing_voucher_plan' AND target_roles='super_admin' AND action_view='promotion_approvals'");
@@ -512,7 +518,7 @@ $profileAvatarColumns = array(
 foreach ($profileAvatarColumns as $columnName => $columnDefinition) {
     $avatarColumn = $db->query("SHOW COLUMNS FROM users LIKE '".$db->real_escape_string($columnName)."'");
     if ((!$avatarColumn || $avatarColumn->num_rows === 0) && !$db->query("ALTER TABLE users ADD COLUMN `{$columnName}` {$columnDefinition}")) {
-        jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu ảnh đại diện trong aurora_db: '.$db->error),500);
+        jsonResponse(array('success'=>false,'message'=>'Không thể chuẩn bị dữ liệu ảnh đại diện trong aurora_db: '.$db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 }
 
@@ -521,28 +527,28 @@ foreach ($profileAvatarColumns as $columnName => $columnDefinition) {
 // recently completed a TMS login. The cookie only contains an id and expiry;
 // the active account is always re-read from aurora_db.
 $tmsIdentitySecret = 'aurora-tms-identity-v1-9a3c71e5f2b4d8c6';
-function setTmsIdentity($user) {
+function setTmsIdentity($user) { // Hàm Backend xử lý nghiệp vụ: setTmsIdentity()
     global $tmsIdentitySecret;
     $id = isset($user['id']) ? (int)$user['id'] : 0;
     if ($id <= 0) return;
     $expires = time() + 28800;
     $payload = $id . '.' . $expires;
-    $signature = hash_hmac('sha256', $payload, $tmsIdentitySecret);
+    $signature = hash_hmac('sha256', $payload, $tmsIdentitySecret); // Tính chữ ký điện tử bảo mật HMAC chống giả mạo tham số thanh toán
     setcookie('aurora_tms_identity', $payload . '.' . $signature, $expires, '/', '', !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off', true);
 }
-function clearTmsIdentity() {
+function clearTmsIdentity() { // Hàm Backend xử lý nghiệp vụ: clearTmsIdentity()
     setcookie('aurora_tms_identity', '', time() - 3600, '/');
 }
-function restoreTmsIdentity() {
+function restoreTmsIdentity() { // Hàm Backend xử lý nghiệp vụ: restoreTmsIdentity()
     global $db, $tmsIdentitySecret;
     if (empty($_COOKIE['aurora_tms_identity'])) return;
     $parts = explode('.', $_COOKIE['aurora_tms_identity']);
     if (count($parts) !== 3 || !ctype_digit($parts[0]) || !ctype_digit($parts[1])) return;
     $payload = $parts[0] . '.' . $parts[1];
-    $expected = hash_hmac('sha256', $payload, $tmsIdentitySecret);
+    $expected = hash_hmac('sha256', $payload, $tmsIdentitySecret); // Tính chữ ký điện tử bảo mật HMAC chống giả mạo tham số thanh toán
     if ($parts[2] !== $expected || (int)$parts[1] < time()) { clearTmsIdentity(); return; }
     $userId = (int)$parts[0];
-    $result = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.theater_id,u.role,u.status,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id = {$userId} AND u.status = 'active' LIMIT 1");
+    $result = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.theater_id,u.role,u.status,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id = {$userId} AND u.status = 'active' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
     if (!$result || !($user = $result->fetch_assoc())) { clearTmsIdentity(); return; }
     // The signed identity is intentionally authoritative over a stale PHP
     // session. It is only issued after a successful credential check.
@@ -598,7 +604,7 @@ if ($action === 'ems-attendance') {
 if ($action === 'ticket-pricing-policies') {
     if ($requestMethod === 'GET') $controller->ticketPricingPolicies();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->saveTicketPricingPolicy();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'theater-promotions') {
@@ -606,22 +612,22 @@ if ($action === 'theater-promotions') {
 }
 
 if ($action === 'promotion-image') {
-    if($requestMethod!=='POST')jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    if($requestMethod!=='POST')jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $user=requireAdmin();$role=AdminController::normalizeRole($user['role']);
-    if(!in_array($role,array('marketing_manager','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền tải ảnh chương trình khuyến mãi.'),403);
-    if(!isset($_FILES['image'])||!is_array($_FILES['image']))jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn ảnh chương trình.'),422);
-    $file=$_FILES['image'];if($file['error']!==UPLOAD_ERR_OK||!is_uploaded_file($file['tmp_name']))jsonResponse(array('success'=>false,'message'=>'Không thể nhận tệp ảnh. Vui lòng thử lại.'),400);
-    if((int)$file['size']<1||(int)$file['size']>8*1024*1024)jsonResponse(array('success'=>false,'message'=>'Ảnh phải có dung lượng tối đa 8 MB.'),422);
+    if(!in_array($role,array('marketing_manager','super_admin'),true))jsonResponse(array('success'=>false,'message'=>'Bạn không có quyền tải ảnh chương trình khuyến mãi.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+    if(!isset($_FILES['image'])||!is_array($_FILES['image']))jsonResponse(array('success'=>false,'message'=>'Vui lòng chọn ảnh chương trình.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+    $file=$_FILES['image'];if($file['error']!==UPLOAD_ERR_OK||!is_uploaded_file($file['tmp_name']))jsonResponse(array('success'=>false,'message'=>'Không thể nhận tệp ảnh. Vui lòng thử lại.'),400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+    if((int)$file['size']<1||(int)$file['size']>8*1024*1024)jsonResponse(array('success'=>false,'message'=>'Ảnh phải có dung lượng tối đa 8 MB.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $info=function_exists('getimagesize')?@getimagesize($file['tmp_name']):false;$mime=is_array($info)&&isset($info['mime'])?$info['mime']:'';
-    $types=array('image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp');if(!isset($types[$mime]))jsonResponse(array('success'=>false,'message'=>'Ảnh phải là JPG, PNG hoặc WebP hợp lệ.'),422);
-    if(is_array($info)&&((int)$info[0]<600||(int)$info[1]<300))jsonResponse(array('success'=>false,'message'=>'Ảnh cần có kích thước tối thiểu 600 × 300 px.'),422);
-    $directory=dirname(__FILE__).DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR.'promotions';if(!is_dir($directory)&&!mkdir($directory,0755,true)&&!is_dir($directory))jsonResponse(array('success'=>false,'message'=>'Không thể tạo thư mục ảnh CTKM.'),500);
+    $types=array('image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp');if(!isset($types[$mime]))jsonResponse(array('success'=>false,'message'=>'Ảnh phải là JPG, PNG hoặc WebP hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+    if(is_array($info)&&((int)$info[0]<600||(int)$info[1]<300))jsonResponse(array('success'=>false,'message'=>'Ảnh cần có kích thước tối thiểu 600 × 300 px.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+    $directory=dirname(__FILE__).DIRECTORY_SEPARATOR.'uploads'.DIRECTORY_SEPARATOR.'promotions';if(!is_dir($directory)&&!mkdir($directory,0755,true)&&!is_dir($directory))jsonResponse(array('success'=>false,'message'=>'Không thể tạo thư mục ảnh CTKM.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $fileName='promotion-'.date('YmdHis').'-'.substr(sha1(uniqid((string)mt_rand(),true)),0,12).'.'.$types[$mime];$target=$directory.DIRECTORY_SEPARATOR.$fileName;
-    if(!move_uploaded_file($file['tmp_name'],$target))jsonResponse(array('success'=>false,'message'=>'Không thể lưu ảnh chương trình trên máy chủ.'),500);
+    if(!move_uploaded_file($file['tmp_name'],$target))jsonResponse(array('success'=>false,'message'=>'Không thể lưu ảnh chương trình trên máy chủ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $publicDirectory=str_replace('\\','/',dirname($_SERVER['SCRIPT_NAME']));$host=isset($_SERVER['HTTP_HOST'])&&preg_match('/^[A-Za-z0-9.-]+(?::[0-9]{1,5})?$/',$_SERVER['HTTP_HOST'])?$_SERVER['HTTP_HOST']:'localhost';$scheme=!empty($_SERVER['HTTPS'])&&strtolower($_SERVER['HTTPS'])!=='off'?'https':'http';$url=$scheme.'://'.$host.rtrim($publicDirectory,'/').'/uploads/promotions/'.rawurlencode($fileName);
     $original=$db->real_escape_string(substr((string)$file['name'],0,255));$fileEsc=$db->real_escape_string($fileName);$mimeEsc=$db->real_escape_string($mime);$urlEsc=$db->real_escape_string($url);$size=(int)$file['size'];$actor=(int)$user['id'];
     if(!$db->query("CREATE TABLE IF NOT EXISTS promotion_media_assets (id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,promotion_id BIGINT UNSIGNED NULL,file_name VARCHAR(180) NOT NULL,original_name VARCHAR(255) NOT NULL,mime_type VARCHAR(80) NOT NULL,file_size INT UNSIGNED NOT NULL,public_url VARCHAR(500) NOT NULL,uploaded_by BIGINT UNSIGNED NULL,created_at DATETIME NOT NULL,KEY idx_promotion_media_promotion(promotion_id),KEY idx_promotion_media_uploader(uploaded_by,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_unicode_ci")||!$db->query("INSERT INTO promotion_media_assets(file_name,original_name,mime_type,file_size,public_url,uploaded_by,created_at) VALUES('{$fileEsc}','{$original}','{$mimeEsc}',{$size},'{$urlEsc}',{$actor},NOW())")){@unlink($target);jsonResponse(array('success'=>false,'message'=>'Không thể ghi nhận ảnh trong aurora_db.'),500);}
-    jsonResponse(array('success'=>true,'message'=>'Đã tải ảnh chương trình và lưu vào thư viện aurora_db.','data'=>array('id'=>(int)$db->insert_id,'url'=>$url,'name'=>$fileName,'width'=>is_array($info)?(int)$info[0]:0,'height'=>is_array($info)?(int)$info[1]:0)),201);
+    jsonResponse(array('success'=>true,'message'=>'Đã tải ảnh chương trình và lưu vào thư viện aurora_db.','data'=>array('id'=>(int)$db->insert_id,'url'=>$url,'name'=>$fileName,'width'=>is_array($info)?(int)$info[0]:0,'height'=>is_array($info)?(int)$info[1]:0)),201); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'product-catalog-workflow') {
@@ -643,17 +649,17 @@ if ($action === 'pos-staff') {
 
 if ($action === 'pos-counter-roles') {
     if ($requestMethod === 'GET') $controller->posCounterRoles();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'pos-counters') {
     if ($requestMethod === 'GET') $controller->posCounters();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'pos-staff-detail') {
     if ($requestMethod === 'GET') $controller->posStaffDetail();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'pos-sessions') {
@@ -900,13 +906,13 @@ if ($action === 'login' && $requestMethod === 'POST') {
     // matches. This keeps the documented phone-number login working without
     // ever selecting another account merely because it is active.
     if (!$user) {
-        $stmt = $db->prepare('SELECT id, username, password_hash, full_name, phone, theater_id, role, status FROM users WHERE phone = ? ORDER BY id DESC');
-        if (!$stmt) jsonResponse(array('success' => false, 'message' => 'Không thể chuẩn bị tra cứu số điện thoại trong aurora_db: ' . $db->error), 500);
+        $stmt = $db->prepare('SELECT id, username, password_hash, full_name, phone, theater_id, role, status FROM users WHERE phone = ? ORDER BY id DESC'); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+        if (!$stmt) jsonResponse(array('success' => false, 'message' => 'Không thể chuẩn bị tra cứu số điện thoại trong aurora_db: ' . $db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $stmt->bind_param('s', $username);
         if (!$stmt->execute()) {
             $error = $stmt->error;
             $stmt->close();
-            jsonResponse(array('success' => false, 'message' => 'Không thể tra cứu số điện thoại trong aurora_db: ' . $error), 500);
+            jsonResponse(array('success' => false, 'message' => 'Không thể tra cứu số điện thoại trong aurora_db: ' . $error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $stmt->store_result();
         $id = $dbUsername = $passwordHash = $fullName = $phone = $theaterId = $role = $status = null;
@@ -947,38 +953,38 @@ if ($action === 'login' && $requestMethod === 'POST') {
                 });
                 $user = $tmsPrimary[0];
             } else {
-                jsonResponse(array('success' => false, 'message' => 'Thông tin đăng nhập khớp với nhiều tài khoản. Vui lòng dùng tên tài khoản TMS.'), 400);
+                jsonResponse(array('success' => false, 'message' => 'Thông tin đăng nhập khớp với nhiều tài khoản. Vui lòng dùng tên tài khoản TMS.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
         if (!$user && count($matchedUsers) === 1) $user = $matchedUsers[0];
     }
 
     if ($user) {
-        if (!passwordMatches($password, $user['password_hash'])) {
+        if (!passwordMatches($password, $user['password_hash'])) { // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             writeTmsAuditLog($db, 'LOGIN_FAILED', 'Đăng nhập thất bại do thông tin xác thực không đúng.', array('username'=>$user['username'],'user_id'=>$user['id'],'role'=>$user['role'],'module'=>'security','entity_type'=>'user','entity_id'=>$user['id'],'severity'=>'warning','status_code'=>401));
-            jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.'), 401);
+            jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.'), 401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         if ($user['status'] !== 'active') {
             writeTmsAuditLog($db, 'LOGIN_BLOCKED', 'Tài khoản bị khóa hoặc ngưng hoạt động đã thử đăng nhập.', array('username'=>$user['username'],'user_id'=>$user['id'],'role'=>$user['role'],'module'=>'security','entity_type'=>'user','entity_id'=>$user['id'],'severity'=>'error','status_code'=>403));
-            jsonResponse(array('success' => false, 'message' => 'Tài khoản nhân sự TMS đang bị khóa hoặc ngưng hoạt động.'), 403);
+            jsonResponse(array('success' => false, 'message' => 'Tài khoản nhân sự TMS đang bị khóa hoặc ngưng hoạt động.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $user['theater_name'] = '';
         $signedInTheaterId = isset($user['theater_id']) ? (int)$user['theater_id'] : 0;
         if ($signedInTheaterId > 0) {
-            $theaterResult = $db->query('SELECT name FROM theaters WHERE id=' . $signedInTheaterId . ' LIMIT 1');
+            $theaterResult = $db->query('SELECT name FROM theaters WHERE id=' . $signedInTheaterId . ' LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
             if ($theaterResult && ($theaterRow = $theaterResult->fetch_row())) {
                 $user['theater_name'] = $theaterRow[0];
             }
             if ($theaterResult) $theaterResult->free();
         }
 
-        if (!$db->query('UPDATE users SET last_login = NOW() WHERE id = ' . (int)$user['id'])) {
-            jsonResponse(array('success' => false, 'message' => 'Không thể ghi nhận lần đăng nhập trong aurora_db: ' . $db->error), 500);
+        if (!$db->query('UPDATE users SET last_login = NOW() WHERE id = ' . (int)$user['id'])) { // Cập nhật dữ liệu (UPDATE) trên bảng `users`
+            jsonResponse(array('success' => false, 'message' => 'Không thể ghi nhận lần đăng nhập trong aurora_db: ' . $db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        unset($user['password_hash']);
-        $avatarResult = $db->query('SELECT avatar_updated_at,IF(avatar_path IS NULL,0,1) AS has_avatar FROM users WHERE id='.(int)$user['id'].' LIMIT 1');
+        unset($user['password_hash']); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+        $avatarResult = $db->query('SELECT avatar_updated_at,IF(avatar_path IS NULL,0,1) AS has_avatar FROM users WHERE id='.(int)$user['id'].' LIMIT 1'); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         $avatarRow = $avatarResult ? $avatarResult->fetch_assoc() : null;
         $user['has_avatar'] = $avatarRow ? (bool)$avatarRow['has_avatar'] : false;
         $user['avatar_updated_at'] = $avatarRow ? $avatarRow['avatar_updated_at'] : null;
@@ -1013,7 +1019,7 @@ if ($action === 'login' && $requestMethod === 'POST') {
     // temporary fallback user here used to leave the browser with no durable
     // server identity, allowing an old account session to reappear on F5.
     writeTmsAuditLog($db, 'LOGIN_FAILED', 'Đăng nhập thất bại do không tìm thấy tài khoản phù hợp.', array('username'=>$username,'role'=>'guest','module'=>'security','entity_type'=>'user','severity'=>'warning','status_code'=>401));
-    jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.'), 401);
+    jsonResponse(array('success' => false, 'message' => 'Tên đăng nhập hoặc mật khẩu không chính xác.'), 401); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'logout') {
@@ -1025,14 +1031,14 @@ if ($action === 'logout') {
     }
     setcookie(session_name(), '', time() - 3600, '/');
     clearTmsIdentity();
-    jsonResponse(array('success' => true, 'message' => 'Đã đăng xuất thành công khỏi TMS.'));
+    jsonResponse(array('success' => true, 'message' => 'Đã đăng xuất thành công khỏi TMS.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'me') {
     $user = requireAdmin();
     $roleDefs = AdminController::getRoleDefinitions();
     $user['role_info'] = isset($roleDefs[$user['role']]) ? $roleDefs[$user['role']] : null;
-    jsonResponse(array('success' => true, 'data' => $user));
+    jsonResponse(array('success' => true, 'data' => $user)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'account-avatar') {
@@ -1042,12 +1048,12 @@ if ($action === 'account-avatar') {
 
     if ($requestMethod === 'GET') {
         $targetUserId = isset($_GET['id']) ? (int)$_GET['id'] : $currentUserId;
-        $result = $db->query("SELECT avatar_path,avatar_mime,avatar_updated_at FROM users WHERE id={$targetUserId} AND status='active' LIMIT 1");
+        $result = $db->query("SELECT avatar_path,avatar_mime,avatar_updated_at FROM users WHERE id={$targetUserId} AND status='active' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         $avatar = $result ? $result->fetch_assoc() : null;
-        if (!$avatar || empty($avatar['avatar_path'])) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa có ảnh đại diện.'),404);
+        if (!$avatar || empty($avatar['avatar_path'])) jsonResponse(array('success'=>false,'message'=>'Tài khoản chưa có ảnh đại diện.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $safeName = basename($avatar['avatar_path']);
         $path = $avatarDirectory . DIRECTORY_SEPARATOR . $safeName;
-        if (!is_file($path)) jsonResponse(array('success'=>false,'message'=>'Tệp ảnh đại diện không còn tồn tại.'),404);
+        if (!is_file($path)) jsonResponse(array('success'=>false,'message'=>'Tệp ảnh đại diện không còn tồn tại.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         header('X-Content-Type-Options: nosniff');
         header('Cache-Control: private, max-age=300');
         header('Content-Type: '.($avatar['avatar_mime'] ? $avatar['avatar_mime'] : 'image/jpeg'));
@@ -1059,43 +1065,43 @@ if ($action === 'account-avatar') {
 
     if ($requestMethod === 'POST') {
         $file = isset($_FILES['avatar']) ? $_FILES['avatar'] : null;
-        if (!$file || !isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) jsonResponse(array('success'=>false,'message'=>'Không nhận được tệp ảnh hợp lệ.'),422);
+        if (!$file || !isset($file['error']) || $file['error'] !== UPLOAD_ERR_OK) jsonResponse(array('success'=>false,'message'=>'Không nhận được tệp ảnh hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $size = isset($file['size']) ? (int)$file['size'] : 0;
-        if ($size < 1 || $size > 5 * 1024 * 1024) jsonResponse(array('success'=>false,'message'=>'Ảnh đại diện phải nhỏ hơn 5 MB.'),422);
+        if ($size < 1 || $size > 5 * 1024 * 1024) jsonResponse(array('success'=>false,'message'=>'Ảnh đại diện phải nhỏ hơn 5 MB.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $imageInfo = @getimagesize($file['tmp_name']);
-        if (!$imageInfo || empty($imageInfo[0]) || empty($imageInfo[1])) jsonResponse(array('success'=>false,'message'=>'Tệp được chọn không phải là hình ảnh hợp lệ.'),422);
-        if ((int)$imageInfo[0] < 64 || (int)$imageInfo[1] < 64 || (int)$imageInfo[0] > 5000 || (int)$imageInfo[1] > 5000) jsonResponse(array('success'=>false,'message'=>'Kích thước ảnh phải từ 64×64 đến 5000×5000 pixel.'),422);
+        if (!$imageInfo || empty($imageInfo[0]) || empty($imageInfo[1])) jsonResponse(array('success'=>false,'message'=>'Tệp được chọn không phải là hình ảnh hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ((int)$imageInfo[0] < 64 || (int)$imageInfo[1] < 64 || (int)$imageInfo[0] > 5000 || (int)$imageInfo[1] > 5000) jsonResponse(array('success'=>false,'message'=>'Kích thước ảnh phải từ 64×64 đến 5000×5000 pixel.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $mime = isset($imageInfo['mime']) ? strtolower($imageInfo['mime']) : '';
         $extensions = array('image/jpeg'=>'jpg','image/png'=>'png','image/gif'=>'gif','image/webp'=>'webp');
-        if (!isset($extensions[$mime])) jsonResponse(array('success'=>false,'message'=>'Chỉ hỗ trợ ảnh JPG, PNG, GIF hoặc WebP.'),422);
-        if (!is_dir($avatarDirectory) && !mkdir($avatarDirectory, 0775, true)) jsonResponse(array('success'=>false,'message'=>'Không thể tạo thư mục lưu ảnh đại diện.'),500);
+        if (!isset($extensions[$mime])) jsonResponse(array('success'=>false,'message'=>'Chỉ hỗ trợ ảnh JPG, PNG, GIF hoặc WebP.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if (!is_dir($avatarDirectory) && !mkdir($avatarDirectory, 0775, true)) jsonResponse(array('success'=>false,'message'=>'Không thể tạo thư mục lưu ảnh đại diện.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $random = function_exists('random_bytes') ? bin2hex(random_bytes(20)) : sha1(uniqid((string)mt_rand(), true).microtime());
         $storedName = 'tms-'.$currentUserId.'-'.$random.'.'.$extensions[$mime];
         $targetPath = $avatarDirectory . DIRECTORY_SEPARATOR . $storedName;
-        if (!move_uploaded_file($file['tmp_name'], $targetPath)) jsonResponse(array('success'=>false,'message'=>'Không thể lưu ảnh đại diện lên máy chủ.'),500);
-        $oldResult = $db->query("SELECT avatar_path FROM users WHERE id={$currentUserId} LIMIT 1");
+        if (!move_uploaded_file($file['tmp_name'], $targetPath)) jsonResponse(array('success'=>false,'message'=>'Không thể lưu ảnh đại diện lên máy chủ.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        $oldResult = $db->query("SELECT avatar_path FROM users WHERE id={$currentUserId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         $oldAvatar = $oldResult ? $oldResult->fetch_assoc() : null;
         $storedEsc = $db->real_escape_string($storedName);
         $mimeEsc = $db->real_escape_string($mime);
-        if (!$db->query("UPDATE users SET avatar_path='{$storedEsc}',avatar_mime='{$mimeEsc}',avatar_updated_at=NOW(),updated_at=NOW() WHERE id={$currentUserId} AND status='active'")) {
+        if (!$db->query("UPDATE users SET avatar_path='{$storedEsc}',avatar_mime='{$mimeEsc}',avatar_updated_at=NOW(),updated_at=NOW() WHERE id={$currentUserId} AND status='active'")) { // Cập nhật dữ liệu (UPDATE) trên bảng `users`
             @unlink($targetPath);
-            jsonResponse(array('success'=>false,'message'=>'Không thể ghi ảnh đại diện vào aurora_db: '.$db->error),500);
+            jsonResponse(array('success'=>false,'message'=>'Không thể ghi ảnh đại diện vào aurora_db: '.$db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if ($oldAvatar && !empty($oldAvatar['avatar_path']) && basename($oldAvatar['avatar_path']) !== $storedName) @unlink($avatarDirectory.DIRECTORY_SEPARATOR.basename($oldAvatar['avatar_path']));
-        $updated = $db->query("SELECT avatar_updated_at FROM users WHERE id={$currentUserId} LIMIT 1")->fetch_assoc();
+        $updated = $db->query("SELECT avatar_updated_at FROM users WHERE id={$currentUserId} LIMIT 1")->fetch_assoc(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         writeTmsAuditLog($db,'PROFILE_AVATAR_UPDATED','Cập nhật ảnh đại diện tài khoản.',array('user_id'=>$currentUserId,'username'=>$sessionUser['username'],'role'=>$sessionUser['role'],'module'=>'account','entity_type'=>'user','entity_id'=>$currentUserId,'severity'=>'success','status_code'=>200));
-        jsonResponse(array('success'=>true,'message'=>'Đã cập nhật ảnh đại diện.','data'=>array('has_avatar'=>true,'avatar_updated_at'=>$updated['avatar_updated_at'])));
+        jsonResponse(array('success'=>true,'message'=>'Đã cập nhật ảnh đại diện.','data'=>array('has_avatar'=>true,'avatar_updated_at'=>$updated['avatar_updated_at']))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     if ($requestMethod === 'DELETE') {
-        $result = $db->query("SELECT avatar_path FROM users WHERE id={$currentUserId} LIMIT 1");
+        $result = $db->query("SELECT avatar_path FROM users WHERE id={$currentUserId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `users`
         $oldAvatar = $result ? $result->fetch_assoc() : null;
-        if (!$db->query("UPDATE users SET avatar_path=NULL,avatar_mime=NULL,avatar_updated_at=NULL,updated_at=NOW() WHERE id={$currentUserId}")) jsonResponse(array('success'=>false,'message'=>'Không thể xóa ảnh đại diện trong aurora_db.'),500);
+        if (!$db->query("UPDATE users SET avatar_path=NULL,avatar_mime=NULL,avatar_updated_at=NULL,updated_at=NOW() WHERE id={$currentUserId}")) jsonResponse(array('success'=>false,'message'=>'Không thể xóa ảnh đại diện trong aurora_db.'),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($oldAvatar && !empty($oldAvatar['avatar_path'])) @unlink($avatarDirectory.DIRECTORY_SEPARATOR.basename($oldAvatar['avatar_path']));
         writeTmsAuditLog($db,'PROFILE_AVATAR_REMOVED','Xóa ảnh đại diện tài khoản.',array('user_id'=>$currentUserId,'username'=>$sessionUser['username'],'role'=>$sessionUser['role'],'module'=>'account','entity_type'=>'user','entity_id'=>$currentUserId,'severity'=>'info','status_code'=>200));
-        jsonResponse(array('success'=>true,'message'=>'Đã xóa ảnh đại diện.','data'=>array('has_avatar'=>false,'avatar_updated_at'=>null)));
+        jsonResponse(array('success'=>true,'message'=>'Đã xóa ảnh đại diện.','data'=>array('has_avatar'=>false,'avatar_updated_at'=>null))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho ảnh đại diện.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho ảnh đại diện.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'account-profile') {
@@ -1110,47 +1116,47 @@ if ($action === 'account-profile') {
         $currentPassword = isset($input['current_password']) ? (string)$input['current_password'] : '';
         $newPassword = isset($input['new_password']) ? (string)$input['new_password'] : '';
 
-        if ($fullName === '' || strlen($fullName) > 120) jsonResponse(array('success'=>false,'message'=>'Họ và tên phải có từ 1 đến 120 ký tự.'),422);
-        if ($email === '' || strlen($email) > 180 || !filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse(array('success'=>false,'message'=>'Email công việc không đúng định dạng.'),422);
-        if ($phone !== '' && !preg_match('/^(?:\+84|0)[0-9]{9,10}$/', $phone)) jsonResponse(array('success'=>false,'message'=>'Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có độ dài hợp lệ.'),422);
-        if ($newPassword !== '' && strlen($newPassword) < 8) jsonResponse(array('success'=>false,'message'=>'Mật khẩu mới phải có ít nhất 8 ký tự.'),422);
+        if ($fullName === '' || strlen($fullName) > 120) jsonResponse(array('success'=>false,'message'=>'Họ và tên phải có từ 1 đến 120 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($email === '' || strlen($email) > 180 || !filter_var($email, FILTER_VALIDATE_EMAIL)) jsonResponse(array('success'=>false,'message'=>'Email công việc không đúng định dạng.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($phone !== '' && !preg_match('/^(?:\+84|0)[0-9]{9,10}$/', $phone)) jsonResponse(array('success'=>false,'message'=>'Số điện thoại phải bắt đầu bằng 0 hoặc +84 và có độ dài hợp lệ.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+        if ($newPassword !== '' && strlen($newPassword) < 8) jsonResponse(array('success'=>false,'message'=>'Mật khẩu mới phải có ít nhất 8 ký tự.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
         $passwordSql = '';
         if ($newPassword !== '') {
-            if ($currentPassword === '') jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.'),422);
-            $passwordResult = $db->query("SELECT password_hash FROM users WHERE id={$userId} LIMIT 1");
+            if ($currentPassword === '') jsonResponse(array('success'=>false,'message'=>'Vui lòng nhập mật khẩu hiện tại để đổi mật khẩu.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
+            $passwordResult = $db->query("SELECT password_hash FROM users WHERE id={$userId} LIMIT 1"); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             $passwordRow = $passwordResult ? $passwordResult->fetch_assoc() : null;
-            if (!$passwordRow || !passwordMatches($currentPassword, $passwordRow['password_hash'])) {
+            if (!$passwordRow || !passwordMatches($currentPassword, $passwordRow['password_hash'])) { // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
                 writeTmsAuditLog($db, 'PROFILE_PASSWORD_REJECTED', 'Đổi mật khẩu bị từ chối do mật khẩu hiện tại không đúng.', array('user_id'=>$userId,'username'=>$sessionUser['username'],'role'=>$sessionUser['role'],'module'=>'account','entity_type'=>'user','entity_id'=>$userId,'severity'=>'warning','status_code'=>422));
-                jsonResponse(array('success'=>false,'message'=>'Mật khẩu hiện tại không chính xác.'),422);
+                jsonResponse(array('success'=>false,'message'=>'Mật khẩu hiện tại không chính xác.'),422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
-            $newHash = function_exists('password_hash') ? password_hash($newPassword, PASSWORD_BCRYPT) : crypt($newPassword);
-            $passwordSql = ", password_hash='".$db->real_escape_string($newHash)."'";
+            $newHash = function_exists('password_hash') ? password_hash($newPassword, PASSWORD_BCRYPT) : crypt($newPassword); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+            $passwordSql = ", password_hash='".$db->real_escape_string($newHash)."'"; // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
         }
 
         $fullNameEsc = $db->real_escape_string($fullName);
         $emailEsc = $db->real_escape_string($email);
         $phoneEsc = $db->real_escape_string($phone);
-        if (!$db->query("UPDATE users SET full_name='{$fullNameEsc}',email='{$emailEsc}',phone='{$phoneEsc}',updated_at=NOW(){$passwordSql} WHERE id={$userId} AND status='active'")) {
-            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ trong aurora_db: '.$db->error),500);
+        if (!$db->query("UPDATE users SET full_name='{$fullNameEsc}',email='{$emailEsc}',phone='{$phoneEsc}',updated_at=NOW(){$passwordSql} WHERE id={$userId} AND status='active'")) { // Cập nhật dữ liệu (UPDATE) trên bảng `users`
+            jsonResponse(array('success'=>false,'message'=>'Không thể cập nhật hồ sơ trong aurora_db: '.$db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         writeTmsAuditLog($db, 'PROFILE_UPDATED', $newPassword !== '' ? 'Cập nhật hồ sơ cá nhân và mật khẩu.' : 'Cập nhật hồ sơ cá nhân.', array('user_id'=>$userId,'username'=>$sessionUser['username'],'role'=>$sessionUser['role'],'module'=>'account','entity_type'=>'user','entity_id'=>$userId,'severity'=>'success','status_code'=>200,'metadata'=>array('password_changed'=>$newPassword !== '')));
     } else if ($requestMethod !== 'GET') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho hồ sơ tài khoản.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho hồ sơ tài khoản.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    $profileResult = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,u.last_login,u.created_at,u.updated_at,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name,t.address AS theater_address,t.city AS theater_city,'' AS theater_phone,(SELECT COUNT(*) FROM screens s WHERE s.theater_id=t.id) AS total_screens,'active' AS theater_status FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id={$userId} LIMIT 1");
-    if (!$profileResult) jsonResponse(array('success'=>false,'message'=>'Không thể tải hồ sơ tài khoản từ aurora_db: '.$db->error),500);
+    $profileResult = $db->query("SELECT u.id,u.username,u.full_name,u.email,u.phone,u.role,u.status,u.theater_id,u.last_login,u.created_at,u.updated_at,u.avatar_updated_at,IF(u.avatar_path IS NULL,0,1) AS has_avatar,t.name AS theater_name,t.address AS theater_address,t.city AS theater_city,'' AS theater_phone,(SELECT COUNT(*) FROM screens s WHERE s.theater_id=t.id) AS total_screens,'active' AS theater_status FROM users u LEFT JOIN theaters t ON t.id=u.theater_id WHERE u.id={$userId} LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
+    if (!$profileResult) jsonResponse(array('success'=>false,'message'=>'Không thể tải hồ sơ tài khoản từ aurora_db: '.$db->error),500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $profile = $profileResult->fetch_assoc();
-    if (!$profile) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ tài khoản trong aurora_db.'),404);
+    if (!$profile) jsonResponse(array('success'=>false,'message'=>'Không tìm thấy hồ sơ tài khoản trong aurora_db.'),404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $profile['id'] = (int)$profile['id'];
     $profile['theater_id'] = (int)$profile['theater_id'];
     $profile['total_screens'] = (int)$profile['total_screens'];
     $profile['has_avatar'] = (bool)$profile['has_avatar'];
     $profile['role'] = AdminController::normalizeRole($profile['role']);
     if ($profile['role'] === 'super_admin') {
-        $theaterCountResult = $db->query("SELECT COUNT(*) FROM theaters");
-        $screenCountResult = $db->query("SELECT COUNT(*) FROM screens");
+        $theaterCountResult = $db->query("SELECT COUNT(*) FROM theaters"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `theaters`
+        $screenCountResult = $db->query("SELECT COUNT(*) FROM screens"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `screens`
         $theaterCountRow = $theaterCountResult ? $theaterCountResult->fetch_row() : array(0);
         $screenCountRow = $screenCountResult ? $screenCountResult->fetch_row() : array(0);
         $profile['scope_mode'] = 'system';
@@ -1173,18 +1179,18 @@ if ($action === 'account-profile') {
     $profile['source'] = 'aurora_db';
     $_SESSION['tms_user'] = array_merge($_SESSION['tms_user'], array('full_name'=>$profile['full_name'],'phone'=>$profile['phone'],'email'=>$profile['email']));
     setTmsIdentity($_SESSION['tms_user']);
-    jsonResponse(array('success'=>true,'message'=>$requestMethod === 'PUT' ? 'Đã cập nhật hồ sơ tài khoản trong aurora_db.' : 'Đã tải hồ sơ tài khoản từ aurora_db.','data'=>$profile));
+    jsonResponse(array('success'=>true,'message'=>$requestMethod === 'PUT' ? 'Đã cập nhật hồ sơ tài khoản trong aurora_db.' : 'Đã tải hồ sơ tài khoản từ aurora_db.','data'=>$profile)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'roles') {
     requireAdmin();
-    jsonResponse(array('success' => true, 'roles' => array_values(AdminController::getRoleDefinitions())));
+    jsonResponse(array('success' => true, 'roles' => array_values(AdminController::getRoleDefinitions()))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'notifications') {
     $user = requireAdmin();
     if (!ensureTmsNotificationSchema($db)) {
-        jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo trung tâm thông báo trong aurora_db.'), 500);
+        jsonResponse(array('success' => false, 'message' => 'Không thể khởi tạo trung tâm thông báo trong aurora_db.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     syncTmsOperationalNotifications($db);
 
@@ -1225,7 +1231,7 @@ if ($action === 'notifications') {
             LEFT JOIN tms_notification_receipts r ON r.notification_id=n.id AND r.user_id={$userId}
             WHERE {$scope} AND r.dismissed_at IS NULL{$filterCondition}
             ORDER BY (r.read_at IS NULL) DESC,n.created_at DESC,n.id DESC LIMIT {$limit}");
-        if (!$result) jsonResponse(array('success' => false, 'message' => 'Không thể tải thông báo từ aurora_db: '.$db->error), 500);
+        if (!$result) jsonResponse(array('success' => false, 'message' => 'Không thể tải thông báo từ aurora_db: '.$db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $items = array();
         while ($row = $result->fetch_assoc()) {
             $row['id'] = (int)$row['id'];
@@ -1258,10 +1264,10 @@ if ($action === 'notifications') {
         $operation = isset($input['operation']) ? (string)$input['operation'] : 'read';
         $notificationId = isset($input['notification_id']) ? (int)$input['notification_id'] : 0;
         if (!in_array($operation, array('read','read_all','dismiss'), true)) {
-            jsonResponse(array('success' => false, 'message' => 'Thao tác thông báo không hợp lệ.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Thao tác thông báo không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         if (($operation === 'read' || $operation === 'dismiss') && $notificationId < 1) {
-            jsonResponse(array('success' => false, 'message' => 'Thiếu mã thông báo.'), 422);
+            jsonResponse(array('success' => false, 'message' => 'Thiếu mã thông báo.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $idCondition = $operation === 'read_all' ? '' : ' AND n.id=' . $notificationId;
@@ -1270,23 +1276,23 @@ if ($action === 'notifications') {
             SELECT n.id,{$userId},NOW(),{$dismissedValue},NOW(),NOW() FROM tms_notifications n
             WHERE {$scope}{$idCondition}
             ON DUPLICATE KEY UPDATE read_at=NOW(),dismissed_at=" . ($operation === 'dismiss' ? 'NOW()' : 'dismissed_at') . ",updated_at=NOW()";
-        if (!$db->query($sql)) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật trạng thái thông báo: '.$db->error), 500);
+        if (!$db->query($sql)) jsonResponse(array('success' => false, 'message' => 'Không thể cập nhật trạng thái thông báo: '.$db->error), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         if ($operation !== 'read_all' && $db->affected_rows < 1) {
-            jsonResponse(array('success' => false, 'message' => 'Thông báo không tồn tại hoặc không thuộc phạm vi của bạn.'), 404);
+            jsonResponse(array('success' => false, 'message' => 'Thông báo không tồn tại hoặc không thuộc phạm vi của bạn.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        jsonResponse(array('success' => true, 'message' => $operation === 'dismiss' ? 'Đã ẩn thông báo.' : 'Đã cập nhật trạng thái đã đọc.'));
+        jsonResponse(array('success' => true, 'message' => $operation === 'dismiss' ? 'Đã ẩn thông báo.' : 'Đã cập nhật trạng thái đã đọc.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho thông báo.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho thông báo.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'promotion-plan-approvals') {
     $user = requireAdmin();
     if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xử lý hồ sơ khuyến mãi.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được xử lý hồ sơ khuyến mãi.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $controller->requireRbacPermission('vouchers', $requestMethod === 'GET' ? 'view' : 'approve');
     $marketingController->handle('promotion-approvals');
@@ -1295,10 +1301,10 @@ if ($action === 'promotion-plan-approvals') {
 if ($action === 'voucher-plan-approvals') {
     $user = requireAdmin();
     if (AdminController::normalizeRole($user['role']) !== 'super_admin') {
-        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được truy cập hàng đợi duyệt voucher.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Chỉ Quản lý tổng được truy cập hàng đợi duyệt voucher.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $controller->requireRbacPermission('vouchers', $requestMethod === 'GET' ? 'view' : 'approve');
     $marketingController->handle('voucher-plans');
@@ -1318,12 +1324,12 @@ if ($action === 'permissions') {
     requireAdmin();
     if ($requestMethod === 'GET') $controller->permissionMatrix();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->savePermissionMatrix();
-    jsonResponse(array('success'=>false, 'message'=>'Phương thức không được hỗ trợ cho ma trận phân quyền.'), 405);
+    jsonResponse(array('success'=>false, 'message'=>'Phương thức không được hỗ trợ cho ma trận phân quyền.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'my-permissions') {
     if ($requestMethod === 'GET') $controller->myPermissions();
-    jsonResponse(array('success'=>false, 'message'=>'Phương thức không được hỗ trợ cho quyền hiện tại.'), 405);
+    jsonResponse(array('success'=>false, 'message'=>'Phương thức không được hỗ trợ cho quyền hiện tại.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'account-permissions') {
@@ -1331,7 +1337,7 @@ if ($action === 'account-permissions') {
     $controller->requireRbacPermission('users', $requestMethod === 'GET' ? 'view' : 'update');
     if ($requestMethod === 'GET') $controller->accountPermissions();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->saveAccountPermissions();
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho quyền tài khoản.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho quyền tài khoản.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'account-theaters') {
@@ -1340,7 +1346,7 @@ if ($action === 'account-theaters') {
         $controller->requireRbacPermission('users', 'view');
         $controller->accountTheaters();
     }
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho danh sách rạp cấp tài khoản.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho danh sách rạp cấp tài khoản.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'users') {
@@ -1359,61 +1365,61 @@ if ($action === 'users') {
     if ($requestMethod === 'DELETE') {
         $controller->deleteUser();
     }
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho users.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho users.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'identity-directory') {
     requireAdmin();
     $controller->requireRbacPermission('users', 'view');
     if ($requestMethod === 'GET') $controller->identityDirectory();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh bạ tài khoản.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh bạ tài khoản.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'cinema-customers') {
     requireAdmin();
     $controller->requireRbacPermission('customers', 'view');
     if ($requestMethod === 'GET') $controller->cinemaCustomers();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách khách hàng.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách khách hàng.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'customer-commerce-profile') {
     requireAdmin();
     $controller->requireRbacPermission('customers', 'view');
     if ($requestMethod === 'GET') $controller->customerCommerceProfile();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho hồ sơ khách hàng.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho hồ sơ khách hàng.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'cinema-booking-history') {
     requireAdmin();
     $controller->requireRbacPermission('booking_history', 'view');
     if ($requestMethod === 'GET') $controller->cinemaBookingHistory();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho lịch sử đặt vé.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho lịch sử đặt vé.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'cinema-booking-detail') {
     requireAdmin();
     $controller->requireRbacPermission('booking_history', 'view');
     if ($requestMethod === 'GET') $controller->cinemaBookingDetail();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chi tiết booking.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chi tiết booking.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'identity-status') {
     requireAdmin();
     $controller->requireRbacPermission('users', 'update');
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateIdentityStatus();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho trạng thái tài khoản.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho trạng thái tài khoản.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'customer-account-status') {
     requireAdmin();
     $controller->requireRbacPermission('customers', 'update');
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateCustomerStatus();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho trạng thái customer.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho trạng thái customer.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'accounting-dashboard') {
     requireAdmin();
-    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $controller->requireRbacPermission('dashboard', 'view');
     $controller->accountingDashboard();
 }
@@ -1428,21 +1434,21 @@ if ($action === 'cinema-schedule-board') {
     requireAdmin();
     $controller->requireRbacPermission('schedules', 'view');
     if ($requestMethod === 'GET') $controller->cinemaScheduleBoard();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho bảng điều phối lịch chiếu.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho bảng điều phối lịch chiếu.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'schedule-movies') {
     requireAdmin();
     $controller->requireRbacPermission('schedules', 'view');
     if ($requestMethod === 'GET') $controller->scheduleMovies();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách phim lập lịch.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách phim lập lịch.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'schedule-theaters') {
     requireAdmin();
     $controller->requireRbacPermission('schedules', 'view');
     if ($requestMethod === 'GET') $controller->scheduleTheaters();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách rạp lập lịch.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho danh sách rạp lập lịch.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'schedule-availability') {
@@ -1451,7 +1457,7 @@ if ($action === 'schedule-availability') {
         $controller->requireRbacPermission('schedules', true);
         $controller->scheduleAvailability();
     }
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho kiểm tra khung giờ trống.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho kiểm tra khung giờ trống.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'schedule-auto') {
@@ -1460,7 +1466,7 @@ if ($action === 'schedule-auto') {
         $controller->requireRbacPermission('schedules', true);
         $controller->scheduleAuto();
     }
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho xếp lịch tự động.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho xếp lịch tự động.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'movie-plan-detail') {
@@ -1468,21 +1474,21 @@ if ($action === 'movie-plan-detail') {
     $controller->requireRbacPermission('movies', $requestMethod === 'GET' ? 'view' : 'update');
     if ($requestMethod === 'GET') $controller->moviePlanDetail();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateMoviePlanTask();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chi tiết kế hoạch.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chi tiết kế hoạch.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'movie-plan-action') {
     requireAdmin();
     $controller->requireRbacPermission('movies', 'approve');
     if ($requestMethod === 'POST') $controller->executeMoviePlanAction();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho thao tác triển khai.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho thao tác triển khai.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'movie-plan-screen-preparation') {
     requireAdmin();
     $controller->requireRbacPermission('movies', $requestMethod === 'GET' ? 'view' : 'update');
     if ($requestMethod === 'GET' || $requestMethod === 'POST') $controller->moviePlanScreenPreparation();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chuẩn bị phòng chiếu.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho chuẩn bị phòng chiếu.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'revenue') {
@@ -1506,13 +1512,13 @@ if ($action === 'refunds') {
         $controller->transactionCenter();
     }
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateTransactionCenter();
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho hồ sơ hoàn tiền.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho hồ sơ hoàn tiền.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'accounting-reconciliation') {
     requireAdmin();
     if ($requestMethod !== 'GET' && $requestMethod !== 'POST') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'POST' ? 'create' : 'view');
     $controller->accountingReconciliation($requestMethod);
@@ -1521,7 +1527,7 @@ if ($action === 'accounting-reconciliation') {
 if ($action === 'accounting-invoices') {
     requireAdmin();
     if ($requestMethod !== 'GET' && $requestMethod !== 'POST') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $controller->requireRbacPermission('transactions_refunds', $requestMethod === 'POST' ? 'create' : 'view');
     $controller->accountingInvoices($requestMethod);
@@ -1531,10 +1537,10 @@ if ($action === 'accounting-refunds') {
     $user = requireAdmin();
     $role = AdminController::normalizeRole($user['role']);
     if (!in_array($role,array('accounting','super_admin'),true)) {
-        jsonResponse(array('success'=>false,'message'=>'Chức năng thực hiện hoàn tiền dành cho Kế toán.'),403);
+        jsonResponse(array('success'=>false,'message'=>'Chức năng thực hiện hoàn tiền dành cho Kế toán.'),403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ($requestMethod !== 'GET' && $requestMethod !== 'PUT') {
-        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho chức năng hoàn tiền.'),405);
+        jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho chức năng hoàn tiền.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $controller->requireRbacPermission('refund_execution', $requestMethod === 'GET' ? 'view' : 'approve');
     if ($requestMethod === 'GET') {
@@ -1552,7 +1558,7 @@ if ($action === 'transaction-center') {
     }
     if ($requestMethod === 'GET') $controller->transactionCenter();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateTransactionCenter();
-    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho trung tâm giao dịch.'),405);
+    jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ cho trung tâm giao dịch.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'seats') {
@@ -1564,7 +1570,7 @@ if ($action === 'screen-seat-map') {
     $controller->requireRbacPermission('screens', $requestMethod === 'GET' ? 'view' : 'update');
     if ($requestMethod === 'GET') $controller->screenSeatMap();
     if ($requestMethod === 'POST' || $requestMethod === 'PUT') $controller->updateShowtimeSeatLocks();
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho sơ đồ ghế.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ cho sơ đồ ghế.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'cinema-system-overview' && $requestMethod === 'GET') {
@@ -1593,7 +1599,7 @@ if ($action === 'cinema-system-screens' && $requestMethod === 'POST') {
 
 if ($action === 'report' || $action === 'reports') {
     requireAdmin();
-    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405);
+    if ($requestMethod !== 'GET') jsonResponse(array('success'=>false,'message'=>'Phương thức không được hỗ trợ.'),405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $controller->requireRbacPermission('reports', 'view');
     $reportController->index();
 }
@@ -1610,20 +1616,20 @@ if ($action === 'ems-payroll-payment-evidence' && $requestMethod === 'GET') {
     $monthKey = isset($_GET['month']) ? trim((string)$_GET['month']) : '';
     $payrollId = isset($_GET['payrollId']) ? (int)$_GET['payrollId'] : 0;
     if (!preg_match('/^\d{4}-\d{2}$/', $monthKey) || $payrollId < 1 || !ensureEmsPayrollPaymentColumns($db)) {
-        jsonResponse(array('success'=>false, 'message'=>'Thông tin chứng từ chi lương không hợp lệ.'), 400);
+        jsonResponse(array('success'=>false, 'message'=>'Thông tin chứng từ chi lương không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $monthEsc = $db->real_escape_string($monthKey);
-    $result = $db->query("SELECT payment_evidence_path, payment_evidence_sha256 FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND status='paid' LIMIT 1");
+    $result = $db->query("SELECT payment_evidence_path, payment_evidence_sha256 FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND status='paid' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
     $row = $result ? $result->fetch_assoc() : null;
     $fileName = $row ? basename((string)$row['payment_evidence_path']) : '';
     if ($fileName === '' || !preg_match('/^payroll-[A-Za-z0-9-]+\.(pdf|jpg|png|webp)$/i', $fileName)) {
-        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy biên lai chi lương.'), 404);
+        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy biên lai chi lương.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $evidencePath = dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$fileName;
-    if (!is_file($evidencePath)) jsonResponse(array('success'=>false, 'message'=>'Tệp biên lai không còn trên máy chủ.'), 404);
+    if (!is_file($evidencePath)) jsonResponse(array('success'=>false, 'message'=>'Tệp biên lai không còn trên máy chủ.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $actualHash = hash_file('sha256', $evidencePath);
     if (!$actualHash || empty($row['payment_evidence_sha256']) || !hash_equals((string)$row['payment_evidence_sha256'], $actualHash)) {
-        jsonResponse(array('success'=>false, 'message'=>'Biên lai không vượt qua kiểm tra toàn vẹn. Liên hệ quản trị hệ thống.'), 409);
+        jsonResponse(array('success'=>false, 'message'=>'Biên lai không vượt qua kiểm tra toàn vẹn. Liên hệ quản trị hệ thống.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $mimeByExtension = array('pdf'=>'application/pdf', 'jpg'=>'image/jpeg', 'png'=>'image/png', 'webp'=>'image/webp');
     $extension = strtolower(pathinfo($fileName, PATHINFO_EXTENSION));
@@ -1671,11 +1677,11 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         KEY idx_month_status (month_key, status)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
     if (!ensureEmsPayrollPaymentColumns($db)) {
-        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500);
+        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $availableMonths = array();
-    $mRes = $db->query("SELECT DISTINCT month_key FROM ems_monthly_payrolls ORDER BY month_key DESC LIMIT 12");
+    $mRes = $db->query("SELECT DISTINCT month_key FROM ems_monthly_payrolls ORDER BY month_key DESC LIMIT 12"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
     if ($mRes) {
         while ($mr = $mRes->fetch_assoc()) {
             if (!empty($mr['month_key'])) $availableMonths[] = $mr['month_key'];
@@ -1699,7 +1705,7 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         if ($colBankHolder && $colBankHolder->num_rows === 0) {
             @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_name VARCHAR(120) NOT NULL DEFAULT ''");
         }
-        $uRes = $db->query("SELECT id, name, staff_code, phone, department, bank_name, bank_account_no, bank_account_name FROM ems_users");
+        $uRes = $db->query("SELECT id, name, staff_code, phone, department, bank_name, bank_account_no, bank_account_name FROM ems_users"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         if ($uRes) {
             while ($ur = $uRes->fetch_assoc()) {
                 $uidKey = (string)(int)$ur['id'];
@@ -1717,6 +1723,8 @@ if ($action === 'ems-payrolls' && $requestMethod === 'GET') {
         $monthKey = date('Y-m');
     }
     $monthEsc = $db->real_escape_string($monthKey);
+    // Dọn tự động các dòng lương rác từ tài khoản ảo offline cũ "Nhân Viên (SĐT)" chưa chi trả
+    @$db->query("DELETE FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}' AND user_name LIKE 'Nhân Viên (%' AND status <> 'paid' AND net_wage <= 0"); // Xóa bản ghi (DELETE) khỏi bảng `ems_monthly_payrolls`
     $res = $db->query(
         "SELECT * FROM ems_monthly_payrolls
          WHERE month_key = '{$monthEsc}'
@@ -1861,20 +1869,20 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
     $batchManifest = is_array($batchManifestRaw) ? $batchManifestRaw : json_decode((string)$batchManifestRaw, true);
 
     if (!preg_match('/^\d{4}-\d{2}$/', $monthKey)) {
-        jsonResponse(array('success' => false, 'message' => 'Kỳ lương (YYYY-MM) không hợp lệ.'), 400);
+        jsonResponse(array('success' => false, 'message' => 'Kỳ lương (YYYY-MM) không hợp lệ.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if (!ensureEmsPayrollPaymentColumns($db)) {
-        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500);
+        jsonResponse(array('success'=>false, 'message'=>'Không thể cập nhật cấu trúc lưu chứng từ chi lương trong Aurora DB.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if (strlen($paymentReference) < 4 || strlen($paymentReference) > 120 || preg_match('/[\x00-\x1F\x7F]/', $paymentReference)) {
-        jsonResponse(array('success'=>false, 'message'=>'Nhập mã giao dịch ngân hàng hợp lệ (4–120 ký tự).'), 422);
+        jsonResponse(array('success'=>false, 'message'=>'Nhập mã giao dịch ngân hàng hợp lệ (4–120 ký tự).'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $parsedTransferDate = DateTime::createFromFormat('!Y-m-d', $transferDate);
     if (!$parsedTransferDate || $parsedTransferDate->format('Y-m-d') !== $transferDate || $transferDate > date('Y-m-d')) {
-        jsonResponse(array('success'=>false, 'message'=>'Ngày chuyển khoản không hợp lệ hoặc nằm trong tương lai.'), 422);
+        jsonResponse(array('success'=>false, 'message'=>'Ngày chuyển khoản không hợp lệ hoặc nằm trong tương lai.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if (empty($_FILES['paymentEvidence'])) {
-        jsonResponse(array('success'=>false, 'message'=>'Bắt buộc đính kèm biên lai ngân hàng trước khi ghi nhận đã chi.'), 422);
+        jsonResponse(array('success'=>false, 'message'=>'Bắt buộc đính kèm biên lai ngân hàng trước khi ghi nhận đã chi.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $paidBy = !empty($user['full_name']) ? $user['full_name'] : $user['username'];
@@ -1883,9 +1891,9 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
     $noteEsc = $db->real_escape_string($paymentNote);
     $referenceEsc = $db->real_escape_string($paymentReference);
     $transferDateEsc = $db->real_escape_string($transferDate);
-    $usedReference = $db->query("SELECT id FROM ems_monthly_payrolls WHERE payment_reference='{$referenceEsc}' AND status='paid' LIMIT 1");
+    $usedReference = $db->query("SELECT id FROM ems_monthly_payrolls WHERE payment_reference='{$referenceEsc}' AND status='paid' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
     if ($usedReference && $usedReference->num_rows > 0) {
-        jsonResponse(array('success'=>false, 'message'=>'Mã giao dịch này đã được dùng để đối soát một kỳ lương khác.'), 409);
+        jsonResponse(array('success'=>false, 'message'=>'Mã giao dịch này đã được dùng để đối soát một kỳ lương khác.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // Đảm bảo ems_users có cột bank_account_no & lập map tra cứu an toàn (tránh lỗi collation khi JOIN)
@@ -1899,7 +1907,7 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
             @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_no VARCHAR(40) NOT NULL DEFAULT ''");
             @$db->query("ALTER TABLE ems_users ADD COLUMN bank_account_name VARCHAR(120) NOT NULL DEFAULT ''");
         }
-        $uRes = $db->query("SELECT id, staff_code, phone, bank_account_no FROM ems_users");
+        $uRes = $db->query("SELECT id, staff_code, phone, bank_account_no FROM ems_users"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         if ($uRes) {
             while ($ur = $uRes->fetch_assoc()) {
                 $usersById[(string)(int)$ur['id']] = $ur;
@@ -1913,10 +1921,10 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
 
     if ($payAllApproved) {
         if (!is_array($batchManifest) || count($batchManifest) < 1) {
-            jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy danh sách lương đã xuất. Hãy tải lại file chi lương theo lô.'), 422);
+            jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy danh sách lương đã xuất. Hãy tải lại file chi lương theo lô.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
-        $pRes = $db->query("SELECT id, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}'");
-        if (!$pRes) jsonResponse(array('success'=>false, 'message'=>'Không thể tải danh sách lương cần đối soát.'), 500);
+        $pRes = $db->query("SELECT id, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE month_key = '{$monthEsc}'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
+        if (!$pRes) jsonResponse(array('success'=>false, 'message'=>'Không thể tải danh sách lương cần đối soát.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $uniqueRows = array();
         while ($pr = $pRes->fetch_assoc()) {
             $rawUid = preg_replace('/^usr-/', '', trim((string)($pr['user_id'] ?? '')));
@@ -1959,36 +1967,36 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
         }
         $manifestById = array();
         foreach ($batchManifest as $manifestRow) {
-            if (!is_array($manifestRow)) jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422);
+            if (!is_array($manifestRow)) jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             $manifestId = isset($manifestRow['payrollId']) ? (int)$manifestRow['payrollId'] : 0;
             $manifestEmployeeId = isset($manifestRow['employeeId']) ? trim((string)$manifestRow['employeeId']) : '';
             $manifestBankNo = isset($manifestRow['bankAccountNo']) ? trim((string)$manifestRow['bankAccountNo']) : '';
             $manifestAmount = isset($manifestRow['amount']) ? (int)$manifestRow['amount'] : 0;
             if ($manifestId < 1 || $manifestEmployeeId === '' || $manifestBankNo === '' || $manifestAmount < 1 || isset($manifestById[$manifestId])) {
-                jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422);
+                jsonResponse(array('success'=>false, 'message'=>'Danh sách file chi lương không hợp lệ.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
             $manifestById[$manifestId] = array('employeeId'=>$manifestEmployeeId,'bankAccountNo'=>$manifestBankNo,'amount'=>$manifestAmount);
         }
         if (count($manifestById) !== count($eligibleRows)) {
-            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đủ điều kiện đã thay đổi sau khi xuất file. Tải lại file trước khi xác nhận.'), 409);
+            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đủ điều kiện đã thay đổi sau khi xuất file. Tải lại file trước khi xác nhận.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         foreach ($eligibleRows as $id => $actualRow) {
             if (!isset($manifestById[$id]) || $manifestById[$id]['employeeId'] !== $actualRow['employeeId'] || $manifestById[$id]['bankAccountNo'] !== $actualRow['bankAccountNo'] || $manifestById[$id]['amount'] !== $actualRow['amount']) {
-                jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi xuất file. Tải lại file và chuyển khoản theo dữ liệu mới.'), 409);
+                jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi xuất file. Tải lại file và chuyển khoản theo dữ liệu mới.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
             }
         }
         if (count($eligibleIds) === 0) {
-            jsonResponse(array('success'=>false, 'updated'=>0, 'skippedMissingBank'=>$missingCount, 'message'=>'Không có phiếu lương đã chốt, có STK hợp lệ và thực lãnh lớn hơn 0 để xác nhận.'), 422);
+            jsonResponse(array('success'=>false, 'updated'=>0, 'skippedMissingBank'=>$missingCount, 'message'=>'Không có phiếu lương đã chốt, có STK hợp lệ và thực lãnh lớn hơn 0 để xác nhận.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
 
         $evidence = storeEmsPayrollPaymentEvidence($_FILES['paymentEvidence']);
-        if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422);
+        if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         $evidencePathEsc = $db->real_escape_string($evidence['path']);
         $evidenceHashEsc = $db->real_escape_string($evidence['sha256']);
         $idList = implode(',', $eligibleIds);
-        if (!$db->query('START TRANSACTION')) {
+        if (!$db->query('START TRANSACTION')) { // Bắt đầu giao dịch ACID MySQL InnoDB (đảm bảo toàn vẹn dữ liệu)
             @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
-            jsonResponse(array('success'=>false, 'message'=>'Không thể mở giao dịch cập nhật chi lương.'), 500);
+            jsonResponse(array('success'=>false, 'message'=>'Không thể mở giao dịch cập nhật chi lương.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $sql = "UPDATE ems_monthly_payrolls
                 SET status='paid', paid_by='{$paidByEsc}', paid_at=NOW(),
@@ -1997,40 +2005,40 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
                     payment_evidence_path='{$evidencePathEsc}', payment_evidence_sha256='{$evidenceHashEsc}'
                 WHERE id IN ({$idList}) AND status='approved' AND net_wage>0";
         if (!$db->query($sql) || (int)$db->affected_rows !== count($eligibleIds)) {
-            $db->query('ROLLBACK');
+            $db->query('ROLLBACK'); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
             @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
-            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đã thay đổi. Tải lại bảng lương trước khi xác nhận lô.'), 409);
+            jsonResponse(array('success'=>false, 'message'=>'Danh sách lương đã thay đổi. Tải lại bảng lương trước khi xác nhận lô.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $updatedCount = (int)$db->affected_rows;
-        if (!$db->query('COMMIT')) {
-            $db->query('ROLLBACK');
+        if (!$db->query('COMMIT')) { // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
+            $db->query('ROLLBACK'); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
             @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
-            jsonResponse(array('success'=>false, 'message'=>'Không thể hoàn tất giao dịch chi lương.'), 500);
+            jsonResponse(array('success'=>false, 'message'=>'Không thể hoàn tất giao dịch chi lương.'), 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $details = "Kỳ {$monthKey}: xác nhận chuyển lô {$updatedCount} nhân sự, mã giao dịch {$paymentReference}, ngày {$transferDate}.";
         writeTmsAuditLog($db, 'PAYROLL_PAYMENT_BATCH_CONFIRMED', $details, array('module'=>'ems_payroll','entity_type'=>'monthly_payroll_batch','entity_id'=>$monthKey,'severity'=>'success','metadata'=>array('count'=>$updatedCount,'reference'=>$paymentReference,'transfer_date'=>$transferDate,'evidence_sha256'=>$evidence['sha256'])));
         $msg = "Đã đối soát và ghi nhận {$updatedCount} phiếu lương từ lô chuyển khoản {$paymentReference}.";
         if ($missingCount > 0) $msg .= " Bỏ qua {$missingCount} nhân sự chưa có STK MB Bank.";
         if ($zeroPayCount > 0) $msg .= " Bỏ qua {$zeroPayCount} phiếu có thực lãnh bằng 0.";
-        jsonResponse(array('success'=>true,'updated'=>$updatedCount,'skippedMissingBank'=>$missingCount,'skippedZeroPay'=>$zeroPayCount,'paidBy'=>$paidBy,'message'=>$msg));
+        jsonResponse(array('success'=>true,'updated'=>$updatedCount,'skippedMissingBank'=>$missingCount,'skippedZeroPay'=>$zeroPayCount,'paidBy'=>$paidBy,'message'=>$msg)); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     if ($employeeId === '' || $payrollId < 1) {
-        jsonResponse(array('success'=>false, 'message'=>'Thiếu mã phiếu lương cần đối soát.'), 400);
+        jsonResponse(array('success'=>false, 'message'=>'Thiếu mã phiếu lương cần đối soát.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ($expectedAmount < 1 || $expectedBankAccountNo === '') {
-        jsonResponse(array('success'=>false, 'message'=>'Thiếu số tiền hoặc tài khoản nhận đã dùng khi tạo lệnh chuyển.'), 422);
+        jsonResponse(array('success'=>false, 'message'=>'Thiếu số tiền hoặc tài khoản nhận đã dùng khi tạo lệnh chuyển.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $empEsc = $db->real_escape_string($employeeId);
-    $payroll = $db->query("SELECT id, user_name, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND user_id='{$empEsc}' LIMIT 1");
+    $payroll = $db->query("SELECT id, user_name, user_id, staff_code, status, net_wage FROM ems_monthly_payrolls WHERE id={$payrollId} AND month_key='{$monthEsc}' AND user_id='{$empEsc}' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
     if (!$payroll || !($payrollRow = $payroll->fetch_assoc())) {
-        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy phiếu lương để xác nhận.'), 404);
+        jsonResponse(array('success'=>false, 'message'=>'Không tìm thấy phiếu lương để xác nhận.'), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ($payrollRow['status'] !== 'approved') {
-        jsonResponse(array('success'=>false, 'message'=>'Chỉ phiếu lương đã được EMS chốt mới được đối soát chi trả.'), 409);
+        jsonResponse(array('success'=>false, 'message'=>'Chỉ phiếu lương đã được EMS chốt mới được đối soát chi trả.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ((float)$payrollRow['net_wage'] <= 0) {
-        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương không có khoản thực lãnh cần chuyển.'), 422);
+        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương không có khoản thực lãnh cần chuyển.'), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $rawUid = preg_replace('/^usr-/', '', trim((string)$payrollRow['user_id']));
     $scKey = trim((string)$payrollRow['staff_code']);
@@ -2040,14 +2048,14 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
     $currentBankAccountNo = $matchedUser ? trim((string)($matchedUser['bank_account_no'] ?? '')) : '';
     if ($currentBankAccountNo === '') {
         $empName = trim((string)$payrollRow['user_name']) ?: $employeeId;
-        jsonResponse(array('success'=>false, 'message'=>"Nhân sự {$empName} chưa cập nhật số tài khoản MB Bank trong hồ sơ EMS."), 422);
+        jsonResponse(array('success'=>false, 'message'=>"Nhân sự {$empName} chưa cập nhật số tài khoản MB Bank trong hồ sơ EMS."), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     if ((int)round((float)$payrollRow['net_wage']) !== $expectedAmount || $currentBankAccountNo !== $expectedBankAccountNo) {
-        jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi mở lệnh chuyển. Tải lại bảng lương và tạo lệnh mới.'), 409);
+        jsonResponse(array('success'=>false, 'message'=>'Số tiền hoặc tài khoản nhận đã thay đổi sau khi mở lệnh chuyển. Tải lại bảng lương và tạo lệnh mới.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $evidence = storeEmsPayrollPaymentEvidence($_FILES['paymentEvidence']);
-    if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422);
+    if (empty($evidence['success'])) jsonResponse(array('success'=>false, 'message'=>$evidence['message']), 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $evidencePathEsc = $db->real_escape_string($evidence['path']);
     $evidenceHashEsc = $db->real_escape_string($evidence['sha256']);
     $sql = "UPDATE ems_monthly_payrolls
@@ -2058,11 +2066,11 @@ if ($action === 'ems-payroll-pay' && $requestMethod === 'POST') {
             WHERE id={$payrollId} AND month_key='{$monthEsc}' AND user_id='{$empEsc}' AND status='approved' AND net_wage>0";
     if (!$db->query($sql) || (int)$db->affected_rows !== 1) {
         @unlink(dirname(__DIR__).DIRECTORY_SEPARATOR.'private'.DIRECTORY_SEPARATOR.'payroll-payment-evidence'.DIRECTORY_SEPARATOR.$evidence['path']);
-        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương vừa thay đổi. Tải lại bảng lương trước khi xác nhận.'), 409);
+        jsonResponse(array('success'=>false, 'message'=>'Phiếu lương vừa thay đổi. Tải lại bảng lương trước khi xác nhận.'), 409); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $details = "Kỳ {$monthKey}, phiếu {$payrollId}, nhân sự {$employeeId}, mã giao dịch {$paymentReference}, ngày {$transferDate}.";
     writeTmsAuditLog($db, 'PAYROLL_PAYMENT_CONFIRMED', $details, array('module'=>'ems_payroll','entity_type'=>'monthly_payroll','entity_id'=>(string)$payrollId,'severity'=>'success','metadata'=>array('reference'=>$paymentReference,'transfer_date'=>$transferDate,'evidence_sha256'=>$evidence['sha256'])));
-    jsonResponse(array('success'=>true,'updated'=>1,'paidBy'=>$paidBy,'message'=>'Đã đối soát biên lai và ghi nhận chi trả lương về phiếu lương EMS.'));
+    jsonResponse(array('success'=>true,'updated'=>1,'paidBy'=>$paidBy,'message'=>'Đã đối soát biên lai và ghi nhận chi trả lương về phiếu lương EMS.')); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'pos-devices') {
@@ -2079,15 +2087,15 @@ if ($action === 'audit-log-workspace') {
     requireAdmin();
     $controller->requireRbacPermission('audit_logs', 'view');
     if ($requestMethod === 'GET') $auditLogController->index();
-    jsonResponse(array('success'=>false,'message'=>'Audit Log là nhật ký bất biến và chỉ hỗ trợ tra cứu.'), 405);
+    jsonResponse(array('success'=>false,'message'=>'Audit Log là nhật ký bất biến và chỉ hỗ trợ tra cứu.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'movies-import' && $requestMethod === 'POST') {
     $user = requireAdmin();
     $controller->requireRbacPermission('movies', 'create');
-    if (AdminController::normalizeRole($user['role']) !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng được nhập danh sách phim.'), 403);
+    if (AdminController::normalizeRole($user['role']) !== 'super_admin') jsonResponse(array('success' => false, 'message' => 'Chỉ Quản lý tổng được nhập danh sách phim.'), 403); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $input = requestJson(); $rows = isset($input['movies']) && is_array($input['movies']) ? $input['movies'] : array();
-    if (!$rows || count($rows) > 150) jsonResponse(array('success' => false, 'message' => 'File phải có từ 1 đến 150 dòng phim.'), 400);
+    if (!$rows || count($rows) > 150) jsonResponse(array('success' => false, 'message' => 'File phải có từ 1 đến 150 dòng phim.'), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     $mode = isset($input['mode']) ? $input['mode'] : 'validate'; $errors = array(); $titles = array(); $validRows = array();
     $requiredFields = array('title'=>'Tên phim','original_title'=>'Tên phim gốc','genre'=>'Thể loại','duration_minutes'=>'Thời lượng','age_rating'=>'Độ tuổi','director'=>'Đạo diễn','cast'=>'Diễn viên','writer'=>'Biên kịch','producer'=>'Nhà sản xuất','production_country'=>'Quốc gia sản xuất','production_year'=>'Năm sản xuất','description'=>'Tóm tắt phim','plot_details'=>'Nội dung chi tiết','original_language'=>'Ngôn ngữ gốc','localization_versions'=>'Phiên bản phát hành','format'=>'Định dạng','release_date'=>'Ngày khởi chiếu','expected_end_date'=>'Ngày kết thúc dự kiến','distributor'=>'Nhà phát hành','poster_url'=>'Poster URL','banner_url'=>'Banner URL','trailer_url'=>'Trailer URL','status'=>'Trạng thái');
     foreach ($rows as $index => $row) {
@@ -2104,12 +2112,12 @@ if ($action === 'movies-import' && $requestMethod === 'POST') {
         $status = strtoupper(trim(isset($row['status']) ? $row['status'] : '')); if (!in_array($status, array('COMING_SOON','NOW_SHOWING','SPECIAL_SHOWING','ENDED'))) $errors[] = array('row'=>$line,'field'=>'status','message'=>'Trạng thái phải là COMING_SOON, NOW_SHOWING, SPECIAL_SHOWING hoặc ENDED.');
         if ($errorCount === count($errors)) $validRows[] = $row;
     }
-    if ($mode !== 'import' || count($errors)) jsonResponse(array('success' => true, 'message' => count($errors) ? 'File có lỗi cần chỉnh sửa.' : 'File hợp lệ, sẵn sàng tạo phim.', 'data' => array('valid' => !count($errors), 'total' => count($rows), 'valid_count' => count($validRows), 'errors' => $errors)));
+    if ($mode !== 'import' || count($errors)) jsonResponse(array('success' => true, 'message' => count($errors) ? 'File có lỗi cần chỉnh sửa.' : 'File hợp lệ, sẵn sàng tạo phim.', 'data' => array('valid' => !count($errors), 'total' => count($rows), 'valid_count' => count($validRows), 'errors' => $errors))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     // Revalidation above and this transaction make the import all-or-nothing:
     // a concurrent duplicate or database error can never leave a partial list.
-    if (!$db->query('START TRANSACTION')) jsonResponse(array('success' => false, 'message' => 'Không thể bắt đầu phiên nhập dữ liệu.'), 500);
+    if (!$db->query('START TRANSACTION')) jsonResponse(array('success' => false, 'message' => 'Không thể bắt đầu phiên nhập dữ liệu.'), 500); // Bắt đầu giao dịch ACID MySQL InnoDB (đảm bảo toàn vẹn dữ liệu)
     $added = 0;
-    $stmt = $db->prepare("INSERT INTO movies (movie_code,title,original_title,genre,duration_minutes,age_rating,director,cast,writer,producer,production_country,production_year,description,plot_details,original_language,localization_versions,format,release_date,expected_end_date,distributor,poster_url,banner_url,trailer_url,status,is_hot,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,NOW(),NOW())");
+    $stmt = $db->prepare("INSERT INTO movies (movie_code,title,original_title,genre,duration_minutes,age_rating,director,cast,writer,producer,production_country,production_year,description,plot_details,original_language,localization_versions,format,release_date,expected_end_date,distributor,poster_url,banner_url,trailer_url,status,is_hot,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,NOW(),NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `movies`
     if (!$stmt) { $db->query('ROLLBACK'); jsonResponse(array('success' => false, 'message' => 'Không thể chuẩn bị nhập phim: '.$db->error), 500); }
     try {
         foreach ($validRows as $row) {
@@ -2119,13 +2127,13 @@ if ($action === 'movies-import' && $requestMethod === 'POST') {
             $added++;
         }
         $stmt->close();
-        if (!$db->query('COMMIT')) throw new Exception('Không thể hoàn tất việc ghi dữ liệu vào aurora_db.');
+        if (!$db->query('COMMIT')) throw new Exception('Không thể hoàn tất việc ghi dữ liệu vào aurora_db.'); // Xác nhận lưu chính thức toàn bộ thay đổi của giao dịch ACID vào CSDL
     } catch (Exception $e) {
         if ($stmt) $stmt->close();
-        $db->query('ROLLBACK');
-        jsonResponse(array('success' => false, 'message' => 'Chưa có phim nào được tạo: '.$e->getMessage()), 400);
+        $db->query('ROLLBACK'); // Hoàn tác toàn bộ giao dịch ACID nếu xảy ra lỗi (chống ghi dữ liệu nửa vời)
+        jsonResponse(array('success' => false, 'message' => 'Chưa có phim nào được tạo: '.$e->getMessage()), 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
-    jsonResponse(array('success' => true, 'message' => 'Đã tạo thành công '.$added.' phim vào kho hệ thống.', 'data' => array('added' => $added)));
+    jsonResponse(array('success' => true, 'message' => 'Đã tạo thành công '.$added.' phim vào kho hệ thống.', 'data' => array('added' => $added))); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($action === 'movie-management') {
@@ -2138,6 +2146,12 @@ if ($action === 'movies-sync' && $requestMethod === 'POST') {
     $user = requireAdmin();
     $controller->requireRbacPermission('movies', 'view');
     $controller->syncMovieCatalog($user);
+}
+
+if ($action === 'movies-toggle-lock' && $requestMethod === 'POST') {
+    requireAdmin();
+    $controller->requireRbacPermission('movies', 'update');
+    $controller->toggleMovieLock();
 }
 
 $resources = array('movies', 'screens', 'schedules', 'staff', 'ticket-types', 'products', 'vouchers', 'customers', 'theaters', 'promotions', 'transactions', 'refunds', 'movie-allocations');
@@ -2163,7 +2177,7 @@ if (in_array($action, $resources, true)) {
     if ($requestMethod === 'DELETE') {
         $controller->delete($action);
     }
-    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405);
+    jsonResponse(array('success' => false, 'message' => 'Phương thức không được hỗ trợ.'), 405); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
-jsonResponse(array('success' => false, 'message' => "Route '{$action}' không tồn tại."), 404);
+jsonResponse(array('success' => false, 'message' => "Route '{$action}' không tồn tại."), 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị

@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { User } from '../types';
-import { Mail, Phone, Calendar, Shield, Award, Star, Camera, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Trash2, X, Sparkles, Upload, Image, Link as LinkIcon, Check, Lock, Key, Maximize2, Crop, ZoomIn, Landmark, CreditCard } from 'lucide-react';
-import { getCertificates, updateUser } from '../services/storage';
-import { fetchEmployees, updateEmployee } from '../services/apiClient';
-import { changePasswordApi } from '../services/authApi';
-import { getEnrolledFace, saveEnrolledFace, removeEnrolledFace, startWebcamStream, extractFaceFromVideo, FaceFeatures } from '../services/biometrics';
-import { formatDateDMY } from '../utils/dateUtils';
-import { AvatarCropperModal } from '../components/AvatarCropperModal';
-import { ImageLightboxModal } from '../components/ImageLightboxModal';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/ProfilePage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { Mail, Phone, Calendar, Shield, Award, Star, Camera, ShieldCheck, CheckCircle2, AlertTriangle, RefreshCw, Trash2, X, Sparkles, Upload, Image, Link as LinkIcon, Check, Lock, Key, Maximize2, Crop, ZoomIn, Landmark, CreditCard } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { getCertificates, updateUser } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchEmployees, updateEmployee } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { changePasswordApi } from '../services/authApi'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
+import { getEnrolledFace, saveEnrolledFace, removeEnrolledFace, startWebcamStream, extractFaceFromVideo, FaceFeatures } from '../services/biometrics'; // Nạp module/thành phần từ ../services/biometrics
+import { formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
+import { AvatarCropperModal } from '../components/AvatarCropperModal'; // Nạp module/thành phần từ ../components/AvatarCropperModal
+import { ImageLightboxModal } from '../components/ImageLightboxModal'; // Nạp module/thành phần từ ../components/ImageLightboxModal
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=300&auto=format&fit=crop&q=80',
@@ -26,32 +32,32 @@ interface ProfilePageProps {
 export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateUser }) => {
   const certs = getCertificates().filter(c => c.userId === currentUser.id);
   const [enrolledFace, setEnrolledFace] = useState<FaceFeatures | null>(null);
-  const [avatarUrl, setAvatarUrl] = useState<string>(currentUser.avatar);
+  const [avatarUrl, setAvatarUrl] = useState<string>(currentUser.avatar); // State lưu trạng thái "avatarUrl" hiển thị và cập nhật trên giao diện
 
   // Zoom Lightbox State (Xem ảnh phóng to)
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null); // State lưu trạng thái "lightboxUrl" hiển thị và cập nhật trên giao diện
 
   // Circular Avatar Cropper State (Cắt ảnh vừa tròn khung hình)
-  const [croppingImage, setCroppingImage] = useState<string | null>(null);
+  const [croppingImage, setCroppingImage] = useState<string | null>(null); // State lưu trạng thái "croppingImage" hiển thị và cập nhật trên giao diện
 
   // Face Enrollment Camera Modal State (Chỉ phục vụ Face ID hệ thống)
-  const [isFaceModalOpen, setIsFaceModalOpen] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
-  const [cameraError, setCameraError] = useState(false);
-  const [cameraErrorMessage, setCameraErrorMessage] = useState('');
-  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
-  const [capturedPreview, setCapturedPreview] = useState<string | null>(null);
+  const [isFaceModalOpen, setIsFaceModalOpen] = useState(false); // State lưu trạng thái "isFaceModalOpen" hiển thị và cập nhật trên giao diện
+  const [cameraReady, setCameraReady] = useState(false); // State lưu trạng thái "cameraReady" hiển thị và cập nhật trên giao diện
+  const [cameraError, setCameraError] = useState(false); // State lưu trạng thái "cameraError" hiển thị và cập nhật trên giao diện
+  const [cameraErrorMessage, setCameraErrorMessage] = useState(''); // State lưu trạng thái "cameraErrorMessage" hiển thị và cập nhật trên giao diện
+  const [toast, setToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null); // State lưu trạng thái "toast" hiển thị và cập nhật trên giao diện
+  const [capturedPreview, setCapturedPreview] = useState<string | null>(null); // State lưu trạng thái "capturedPreview" hiển thị và cập nhật trên giao diện
 
   // Profile Avatar Modal State (Đổi ảnh hồ sơ theo ý thích)
-  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false);
-  const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false);
-  const [customAvatarUrl, setCustomAvatarUrl] = useState('');
-  const [avatarPreview, setAvatarPreview] = useState(currentUser.avatar);
+  const [isAvatarModalOpen, setIsAvatarModalOpen] = useState(false); // State lưu trạng thái "isAvatarModalOpen" hiển thị và cập nhật trên giao diện
+  const [isAvatarMenuOpen, setIsAvatarMenuOpen] = useState(false); // State lưu trạng thái "isAvatarMenuOpen" hiển thị và cập nhật trên giao diện
+  const [customAvatarUrl, setCustomAvatarUrl] = useState(''); // State lưu trạng thái "customAvatarUrl" hiển thị và cập nhật trên giao diện
+  const [avatarPreview, setAvatarPreview] = useState(currentUser.avatar); // State lưu trạng thái "avatarPreview" hiển thị và cập nhật trên giao diện
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const handleClickOutside = (e: MouseEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleClickOutside
       if (avatarMenuRef.current && !avatarMenuRef.current.contains(e.target as Node)) {
         setIsAvatarMenuOpen(false);
       }
@@ -68,31 +74,31 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
   const mediaStreamRef = useRef<MediaStream | null>(null);
 
   // Change Password State
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [passLoading, setPassLoading] = useState(false);
-  const [passErrorMsg, setPassErrorMsg] = useState('');
-  const [passSuccessMsg, setPassSuccessMsg] = useState('');
+  const [currentPassword, setCurrentPassword] = useState(''); // State lưu trạng thái "currentPassword" hiển thị và cập nhật trên giao diện
+  const [newPassword, setNewPassword] = useState(''); // State lưu trạng thái "newPassword" hiển thị và cập nhật trên giao diện
+  const [confirmPassword, setConfirmPassword] = useState(''); // State lưu trạng thái "confirmPassword" hiển thị và cập nhật trên giao diện
+  const [passLoading, setPassLoading] = useState(false); // State lưu trạng thái "passLoading" hiển thị và cập nhật trên giao diện
+  const [passErrorMsg, setPassErrorMsg] = useState(''); // State lưu trạng thái "passErrorMsg" hiển thị và cập nhật trên giao diện
+  const [passSuccessMsg, setPassSuccessMsg] = useState(''); // State lưu trạng thái "passSuccessMsg" hiển thị và cập nhật trên giao diện
 
   // Mandatory Company Payroll Bank Account (MB Bank)
   const MANDATORY_BANK_NAME = 'MB Bank';
-  const [bankAccountNo, setBankAccountNo] = useState<string>(currentUser.bankAccountNo || '');
-  const [bankAccountName, setBankAccountName] = useState<string>(
+  const [bankAccountNo, setBankAccountNo] = useState<string>(currentUser.bankAccountNo || ''); // State lưu trạng thái "bankAccountNo" hiển thị và cập nhật trên giao diện
+  const [bankAccountName, setBankAccountName] = useState<string>( // State lưu trạng thái "bankAccountName" hiển thị và cập nhật trên giao diện
     currentUser.bankAccountName || currentUser.name.toUpperCase()
   );
-  const [bankSaving, setBankSaving] = useState(false);
-  const [bankError, setBankError] = useState('');
-  const [bankSuccess, setBankSuccess] = useState('');
-  const [savedBankAccountNo, setSavedBankAccountNo] = useState<string>(currentUser.bankAccountNo || '');
+  const [bankSaving, setBankSaving] = useState(false); // State lưu trạng thái "bankSaving" hiển thị và cập nhật trên giao diện
+  const [bankError, setBankError] = useState(''); // State lưu trạng thái "bankError" hiển thị và cập nhật trên giao diện
+  const [bankSuccess, setBankSuccess] = useState(''); // State lưu trạng thái "bankSuccess" hiển thị và cập nhật trên giao diện
+  const [savedBankAccountNo, setSavedBankAccountNo] = useState<string>(currentUser.bankAccountNo || ''); // State lưu trạng thái "savedBankAccountNo" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setBankAccountNo(currentUser.bankAccountNo || '');
     setSavedBankAccountNo(currentUser.bankAccountNo || '');
     setBankAccountName(currentUser.bankAccountName || currentUser.name.toUpperCase());
   }, [currentUser.id, currentUser.bankAccountNo, currentUser.bankAccountName, currentUser.name]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetchEmployees().then(list => {
       if (!active) return;
@@ -115,7 +121,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     return () => { active = false; };
   }, [currentUser.id]);
 
-  const handleSaveBankAccount = async (e: React.FormEvent) => {
+  const handleSaveBankAccount = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveBankAccount
     e.preventDefault();
     setBankError('');
     setBankSuccess('');
@@ -158,7 +164,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const handleChangePassword = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleChangePassword
     e.preventDefault();
     setPassErrorMsg('');
     setPassSuccessMsg('');
@@ -199,12 +205,12 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     }
   };
 
-  const showNotification = (message: string, type: 'success' | 'info' | 'error' = 'success') => {
+  const showNotification = (message: string, type: 'success' | 'info' | 'error' = 'success') => { // Hàm xử lý sự kiện / nghiệp vụ: showNotification
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (currentUser?.id) {
       setEnrolledFace(getEnrolledFace(currentUser.id));
       setAvatarUrl(currentUser.avatar);
@@ -212,10 +218,10 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     }
   }, [currentUser.id, currentUser.avatar]);
 
-  const [activeCameraName, setActiveCameraName] = useState<string>('');
+  const [activeCameraName, setActiveCameraName] = useState<string>(''); // State lưu trạng thái "activeCameraName" hiển thị và cập nhật trên giao diện
 
   // Handle Camera initialization inside Profile modal
-  const initCamera = async () => {
+  const initCamera = async () => { // Hàm xử lý sự kiện / nghiệp vụ: initCamera
     setCameraError(false);
     setCameraReady(false);
     setCameraErrorMessage('');
@@ -236,7 +242,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     }
   };
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (isFaceModalOpen) {
       setCapturedPreview(null);
       initCamera();
@@ -256,7 +262,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     };
   }, [isFaceModalOpen]);
 
-  const handleSaveAvatar = (newAvatar: string) => {
+  const handleSaveAvatar = (newAvatar: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSaveAvatar
     if (!newAvatar.trim()) return;
     setAvatarUrl(newAvatar);
     setAvatarPreview(newAvatar);
@@ -309,13 +315,13 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
     e.target.value = '';
   };
 
-  const handleCroppedAvatarSave = (croppedDataUrl: string) => {
+  const handleCroppedAvatarSave = (croppedDataUrl: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCroppedAvatarSave
     handleSaveAvatar(croppedDataUrl);
     setCroppingImage(null);
   };
 
   // Capture and save face to Face ID biometric system (Hiển thị ảnh vừa chụp lên modal)
-  const handleCaptureAndSaveFace = async () => {
+  const handleCaptureAndSaveFace = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handleCaptureAndSaveFace
     const video = videoRef.current;
     if (!video || !cameraReady) {
       alert('Camera chưa sẵn sàng!');
@@ -338,7 +344,7 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({ currentUser, onUpdateU
   };
 
   // Remove face
-  const handleRemoveFace = () => {
+  const handleRemoveFace = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRemoveFace
     if (window.confirm('Bạn có chắc chắn muốn xóa dữ liệu Face ID này?')) {
       removeEnrolledFace(currentUser.id);
       setEnrolledFace(null);

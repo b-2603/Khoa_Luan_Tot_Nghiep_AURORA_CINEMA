@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { User } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/MonthlyPlannerPanel.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import {
   fetchAvailabilitiesApi,
   fetchSwapRequestsApi,
@@ -61,17 +67,17 @@ const SHIFT_STYLE: Record<string, string> = {
 };
 
 export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff, onPublished }) => {
-  const [month, setMonth] = useState<string>(() => shiftMonth(getMonthKey(new Date()), 1));
+  const [month, setMonth] = useState<string>(() => shiftMonth(getMonthKey(new Date()), 1)); // State lưu trạng thái "month" hiển thị và cập nhật trên giao diện
   const [draft, setDraft] = useState<MonthlyDraft | null>(() => getMonthlyDraft(shiftMonth(getMonthKey(new Date()), 1)));
-  const [message, setMessage] = useState<string>('');
-  const [onlyProblems, setOnlyProblems] = useState(false);
-  const [isPublishing, setIsPublishing] = useState(false);
-  const [syncTick, setSyncTick] = useState(0);
-  const [replacementChoice, setReplacementChoice] = useState<Record<string, string>>({});
+  const [message, setMessage] = useState<string>(''); // State lưu trạng thái "message" hiển thị và cập nhật trên giao diện
+  const [onlyProblems, setOnlyProblems] = useState(false); // State lưu trạng thái "onlyProblems" hiển thị và cập nhật trên giao diện
+  const [isPublishing, setIsPublishing] = useState(false); // State lưu trạng thái "isPublishing" hiển thị và cập nhật trên giao diện
+  const [syncTick, setSyncTick] = useState(0); // State lưu trạng thái "syncTick" hiển thị và cập nhật trên giao diện
+  const [replacementChoice, setReplacementChoice] = useState<Record<string, string>>({}); // State lưu trạng thái "replacementChoice" hiển thị và cập nhật trên giao diện
   const [capConfig, setCapConfig] = useState<ShiftCapacityConfig>(() => getShiftCapacityConfig());
-  const [addingCell, setAddingCell] = useState<string | null>(null);
+  const [addingCell, setAddingCell] = useState<string | null>(null); // State lưu trạng thái "addingCell" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     Promise.all([fetchAvailabilitiesApi(), fetchSwapRequestsApi()]).then(([avList, swapList]) => {
       if (!active) return;
@@ -84,7 +90,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     };
   }, [month]);
 
-  const changeMonth = (delta: number) => {
+  const changeMonth = (delta: number) => { // Hàm xử lý sự kiện / nghiệp vụ: changeMonth
     const next = shiftMonth(month, delta);
     setMonth(next);
     setDraft(getMonthlyDraft(next));
@@ -111,7 +117,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     0
   );
 
-  const updateCapacity = (shiftId: string, field: 'weekday' | 'weekend', val: number) => {
+  const updateCapacity = (shiftId: string, field: 'weekday' | 'weekend', val: number) => { // Hàm xử lý sự kiện / nghiệp vụ: updateCapacity
     const safeVal = Math.max(0, Math.min(20, val));
     const next: ShiftCapacityConfig = {
       ...capConfig,
@@ -133,7 +139,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     }
   };
 
-  const handleManualAddToDraft = (date: string, shiftId: string, userId: string) => {
+  const handleManualAddToDraft = (date: string, shiftId: string, userId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleManualAddToDraft
     if (!draft || !userId) return;
     const u = staff.find(s => s.id === userId);
     const def = SHIFT_DEFS.find(s => s.id === shiftId);
@@ -172,7 +178,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     setAddingCell(null);
   };
 
-  const handleManualRemoveFromDraft = (date: string, shiftId: string, userName: string) => {
+  const handleManualRemoveFromDraft = (date: string, shiftId: string, userName: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleManualRemoveFromDraft
     if (!draft) return;
     const nextSchedules = draft.schedules.filter(
       s => !(s.date === date && s.shiftId === shiftId && s.userName === userName)
@@ -186,7 +192,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     setDraft(nextDraft);
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleGenerate
     const result = generateMonthlyPlan(month, staff, capConfig);
     saveMonthlyDraft(result);
     setDraft(result);
@@ -197,7 +203,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     );
   };
 
-  const handlePublish = async () => {
+  const handlePublish = async () => { // Hàm xử lý sự kiện / nghiệp vụ: handlePublish
     if (!draft || isPublishing) return;
     const ok = window.confirm(
       `Xuất bản lịch ${monthLabel(month)}? Lịch hiện có của các ngày từ hôm nay trở đi trong tháng này sẽ được thay bằng bản nháp.`
@@ -221,7 +227,7 @@ export const MonthlyPlannerPanel: React.FC<MonthlyPlannerPanelProps> = ({ staff,
     }
   };
 
-  const handleAssignReplacement = async (req: SwapRequest) => {
+  const handleAssignReplacement = async (req: SwapRequest) => { // Hàm xử lý sự kiện / nghiệp vụ: handleAssignReplacement
     const chosenId = replacementChoice[req.id];
     const replacement = staff.find(u => u.id === chosenId);
     if (!replacement) {

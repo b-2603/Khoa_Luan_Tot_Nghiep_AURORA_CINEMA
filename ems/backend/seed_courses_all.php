@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/seed_courses_all.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 // d:/EMS_AURORA/backend/seed_courses_all.php
 $pdo = new PDO('mysql:host=127.0.0.1;port=3306;dbname=aurora_db;charset=utf8mb4', 'root', '', [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -26,9 +32,9 @@ foreach ($courses as $c) {
 
 // Update quizzes foreign keys to match course ids 1..8
 for ($i = 1; $i <= 8; $i++) {
-    $pdo->prepare("UPDATE quizzes SET course_id = ? WHERE id = ?")->execute([$i, $i]);
+    $pdo->prepare("UPDATE quizzes SET course_id = ? WHERE id = ?")->execute([$i, $i]); // Cập nhật dữ liệu (UPDATE) trên bảng `quizzes`
 }
 
 echo "Courses and Quizzes synchronized 1-to-1 in MySQL!\n";
-$cnt = $pdo->query("SELECT count(*) FROM courses")->fetchColumn();
+$cnt = $pdo->query("SELECT count(*) FROM courses")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `courses`
 echo "Total courses in DB: $cnt\n";

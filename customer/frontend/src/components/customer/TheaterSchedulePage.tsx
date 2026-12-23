@@ -1,5 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { CUSTOMER_API_URL } from '../../lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: customer/frontend/src/components/customer/TheaterSchedulePage.tsx
+ * - Thuộc: Phân hệ Customer Website (Đặt vé trực tuyến, VietQR–SePay, VNPAY & Aurora AI) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: showtimes, movies, cinemas, theaters, screens, seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useEffect, useMemo, useRef, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CUSTOMER_API_URL } from '../../lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import {
   AlertCircle, CalendarDays, CheckCircle2, ChevronRight, Clock3, Film,
   MapPin, RefreshCw, Search, Sparkles, Ticket, Users,
@@ -16,7 +22,7 @@ type Props = {
   onBook: (movie: any, showtime: any) => void;
 };
 
-function getVietnamToday() {
+function getVietnamToday() { // Hàm xử lý nghiệp vụ: getVietnamToday
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date());
@@ -24,7 +30,7 @@ function getVietnamToday() {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function nextSevenDays(today: string, locale: string) {
+function nextSevenDays(today: string, locale: string) { // Hàm xử lý nghiệp vụ: nextSevenDays
   const start = new Date(`${today}T00:00:00+07:00`);
   return Array.from({ length: 7 }, (_, index) => {
     const value = new Date(start.getTime() + index * 86400000);
@@ -40,44 +46,44 @@ function nextSevenDays(today: string, locale: string) {
   });
 }
 
-function formatDate(value: string, locale: string) {
+function formatDate(value: string, locale: string) { // Hàm xử lý nghiệp vụ: formatDate
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Asia/Ho_Chi_Minh',
   }).format(new Date(`${value}T00:00:00+07:00`));
 }
 
-function timeOf(value: string) {
+function timeOf(value: string) { // Hàm xử lý nghiệp vụ: timeOf
   return String(value || '').slice(11, 16);
 }
 
-function ratingClass(value: unknown) {
+function ratingClass(value: unknown) { // Hàm xử lý nghiệp vụ: ratingClass
   return `rating-${String(value || 'P').toLowerCase()}`;
 }
 
-function mediaUrl(value: unknown) {
+function mediaUrl(value: unknown) { // Hàm xử lý nghiệp vụ: mediaUrl
   const raw = value ? String(value).trim() : '';
   if (!raw) return '';
   try { return encodeURI(decodeURI(raw)); }
   catch { return encodeURI(raw); }
 }
 
-export default function TheaterSchedulePage({ theaters, movies, selectedTheaterId, language = 'vi', onSelectTheater, onBook }: Props) {
+export default function TheaterSchedulePage({ theaters, movies, selectedTheaterId, language = 'vi', onSelectTheater, onBook }: Props) { // Hàm xử lý nghiệp vụ: TheaterSchedulePage
   const locale = language === 'en' ? 'en-GB' : 'vi-VN';
   const t = (vi: string, en: string) => language === 'en' ? en : vi;
-  const [today, setToday] = useState(getVietnamToday);
-  const dates = useMemo(() => nextSevenDays(today, locale), [today, locale]);
-  const [date, setDate] = useState(getVietnamToday);
-  const [showtimes, setShowtimes] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [refreshTick, setRefreshTick] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [serverTime, setServerTime] = useState('');
-  const lastRequestKeyRef = useRef('');
+  const [today, setToday] = useState(getVietnamToday); // State lưu trạng thái "today" hiển thị và cập nhật trên giao diện
+  const dates = useMemo(() => nextSevenDays(today, locale), [today, locale]); // Tính toán và ghi nhớ (cache) dữ liệu "dates" để tối ưu tốc độ render
+  const [date, setDate] = useState(getVietnamToday); // State lưu trạng thái "date" hiển thị và cập nhật trên giao diện
+  const [showtimes, setShowtimes] = useState<any[]>([]); // State lưu trạng thái "showtimes" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [error, setError] = useState(''); // State lưu trạng thái "error" hiển thị và cập nhật trên giao diện
+  const [refreshTick, setRefreshTick] = useState(0); // State lưu trạng thái "refreshTick" hiển thị và cập nhật trên giao diện
+  const [searchQuery, setSearchQuery] = useState(''); // State lưu trạng thái "searchQuery" hiển thị và cập nhật trên giao diện
+  const [serverTime, setServerTime] = useState(''); // State lưu trạng thái "serverTime" hiển thị và cập nhật trên giao diện
+  const lastRequestKeyRef = useRef(''); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "lastRequestKeyRef" không gây render lại
   const theater = theaters.find(item => Number(item.id) === Number(selectedTheaterId)) || theaters[0];
 
-  useEffect(() => {
-    const synchronize = () => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const synchronize = () => { // Hàm xử lý sự kiện / nghiệp vụ: synchronize
       const currentToday = getVietnamToday();
       setToday(previous => previous === currentToday ? previous : currentToday);
       setRefreshTick(value => value + 1);
@@ -93,11 +99,11 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
     };
   }, []);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     setDate(current => dates.some(item => item.key === current) ? current : today);
   }, [dates, today]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!theater?.id || !date) return;
     const controller = new AbortController();
     const requestKey = `${theater.id}:${date}`;
@@ -119,7 +125,7 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
     return () => controller.abort();
   }, [theater?.id, date, refreshTick, language]);
 
-  const scheduledMovies = useMemo(() => {
+  const scheduledMovies = useMemo(() => { // Tính toán và ghi nhớ (cache) dữ liệu "scheduledMovies" để tối ưu tốc độ render
     const keyword = searchQuery.trim().toLocaleLowerCase(locale);
     const catalog = new Map(movies.map(movie => [Number(movie.id), movie]));
     const synchronized = new Map<number, any>();
@@ -147,7 +153,7 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
   const totalSeatsLeft = showtimes.reduce((total, showtime) => total + Number(showtime.seats_left || 0), 0);
   const nextShowtime = showtimes[0];
 
-  function recordEvent(eventType: string, showtimeId = 0, selectedDate = date, theaterId = Number(theater?.id || 0)) {
+  function recordEvent(eventType: string, showtimeId = 0, selectedDate = date, theaterId = Number(theater?.id || 0)) { // Hàm xử lý nghiệp vụ: recordEvent
     if (!theaterId || !selectedDate) return;
     fetch(`${API_URL}?action=theater_schedule_event`, {
       method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
@@ -155,17 +161,17 @@ export default function TheaterSchedulePage({ theaters, movies, selectedTheaterI
     }).catch(() => {});
   }
 
-  function chooseTheater(item: any) {
+  function chooseTheater(item: any) { // Hàm xử lý nghiệp vụ: chooseTheater
     onSelectTheater(item);
     recordEvent('SELECT_THEATER', 0, date, Number(item.id));
   }
 
-  function chooseDate(value: string) {
+  function chooseDate(value: string) { // Hàm xử lý nghiệp vụ: chooseDate
     setDate(value);
     recordEvent('SELECT_DATE', 0, value);
   }
 
-  function chooseShowtime(movie: any, showtime: any) {
+  function chooseShowtime(movie: any, showtime: any) { // Hàm xử lý nghiệp vụ: chooseShowtime
     recordEvent('SELECT_SHOWTIME', Number(showtime.id));
     onBook(movie, showtime);
   }

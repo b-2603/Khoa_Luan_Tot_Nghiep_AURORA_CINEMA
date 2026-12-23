@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/migrate_cinema_ai.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: bookings, booking_seats, showtimes, movies, rooms, seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 /**
  * Migration & Seeder for Cinema AI Architecture (Aurora Cinemas EMS)
  * Creates Cinema DB tables + AI Tables + Seeds realistic data
@@ -190,7 +196,7 @@ $pdo->exec($tablesSql);
 echo "[1/4] Created Cinema DB + AI Tables successfully.\n";
 
 // 2. SEED PHIM (MOVIES)
-$movieCount = $pdo->query("SELECT COUNT(*) FROM movies")->fetchColumn();
+$movieCount = $pdo->query("SELECT COUNT(*) FROM movies")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
 if ($movieCount == 0) {
     $movies = [
         [
@@ -285,7 +291,7 @@ if ($movieCount == 0) {
         ]
     ];
 
-    $stmt = $pdo->prepare("INSERT INTO movies (title, original_title, description, genre, duration, age_rating, release_date, director, cast, language, country, poster_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO movies (title, original_title, description, genre, duration, age_rating, release_date, director, cast, language, country, poster_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `movies`
     foreach ($movies as $m) {
         $stmt->execute([
             $m['title'], $m['original_title'], $m['description'], $m['genre'],
@@ -297,7 +303,7 @@ if ($movieCount == 0) {
 }
 
 // 3. SEED ROOMS & SEATS
-$roomCount = $pdo->query("SELECT COUNT(*) FROM rooms")->fetchColumn();
+$roomCount = $pdo->query("SELECT COUNT(*) FROM rooms")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `rooms`
 if ($roomCount == 0) {
     $rooms = [
         ['P01', 'Phòng Chiếu 1 (Standard 2D)', 90],
@@ -306,8 +312,8 @@ if ($roomCount == 0) {
         ['P04', 'Phòng Chiếu 4 (4DX Motion & Effects)', 60],
         ['P05', 'Phòng Chiếu 5 (Dolby Atmos Cinema)', 105]
     ];
-    $stmtRoom = $pdo->prepare("INSERT INTO rooms (name, type, capacity, status) VALUES (?, ?, ?, 'active')");
-    $stmtSeat = $pdo->prepare("INSERT INTO seats (room_id, row, number, seat_type, status) VALUES (?, ?, ?, ?, 'active')");
+    $stmtRoom = $pdo->prepare("INSERT INTO rooms (name, type, capacity, status) VALUES (?, ?, ?, 'active')"); // Thêm bản ghi mới (INSERT) vào bảng `rooms`
+    $stmtSeat = $pdo->prepare("INSERT INTO seats (room_id, row, number, seat_type, status) VALUES (?, ?, ?, ?, 'active')"); // Thêm bản ghi mới (INSERT) vào bảng `seats`
 
     foreach ($rooms as $r) {
         $stmtRoom->execute([$r[0], $r[1], $r[2]]);
@@ -329,16 +335,16 @@ if ($roomCount == 0) {
 }
 
 // 4. SEED SHOWTIMES & BOOKINGS
-$showtimeCount = $pdo->query("SELECT COUNT(*) FROM showtimes")->fetchColumn();
+$showtimeCount = $pdo->query("SELECT COUNT(*) FROM showtimes")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `showtimes`
 if ($showtimeCount == 0) {
-    $movieIds = $pdo->query("SELECT id FROM movies")->fetchAll(PDO::FETCH_COLUMN);
-    $roomIds = $pdo->query("SELECT id FROM rooms")->fetchAll(PDO::FETCH_COLUMN);
+    $movieIds = $pdo->query("SELECT id FROM movies")->fetchAll(PDO::FETCH_COLUMN); // Truy vấn đọc dữ liệu (SELECT) từ bảng `movies`
+    $roomIds = $pdo->query("SELECT id FROM rooms")->fetchAll(PDO::FETCH_COLUMN); // Truy vấn đọc dữ liệu (SELECT) từ bảng `rooms`
 
     $today = date('Y-m-d');
     $times = ['10:00:00', '13:30:00', '16:45:00', '19:30:00', '21:50:00'];
     $prices = [85000, 95000, 110000, 120000, 140000];
 
-    $stmtSt = $pdo->prepare("INSERT INTO showtimes (movie_id, room_id, start_at, end_at, price, status) VALUES (?, ?, ?, ?, ?, 'active')");
+    $stmtSt = $pdo->prepare("INSERT INTO showtimes (movie_id, room_id, start_at, end_at, price, status) VALUES (?, ?, ?, ?, ?, 'active')"); // Thêm bản ghi mới (INSERT) vào bảng `showtimes`
     
     $createdShowtimeIds = [];
     foreach ($movieIds as $mIdx => $mId) {
@@ -353,8 +359,8 @@ if ($showtimeCount == 0) {
     }
 
     // Seed sample bookings
-    $stmtBk = $pdo->prepare("INSERT INTO bookings (user_id, showtime_id, booking_code, customer_name, customer_phone, status, total_amount) VALUES (?, ?, ?, ?, ?, 'confirmed', ?)");
-    $stmtBkSeat = $pdo->prepare("INSERT INTO booking_seats (booking_id, seat_id, price) VALUES (?, ?, ?)");
+    $stmtBk = $pdo->prepare("INSERT INTO bookings (user_id, showtime_id, booking_code, customer_name, customer_phone, status, total_amount) VALUES (?, ?, ?, ?, ?, 'confirmed', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `bookings`
+    $stmtBkSeat = $pdo->prepare("INSERT INTO booking_seats (booking_id, seat_id, price) VALUES (?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `booking_seats`
 
     $sampleBookings = [
         ['BK20261006001', 'Nguyễn Minh Tuấn', '0912345678', 220000, ['C10', 'C11']],
@@ -368,11 +374,11 @@ if ($showtimeCount == 0) {
         $bkId = $pdo->lastInsertId();
 
         // Lấy phòng của suất này
-        $roomId = $pdo->query("SELECT room_id FROM showtimes WHERE id = {$stId}")->fetchColumn();
+        $roomId = $pdo->query("SELECT room_id FROM showtimes WHERE id = {$stId}")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `showtimes`
         foreach ($sb[4] as $code) {
             $row = substr($code, 0, 1);
             $num = intval(substr($code, 1));
-            $seatId = $pdo->query("SELECT id FROM seats WHERE room_id = {$roomId} AND row = '{$row}' AND number = {$num} LIMIT 1")->fetchColumn();
+            $seatId = $pdo->query("SELECT id FROM seats WHERE room_id = {$roomId} AND row = '{$row}' AND number = {$num} LIMIT 1")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `seats`
             if ($seatId) {
                 $stmtBkSeat->execute([$bkId, $seatId, $sb[3] / count($sb[4])]);
             }
@@ -382,7 +388,7 @@ if ($showtimeCount == 0) {
 }
 
 // 5. SEED RAG KNOWLEDGE DOCUMENTS (BỘ NÃO 3)
-$docCount = $pdo->query("SELECT COUNT(*) FROM ai_documents")->fetchColumn();
+$docCount = $pdo->query("SELECT COUNT(*) FROM ai_documents")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ai_documents`
 if ($docCount == 0) {
     $docs = [
         [
@@ -424,8 +430,8 @@ if ($docCount == 0) {
         ]
     ];
 
-    $stmtDoc = $pdo->prepare("INSERT INTO ai_documents (name, category, content_summary, status) VALUES (?, ?, ?, 'active')");
-    $stmtChunk = $pdo->prepare("INSERT INTO ai_document_chunks (document_id, content, metadata) VALUES (?, ?, ?)");
+    $stmtDoc = $pdo->prepare("INSERT INTO ai_documents (name, category, content_summary, status) VALUES (?, ?, ?, 'active')"); // Thêm bản ghi mới (INSERT) vào bảng `ai_documents`
+    $stmtChunk = $pdo->prepare("INSERT INTO ai_document_chunks (document_id, content, metadata) VALUES (?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ai_document_chunks`
 
     foreach ($docs as $d) {
         $stmtDoc->execute([$d['name'], $d['category'], $d['summary']]);

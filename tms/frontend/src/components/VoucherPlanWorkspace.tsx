@@ -1,7 +1,13 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, BadgeCheck, Banknote, Check, CheckCircle2, ChevronRight, Clock3, Edit3, Eye, Gift, History, Pause, Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, Users, X } from 'lucide-react';
-import { formatVietnameseDate } from './VietnameseDateInput';
-import VoucherPlanEditor, { type VoucherForm, voucherAudiences } from './VoucherPlanEditor';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/VoucherPlanWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AlertTriangle, BadgeCheck, Banknote, Check, CheckCircle2, ChevronRight, Clock3, Edit3, Eye, Gift, History, Pause, Plus, RefreshCw, RotateCcw, Search, Send, ShieldCheck, Sparkles, Trash2, Users, X } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
+import VoucherPlanEditor, { type VoucherForm, voucherAudiences } from './VoucherPlanEditor'; // Nạp module/thành phần từ ./VoucherPlanEditor
 import './VoucherPlanWorkspace.css';
 
 type Row=Record<string,any>&{id:number};
@@ -16,17 +22,17 @@ const offer=(row:Row)=>row.discount_type==='percent'?`${Number(row.discount_valu
 
 async function request(apiBase:string,action:string,suffix:string,options?:RequestInit){const response=await fetch(`${apiBase}?action=${action}${suffix}`,{credentials:'include',cache:'no-store',...options});const result=await response.json();if(!response.ok||!result.success)throw new Error(result.message||'Không thể xử lý kế hoạch voucher.');return result}
 
-export default function VoucherPlanWorkspace({apiBase,notify,requestConfirm,mode,canReview=false,focusId,onFocusHandled}:Props){
-  const [rows,setRows]=useState<Row[]>([]),[summary,setSummary]=useState<any>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[filter,setFilter]=useState(mode==='admin'?'pending_approval':'all');
-  const [editing,setEditing]=useState<VoucherForm|null>(null),[detail,setDetail]=useState<Row|null>(null),[saving,setSaving]=useState(false),[decision,setDecision]=useState<'approved'|'revision_requested'|''>(''),[note,setNote]=useState('');
-  const [saveError,setSaveError]=useState('');
-  const [detailId,setDetailId]=useState<number>();
-  const [detailError,setDetailError]=useState('');
-  const [detailVersion,setDetailVersion]=useState(0);
+export default function VoucherPlanWorkspace({apiBase,notify,requestConfirm,mode,canReview=false,focusId,onFocusHandled}:Props){ // Hàm xử lý nghiệp vụ: VoucherPlanWorkspace
+  const [rows,setRows]=useState<Row[]>([]),[summary,setSummary]=useState<any>({}),[loading,setLoading]=useState(true),[query,setQuery]=useState(''),[filter,setFilter]=useState(mode==='admin'?'pending_approval':'all'); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [editing,setEditing]=useState<VoucherForm|null>(null),[detail,setDetail]=useState<Row|null>(null),[saving,setSaving]=useState(false),[decision,setDecision]=useState<'approved'|'revision_requested'|''>(''),[note,setNote]=useState(''); // State lưu trạng thái "editing" hiển thị và cập nhật trên giao diện
+  const [saveError,setSaveError]=useState(''); // State lưu trạng thái "saveError" hiển thị và cập nhật trên giao diện
+  const [detailId,setDetailId]=useState<number>(); // State lưu trạng thái "detailId" hiển thị và cập nhật trên giao diện
+  const [detailError,setDetailError]=useState(''); // State lưu trạng thái "detailError" hiển thị và cập nhật trên giao diện
+  const [detailVersion,setDetailVersion]=useState(0); // State lưu trạng thái "detailVersion" hiển thị và cập nhật trên giao diện
   const action=mode==='admin'?'voucher-plan-approvals':'marketing-voucher-plans';
-  const call=useCallback((suffix:string,options?:RequestInit)=>request(apiBase,action,suffix,options),[apiBase,action]);
+  const call=useCallback((suffix:string,options?:RequestInit)=>request(apiBase,action,suffix,options),[apiBase,action]); // Khai báo hàm xử lý "call" có cache tham chiếu
 
-  const load=useCallback(async (signal?:AbortSignal)=>{
+  const load=useCallback(async (signal?:AbortSignal)=>{ // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params=new URLSearchParams();
@@ -41,7 +47,7 @@ export default function VoucherPlanWorkspace({apiBase,notify,requestConfirm,mode
     }
   },[call,filter,notify,query]);
 
-  useEffect(()=>{
+  useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     const controller=new AbortController();
     const timer=setTimeout(()=>void load(controller.signal),query?250:0);
     return ()=>{clearTimeout(timer);controller.abort();};
@@ -49,12 +55,12 @@ export default function VoucherPlanWorkspace({apiBase,notify,requestConfirm,mode
 
   const openDetail=(id:number)=>{setDetail(null);setDecision('');setNote('');setDetailError('');setDetailId(id);setDetailVersion(value=>value+1);};
   const closeDetail=()=>{setDetailId(undefined);setDetail(null);setDecision('');setNote('');setDetailError('');};
-  useEffect(()=>{
+  useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if(!focusId)return;
     openDetail(focusId);
     onFocusHandled?.();
   },[focusId,onFocusHandled]);
-  useEffect(()=>{
+  useEffect(()=>{ // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if(!detailId)return;
     const controller=new AbortController();
     call('&id='+detailId,{signal:controller.signal})
@@ -63,7 +69,7 @@ export default function VoucherPlanWorkspace({apiBase,notify,requestConfirm,mode
     return ()=>controller.abort();
   },[call,detailId,detailVersion]);
 
-  const submit = async (event: FormEvent) => {
+  const submit = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: submit
     event.preventDefault();
     if (!editing || saving) return;
     setSaving(true);

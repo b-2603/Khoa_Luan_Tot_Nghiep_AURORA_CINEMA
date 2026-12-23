@@ -1,5 +1,11 @@
-import { useMemo, useState } from 'react';
-import { CalendarClock, CalendarDays, Check, CheckCircle2, Clock3, FileText, Film, History, Search, ShieldCheck } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/CinemaMoviePlanWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { CalendarClock, CalendarDays, Check, CheckCircle2, Clock3, FileText, Film, History, Search, ShieldCheck } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import './CinemaMoviePlanWorkspace.css';
 
 export type CinemaPlanView = 'overview' | 'confirm' | 'deploy' | 'history';
@@ -32,7 +38,7 @@ interface Props {
   onSchedule: (allocation: CinemaMovieAllocation) => void;
 }
 
-const formatDate = (value: string) => {
+const formatDate = (value: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatDate
   const [year, month, day] = String(value || '').split('-');
   return year && month && day ? `${day}/${month}/${year}` : value || '—';
 };
@@ -40,10 +46,10 @@ const formatDate = (value: string) => {
 const isHistory = (item: CinemaMovieAllocation) => item.lifecycle_status === 'history'
   || ['expired', 'completed', 'cancelled'].includes(item.status);
 
-export default function CinemaMoviePlanWorkspace({ view, theaterName, allocations, onChangeView, onViewDetail, onConfirm, onSchedule }: Props) {
-  const [query, setQuery] = useState('');
-  const activeItems = useMemo(() => allocations.filter(item => !isHistory(item)), [allocations]);
-  const historyItems = useMemo(() => allocations.filter(isHistory), [allocations]);
+export default function CinemaMoviePlanWorkspace({ view, theaterName, allocations, onChangeView, onViewDetail, onConfirm, onSchedule }: Props) { // Hàm xử lý nghiệp vụ: CinemaMoviePlanWorkspace
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const activeItems = useMemo(() => allocations.filter(item => !isHistory(item)), [allocations]); // Tính toán và ghi nhớ (cache) dữ liệu "activeItems" để tối ưu tốc độ render
+  const historyItems = useMemo(() => allocations.filter(isHistory), [allocations]); // Tính toán và ghi nhớ (cache) dữ liệu "historyItems" để tối ưu tốc độ render
   const pendingItems = activeItems.filter(item => item.status === 'pending');
   const deployItems = activeItems.filter(item => item.status === 'confirmed' || item.status === 'deploying');
   const upcomingItems = activeItems.filter(item => item.lifecycle_status === 'upcoming');

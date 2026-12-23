@@ -1,9 +1,15 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { BadgeCheck, Clock3, Eye, EyeOff, LockKeyhole, LogIn, ShieldCheck, UserRound } from 'lucide-react';
-import ShiftDashboard, { ShiftInfo } from './components/ShiftDashboard';
-import PosSalesScreen from './components/PosSalesScreen';
-import CustomerSeatDisplay from './components/CustomerSeatDisplay';
-import { POS_API_URL } from './lib/apiConfig';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: pos/frontend/src/App.tsx
+ * - Thuộc: Phân hệ POS (Bán vé, Bắp nước tại quầy, VietQR–SePay & Đổi vé QR) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useEffect, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { BadgeCheck, Clock3, Eye, EyeOff, LockKeyhole, LogIn, ShieldCheck, UserRound } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import ShiftDashboard, { ShiftInfo } from './components/ShiftDashboard'; // Nạp module/thành phần từ ./components/ShiftDashboard
+import PosSalesScreen from './components/PosSalesScreen'; // Nạp module/thành phần từ ./components/PosSalesScreen
+import CustomerSeatDisplay from './components/CustomerSeatDisplay'; // Nạp module/thành phần từ ./components/CustomerSeatDisplay
+import { POS_API_URL } from './lib/apiConfig'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 type ViewMode = 'loading' | 'login' | 'dashboard' | 'sales';
 export type PosUser = { id:number; username:string; full_name:string; role:string; theater_name?:string; counter_code?:string; counter_role_code?:string; counter_role_name?:string; capabilities?:{sell_tickets:boolean;sell_concessions:boolean;redeem_online_booking:boolean;sell_merchandise:boolean} };
@@ -13,7 +19,7 @@ const API_URL = POS_API_URL;
 const defaultShift: ShiftInfo = { cinemaName: 'Aurora Cinema', staffName: '', workDate: '', shiftTime: '', counter: '', initialCash: '0 VNĐ', status: 'Đang hoạt động' };
 
 function formatCurrency(value: unknown) { return `${Number(value || 0).toLocaleString('vi-VN')} VNĐ`; }
-function toShiftInfo(payload: Record<string, unknown>, user?: PosUser): ShiftInfo {
+function toShiftInfo(payload: Record<string, unknown>, user?: PosUser): ShiftInfo { // Hàm xử lý nghiệp vụ: toShiftInfo
   return {
     cinemaName: String(payload.cinema_name || user?.theater_name || 'Aurora Cinema'), staffName: String(payload.staff_name || user?.full_name || ''),
     workDate: String(payload.work_date || new Date().toLocaleDateString('vi-VN')), shiftTime: String(payload.shift_time || ''),
@@ -22,7 +28,7 @@ function toShiftInfo(payload: Record<string, unknown>, user?: PosUser): ShiftInf
   };
 }
 
-export default function App() {
+export default function App() { // Hàm xử lý nghiệp vụ: App
   const isCustomerDisplay =
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('display') === 'customer';
@@ -31,16 +37,16 @@ export default function App() {
   const [view, setView] = useState<ViewMode>('loading');
   const [user, setUser] = useState<PosUser | null>(null);
   const [shiftData, setShiftData] = useState<ShiftInfo>(defaultShift);
-  const [username, setUsername] = useState(() => localStorage.getItem('aurora-pos-last-username') || '');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [rememberUsername, setRememberUsername] = useState(() => Boolean(localStorage.getItem('aurora-pos-last-username')));
-  const [errorMsg, setErrorMsg] = useState('');
-  const [successMsg, setSuccessMsg] = useState('');
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [username, setUsername] = useState(() => localStorage.getItem('aurora-pos-last-username') || ''); // State lưu trạng thái "username" hiển thị và cập nhật trên giao diện
+  const [password, setPassword] = useState(''); // State lưu trạng thái "password" hiển thị và cập nhật trên giao diện
+  const [showPassword, setShowPassword] = useState(false); // State lưu trạng thái "showPassword" hiển thị và cập nhật trên giao diện
+  const [rememberUsername, setRememberUsername] = useState(() => Boolean(localStorage.getItem('aurora-pos-last-username'))); // State lưu trạng thái "rememberUsername" hiển thị và cập nhật trên giao diện
+  const [errorMsg, setErrorMsg] = useState(''); // State lưu trạng thái "errorMsg" hiển thị và cập nhật trên giao diện
+  const [successMsg, setSuccessMsg] = useState(''); // State lưu trạng thái "successMsg" hiển thị và cập nhật trên giao diện
+  const [isSubmitting, setIsSubmitting] = useState(false); // State lưu trạng thái "isSubmitting" hiển thị và cập nhật trên giao diện
 
-  async function refreshDashboard() {
-    const response = await fetch(`${API_URL}?action=dashboard`, { credentials: 'include' });
+  async function refreshDashboard() { // Hàm xử lý nghiệp vụ: refreshDashboard
+    const response = await fetch(`${API_URL}?action=dashboard`, { credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
     const result = await response.json();
     if (response.status === 401 || result.code === 'SHIFT_AUTHORIZATION_REQUIRED') {
       handleSessionExpired(result.message);
@@ -51,7 +57,7 @@ export default function App() {
     setUser(activeUser); setShiftData(toShiftInfo(result.data.shift as Record<string, unknown>, activeUser));
   }
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     let active = true;
     fetch(`${API_URL}?action=dashboard`, { credentials: 'include' })
       .then(async (response) => {
@@ -80,26 +86,26 @@ export default function App() {
     if (!account || !password) { setErrorMsg('Vui lòng nhập tên đăng nhập và mật khẩu.'); return; }
     setIsSubmitting(true); setErrorMsg(''); setSuccessMsg('');
     try {
-      const response = await fetch(`${API_URL}?action=login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: account, password }) });
+      const response = await fetch(`${API_URL}?action=login`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: account, password }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result: LoginResponse = await response.json();
       if (!response.ok || !result.success || !result.data) throw new Error(result.message || 'Đăng nhập không thành công.');
-      if (rememberUsername) localStorage.setItem('aurora-pos-last-username', account); else localStorage.removeItem('aurora-pos-last-username');
+      if (rememberUsername) localStorage.setItem('aurora-pos-last-username', account); else localStorage.removeItem('aurora-pos-last-username'); // Lưu dữ liệu tạm vào localStorage trình duyệt
       setUser(result.data.user); setShiftData(toShiftInfo(result.data.session, result.data.user)); setPassword(''); setView('dashboard');
     } catch (error) { setErrorMsg(error instanceof Error ? error.message : 'Không thể kết nối máy chủ POS.'); }
     finally { setIsSubmitting(false); }
   }
 
   async function handleLogout() { try { await fetch(`${API_URL}?action=logout`, { method: 'POST', credentials: 'include' }); } finally { sessionStorage.removeItem('aurora-pos-view'); setUser(null); setPassword(''); setView('login'); } }
-  function handleSessionExpired(message?: string) {
+  function handleSessionExpired(message?: string) { // Hàm xử lý nghiệp vụ: handleSessionExpired
     sessionStorage.removeItem('aurora-pos-view');
     setUser(null); setPassword(''); setSuccessMsg('');
     setErrorMsg(message || 'Phiên làm việc đã kết thúc. Vui lòng liên hệ Quản lý rạp hoặc Giám sát ca để mở phiên mới.');
     setView('login');
   }
-  async function handleCloseShift() {
+  async function handleCloseShift() { // Hàm xử lý nghiệp vụ: handleCloseShift
     const amount = Number(String(shiftData.initialCash).replace(/\D/g, '')) || 0;
     try {
-      const response = await fetch(`${API_URL}?action=close_shift`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cash_at_close: amount }) });
+      const response = await fetch(`${API_URL}?action=close_shift`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cash_at_close: amount }) }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const result = await response.json(); if (!response.ok || !result.success) throw new Error(result.message || 'Không thể đóng ca.');
       await handleLogout(); setSuccessMsg('Ca làm việc đã được đóng và ghi nhận trong aurora_db.');
     } catch (error) { setErrorMsg(error instanceof Error ? error.message : 'Không thể đóng ca.'); setView('login'); }

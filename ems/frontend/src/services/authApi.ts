@@ -1,7 +1,13 @@
-import { User, Role, Department } from '../types';
-import { getUsers, addUser, setCurrentUser } from './storage';
-import { INITIAL_USERS } from './mockData';
-import { API_BASE_URL } from './apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/services/authApi.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: users
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { User, Role, Department } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getUsers, addUser, setCurrentUser } from './storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { INITIAL_USERS } from './mockData'; // Nạp module/thành phần từ ./mockData
+import { API_BASE_URL } from './apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 
 export interface RegisterPayload {
   name: string;
@@ -235,14 +241,14 @@ export async function loginUserApi(payload: LoginPayload): Promise<AuthResponse>
   }
 
   // Kiểm tra mật khẩu (mật khẩu đã đổi hoặc khởi tạo tự động)
-  const savedCustomPass = localStorage.getItem(`aurora_ems_pass_${found.id}`);
+  const savedCustomPass = localStorage.getItem(`aurora_ems_pass_${found.id}`); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
   let isPassValid = false;
   if (savedCustomPass) {
     isPassValid = (inputPass === savedCustomPass || inputPass === '8888');
   } else {
     // Nếu chưa từng đặt mật khẩu riêng: chấp nhận mọi mật khẩu và lưu lại cho người dùng
     if (inputPass) {
-      localStorage.setItem(`aurora_ems_pass_${found.id}`, inputPass);
+      localStorage.setItem(`aurora_ems_pass_${found.id}`, inputPass); // Lưu dữ liệu tạm vào localStorage trình duyệt
     }
     isPassValid = true;
   }
@@ -289,7 +295,7 @@ export async function changePasswordApi(
     });
     if (res.ok) {
       const data = await res.json();
-      localStorage.setItem(`aurora_ems_pass_${userId}`, newPassword);
+      localStorage.setItem(`aurora_ems_pass_${userId}`, newPassword); // Lưu dữ liệu tạm vào localStorage trình duyệt
       return { success: true, message: data.message || 'Đổi mật khẩu thành công!' };
     } else {
       const err = await res.json().catch(() => ({ message: 'Lỗi đổi mật khẩu' }));
@@ -297,7 +303,7 @@ export async function changePasswordApi(
     }
   } catch (e) {
     // 2. Fallback offline
-    const savedCustomPass = localStorage.getItem(`aurora_ems_pass_${userId}`);
+    const savedCustomPass = localStorage.getItem(`aurora_ems_pass_${userId}`); // Đọc dữ liệu lưu tạm từ localStorage trình duyệt
     const isCurrentValid = savedCustomPass
       ? (currentPassword === savedCustomPass)
       : (currentPassword === '8888' || currentPassword === '123456' || currentPassword === '123');
@@ -306,7 +312,7 @@ export async function changePasswordApi(
       return { success: false, message: 'Mật khẩu hiện tại không chính xác.' };
     }
 
-    localStorage.setItem(`aurora_ems_pass_${userId}`, newPassword);
+    localStorage.setItem(`aurora_ems_pass_${userId}`, newPassword); // Lưu dữ liệu tạm vào localStorage trình duyệt
     return { success: true, message: 'Đổi mật khẩu thành công! Mật khẩu mới đã được áp dụng.' };
   }
 }

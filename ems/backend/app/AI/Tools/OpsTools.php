@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/OpsTools.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: ems_users, ems_courses, ems_quizzes, ems_certificates
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
@@ -8,7 +14,7 @@ use PDO;
 /**
  * OPS TOOLS: EMS (thiết bị/sự cố/TMS phòng chiếu), POS (giao dịch), Nhân sự (ca làm), Đào tạo
  */
-class EquipmentTool implements AITool
+class EquipmentTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: EquipmentTool
 {
     public function name(): string { return 'get_equipment_status'; }
 
@@ -51,7 +57,7 @@ class EquipmentTool implements AITool
 
         $items = [];
         foreach ($equipment as $e) {
-            $i = $pdo->prepare("SELECT severity, description, status, DATE_FORMAT(reported_at,'%H:%i %d/%m') reported FROM ems_equipment_incidents WHERE equipment_id=? AND status<>'resolved'");
+            $i = $pdo->prepare("SELECT severity, description, status, DATE_FORMAT(reported_at,'%H:%i %d/%m') reported FROM ems_equipment_incidents WHERE equipment_id=? AND status<>'resolved'"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_equipment_incidents`
             $i->execute([$e['id']]);
             $items[] = [
                 'code' => $e['code'], 'name' => $e['name'], 'room' => $e['room'], 'category' => $e['category'],
@@ -70,7 +76,7 @@ class EquipmentTool implements AITool
         ];
 
         if ($room !== '') {
-            $s = $pdo->prepare("SELECT TIME_FORMAT(s.start_at,'%H:%i') t, m.title FROM ems_showtimes s JOIN ems_movies m ON m.id=s.movie_id JOIN ems_rooms r ON r.id=s.room_id WHERE r.name=? AND DATE(s.start_at)=CURDATE() ORDER BY s.start_at");
+            $s = $pdo->prepare("SELECT TIME_FORMAT(s.start_at,'%H:%i') t, m.title FROM ems_showtimes s JOIN ems_movies m ON m.id=s.movie_id JOIN ems_rooms r ON r.id=s.room_id WHERE r.name=? AND DATE(s.start_at)=CURDATE() ORDER BY s.start_at"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_showtimes`
             $s->execute([$room]);
             $result['showtimes_today'] = $s->fetchAll(PDO::FETCH_ASSOC);
             $bad = array_values(array_filter($items, fn($x) => in_array($x['status'], ['fault', 'maintenance'])));
@@ -82,7 +88,7 @@ class EquipmentTool implements AITool
     }
 }
 
-class POSTool implements AITool
+class POSTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: POSTool
 {
     public function name(): string { return 'get_pos_transaction'; }
 
@@ -106,11 +112,11 @@ class POSTool implements AITool
         $code = strtoupper(trim($arguments['code'] ?? ''));
 
         if ($code === '') {
-            $q = $pdo->query("SELECT code, type, item_name, amount, payment_method, status, error_message, DATE_FORMAT(created_at,'%H:%i') t FROM ems_pos_transactions WHERE status IN ('failed','pending') AND DATE(created_at)=CURDATE() ORDER BY created_at DESC");
+            $q = $pdo->query("SELECT code, type, item_name, amount, payment_method, status, error_message, DATE_FORMAT(created_at,'%H:%i') t FROM ems_pos_transactions WHERE status IN ('failed','pending') AND DATE(created_at)=CURDATE() ORDER BY created_at DESC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
             return ['mode' => 'problem_list', 'transactions' => $q->fetchAll(PDO::FETCH_ASSOC)];
         }
 
-        $q = $pdo->prepare("SELECT p.*, u.name staff_name, DATE_FORMAT(p.created_at,'%H:%i %d/%m/%Y') t FROM ems_pos_transactions p LEFT JOIN ems_users u ON u.id=p.staff_id WHERE p.code=? LIMIT 1");
+        $q = $pdo->prepare("SELECT p.*, u.name staff_name, DATE_FORMAT(p.created_at,'%H:%i %d/%m/%Y') t FROM ems_pos_transactions p LEFT JOIN ems_users u ON u.id=p.staff_id WHERE p.code=? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_pos_transactions`
         $q->execute([$code]);
         $tx = $q->fetch(PDO::FETCH_ASSOC);
         if (!$tx) return ['found' => false, 'message' => "Không tìm thấy giao dịch {$code}."];
@@ -131,7 +137,7 @@ class POSTool implements AITool
     }
 }
 
-class StaffScheduleTool implements AITool
+class StaffScheduleTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: StaffScheduleTool
 {
     public function name(): string { return 'get_staff_schedule'; }
 
@@ -174,7 +180,7 @@ class StaffScheduleTool implements AITool
 
         $pending = 0;
         if ($isManager) {
-            $p = $pdo->prepare("SELECT COUNT(*) FROM ems_shift_registrations WHERE status='pending' AND date>=?");
+            $p = $pdo->prepare("SELECT COUNT(*) FROM ems_shift_registrations WHERE status='pending' AND date>=?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_registrations`
             $p->execute([date('Y-m-d')]);
             $pending = (int)$p->fetchColumn();
         }
@@ -189,7 +195,7 @@ class StaffScheduleTool implements AITool
     }
 }
 
-class TrainingTool implements AITool
+class TrainingTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: TrainingTool
 {
     public function name(): string { return 'get_training_progress'; }
 
@@ -222,17 +228,17 @@ class TrainingTool implements AITool
 
         $uid = (int)($user['id'] ?? 0);
         if ($isManager) {
-            $f = $pdo->prepare("SELECT id FROM ems_users WHERE name LIKE ? LIMIT 1");
+            $f = $pdo->prepare("SELECT id FROM ems_users WHERE name LIKE ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             $f->execute(["%{$name}%"]);
             $uid = (int)$f->fetchColumn();
             if (!$uid) return ['found' => false, 'message' => "Không tìm thấy nhân viên '{$name}'."];
         }
 
-        $c = $pdo->prepare("SELECT co.title, c.score, c.issued_at, c.certificate_code FROM ems_certificates c JOIN ems_courses co ON co.id=c.course_id WHERE c.user_id=? ORDER BY c.issued_at DESC");
+        $c = $pdo->prepare("SELECT co.title, c.score, c.issued_at, c.certificate_code FROM ems_certificates c JOIN ems_courses co ON co.id=c.course_id WHERE c.user_id=? ORDER BY c.issued_at DESC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_certificates`
         $c->execute([$uid]);
-        $a = $pdo->prepare("SELECT q.title, a.score, a.passed, DATE_FORMAT(a.completed_at,'%d/%m/%Y') d FROM ems_quiz_attempts a JOIN ems_quizzes q ON q.id=a.quiz_id WHERE a.user_id=? ORDER BY a.completed_at DESC LIMIT 10");
+        $a = $pdo->prepare("SELECT q.title, a.score, a.passed, DATE_FORMAT(a.completed_at,'%d/%m/%Y') d FROM ems_quiz_attempts a JOIN ems_quizzes q ON q.id=a.quiz_id WHERE a.user_id=? ORDER BY a.completed_at DESC LIMIT 10"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quiz_attempts`
         $a->execute([$uid]);
-        $total = (int)$pdo->query("SELECT COUNT(*) FROM ems_quizzes")->fetchColumn();
+        $total = (int)$pdo->query("SELECT COUNT(*) FROM ems_quizzes")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quizzes`
 
         return [
             'found' => true,

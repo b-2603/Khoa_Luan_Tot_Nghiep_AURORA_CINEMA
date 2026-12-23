@@ -1,4 +1,10 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/hooks/useCinemaAiChat.ts
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import { useState, useRef, useEffect, useCallback } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import { 
   askCinemaAiAssistant, 
   AiAssistantResponse, 
@@ -26,13 +32,23 @@ export interface UseCinemaAiChatProps {
   userName?: string;
 }
 
-export function useCinemaAiChat({ userRole, userId, userName }: UseCinemaAiChatProps) {
-  const [query, setQuery] = useState('');
-  const [loading, setLoading] = useState(false);
+// =========================================================================
+// [BẢO VỆ] HOOK QUẢN LÝ TRỢ LÝ AURORA AI PHÍA FRONTEND (PHÂN HỆ EMS)
+// - Được dùng bởi widget chat: ems/frontend/src/components/MascotAssistantWidget.tsx
+// - Luồng kết nối:
+//   Hook này -> askCinemaAiAssistant() (services/openai.ts)
+//   -> Gọi API Backend (ems/backend/server.php -> app/AI/AIOrchestrator.php)
+//   -> Backend truy vấn CSDL aurora_db (lịch ca, công, lương, KPI thật của nhân viên - kỹ thuật RAG)
+//   -> Gửi sang Google Gemini API (dùng GEMINI_API_KEY trong file .env phía server) -> trả câu trả lời!
+// - Quản lý thêm conversationId (lưu lịch sử hội thoại vào CSDL) và giọng đọc tiếng Việt (Web Speech API).
+// =========================================================================
+export function useCinemaAiChat({ userRole, userId, userName }: UseCinemaAiChatProps) { // Hàm xử lý nghiệp vụ: useCinemaAiChat
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [loading, setLoading] = useState(false); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
   const [persona, setPersona] = useState<PersonaType>('general');
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isSpeakingId, setIsSpeakingId] = useState<string | null>(null);
-  const [conversationId, setConversationId] = useState<number | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null); // State lưu trạng thái "copiedId" hiển thị và cập nhật trên giao diện
+  const [isSpeakingId, setIsSpeakingId] = useState<string | null>(null); // State lưu trạng thái "isSpeakingId" hiển thị và cập nhật trên giao diện
+  const [conversationId, setConversationId] = useState<number | null>(null); // State lưu trạng thái "conversationId" hiển thị và cập nhật trên giao diện
 
   const initialWelcomeMessage: ChatMessage = {
     id: 'msg-welcome',
@@ -46,9 +62,11 @@ export function useCinemaAiChat({ userRole, userId, userName }: UseCinemaAiChatP
     ]
   };
 
-  const [messages, setMessages] = useState<ChatMessage[]>([initialWelcomeMessage]);
+  const [messages, setMessages] = useState<ChatMessage[]>([initialWelcomeMessage]); // State lưu trạng thái "messages" hiển thị và cập nhật trên giao diện
 
-  const sendMessage = useCallback(async (textToSend: string) => {
+  // [BẢO VỆ] Hàm gửi câu hỏi của nhân viên/quản lý sang Backend AI RAG
+  // Kết nối: gọi askCinemaAiAssistant() -> Backend PHP truy vấn CSDL + gọi Gemini API -> trả về câu trả lời + nút hành động gợi ý
+  const sendMessage = useCallback(async (textToSend: string) => { // Khai báo hàm xử lý "sendMessage" có cache tham chiếu
     if (!textToSend.trim() || loading) return;
 
     const userMsg: ChatMessage = {
@@ -95,13 +113,13 @@ export function useCinemaAiChat({ userRole, userId, userName }: UseCinemaAiChatP
     }
   }, [loading, userRole, persona, conversationId, userId]);
 
-  const handleCopy = useCallback((id: string, text: string) => {
+  const handleCopy = useCallback((id: string, text: string) => { // Khai báo hàm xử lý "handleCopy" có cache tham chiếu
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   }, []);
 
-  const handleSpeak = useCallback((id: string, text: string) => {
+  const handleSpeak = useCallback((id: string, text: string) => { // Khai báo hàm xử lý "handleSpeak" có cache tham chiếu
     if (!('speechSynthesis' in window)) {
       alert('Trình duyệt chưa hỗ trợ giọng đọc Text-to-Speech.');
       return;

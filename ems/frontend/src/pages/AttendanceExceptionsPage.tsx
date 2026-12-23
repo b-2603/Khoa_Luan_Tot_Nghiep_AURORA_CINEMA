@@ -1,5 +1,11 @@
-import React, { useState, useEffect } from 'react';
-import { AttendanceException, User, Attendance } from '../types';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/AttendanceExceptionsPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG)
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { AttendanceException, User, Attendance } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
 import { 
   getAttendanceExceptions, updateAttendanceExceptionStatus, 
   saveAttendanceException, getUsers, getAttendances, saveAttendance,
@@ -9,8 +15,8 @@ import {
   fetchAttendanceExceptions, handleExceptionActionApi, 
   submitAttendanceExceptionApi, saveAttendanceApi, aiAdviceExceptionApi
 } from '../services/apiClient';
-import { getTodayDateString, formatDateDMY, formatDateTimeDMY } from '../utils/dateUtils';
-import { ProofPhotoCapture } from '../components/ProofPhotoCapture';
+import { getTodayDateString, formatDateDMY, formatDateTimeDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
+import { ProofPhotoCapture } from '../components/ProofPhotoCapture'; // Nạp module/thành phần từ ../components/ProofPhotoCapture
 import { 
   AlertCircle, CheckCircle2, XCircle, Clock, FileText, 
   UserCheck, Plus, X, Send, Filter, Check, ArrowRight,
@@ -36,23 +42,23 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
   currentUser,
   onNavigateTab 
 }) => {
-  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions());
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all');
-  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
+  const [exceptions, setExceptions] = useState<AttendanceException[]>(getAttendanceExceptions()); // State lưu trạng thái "exceptions" hiển thị và cập nhật trên giao diện
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'approved' | 'rejected'>('all'); // State lưu trạng thái "statusFilter" hiển thị và cập nhật trên giao diện
+  const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false); // State lưu trạng thái "isSubmitModalOpen" hiển thị và cập nhật trên giao diện
   
   // Submit modal form states
-  const [targetDate, setTargetDate] = useState(getTodayDateString());
-  const [type, setType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification');
-  const [otHours, setOtHours] = useState<number>(2);
-  const [reason, setReason] = useState('');
-  const [proofImage, setProofImage] = useState<string | undefined>(undefined);
-  const [zoomImage, setZoomImage] = useState<string | null>(null);
-  const [submitSuccess, setSubmitSuccess] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [aiAdviceMap, setAiAdviceMap] = useState<Record<string, string>>({});
-  const [aiLoadingId, setAiLoadingId] = useState<string | null>(null);
+  const [targetDate, setTargetDate] = useState(getTodayDateString()); // State lưu trạng thái "targetDate" hiển thị và cập nhật trên giao diện
+  const [type, setType] = useState<'late_justification' | 'leave_request' | 'shift_swap' | 'overtime_request'>('late_justification'); // State lưu trạng thái "type" hiển thị và cập nhật trên giao diện
+  const [otHours, setOtHours] = useState<number>(2); // State lưu trạng thái "otHours" hiển thị và cập nhật trên giao diện
+  const [reason, setReason] = useState(''); // State lưu trạng thái "reason" hiển thị và cập nhật trên giao diện
+  const [proofImage, setProofImage] = useState<string | undefined>(undefined); // State lưu trạng thái "proofImage" hiển thị và cập nhật trên giao diện
+  const [zoomImage, setZoomImage] = useState<string | null>(null); // State lưu trạng thái "zoomImage" hiển thị và cập nhật trên giao diện
+  const [submitSuccess, setSubmitSuccess] = useState(false); // State lưu trạng thái "submitSuccess" hiển thị và cập nhật trên giao diện
+  const [toastMessage, setToastMessage] = useState<string | null>(null); // State lưu trạng thái "toastMessage" hiển thị và cập nhật trên giao diện
+  const [aiAdviceMap, setAiAdviceMap] = useState<Record<string, string>>({}); // State lưu trạng thái "aiAdviceMap" hiển thị và cập nhật trên giao diện
+  const [aiLoadingId, setAiLoadingId] = useState<string | null>(null); // State lưu trạng thái "aiLoadingId" hiển thị và cập nhật trên giao diện
 
-  const handleGetAiAdvice = async (exc: AttendanceException) => {
+  const handleGetAiAdvice = async (exc: AttendanceException) => { // Hàm xử lý sự kiện / nghiệp vụ: handleGetAiAdvice
     setAiLoadingId(exc.id);
     try {
       const advice = await aiAdviceExceptionApi({
@@ -71,18 +77,18 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
 
   const isManager = currentUser?.role === 'manager';
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     fetchAttendanceExceptions().then(data => {
       if (data && data.length > 0) setExceptions(data);
     });
   }, []);
 
-  const showToast = (msg: string) => {
+  const showToast = (msg: string) => { // Hàm xử lý sự kiện / nghiệp vụ: showToast
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  const handleAction = async (id: string, status: 'approved' | 'rejected') => {
+  const handleAction = async (id: string, status: 'approved' | 'rejected') => { // Hàm xử lý sự kiện / nghiệp vụ: handleAction
     const reviewerName = currentUser?.name || 'Phạm Thu Hương (Quản lý)';
     const comment = status === 'approved' 
       ? 'Đã kiểm tra minh chứng và phê duyệt miễn trừ vi phạm chấm công.' 
@@ -150,7 +156,7 @@ export const AttendanceExceptionsPage: React.FC<AttendanceExceptionsPageProps> =
     );
   };
 
-  const handleSubmitException = async (e: React.FormEvent) => {
+  const handleSubmitException = async (e: React.FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSubmitException
     e.preventDefault();
 
     const user = currentUser || getUsers()[0];

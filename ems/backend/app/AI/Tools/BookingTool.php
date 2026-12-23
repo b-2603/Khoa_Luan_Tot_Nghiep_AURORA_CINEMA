@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/BookingTool.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: seats
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
 use App\AI\Contracts\AITool;
 use PDO;
 
-class BookingTool implements AITool
+class BookingTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: BookingTool
 {
     public function name(): string
     {

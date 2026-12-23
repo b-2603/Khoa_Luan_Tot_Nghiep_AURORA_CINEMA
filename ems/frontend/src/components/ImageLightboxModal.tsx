@@ -1,5 +1,11 @@
-import React, { useState } from 'react';
-import { X, ZoomIn, ZoomOut, Download, RotateCw } from 'lucide-react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/components/ImageLightboxModal.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { X, ZoomIn, ZoomOut, Download, RotateCw } from 'lucide-react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 
 interface ImageLightboxModalProps {
   isOpen: boolean;
@@ -14,12 +20,12 @@ export const ImageLightboxModal: React.FC<ImageLightboxModalProps> = ({
   title = 'Xem Ảnh Phóng To',
   onClose,
 }) => {
-  const [scale, setScale] = useState(1);
-  const [rotation, setRotation] = useState(0);
+  const [scale, setScale] = useState(1); // State lưu trạng thái "scale" hiển thị và cập nhật trên giao diện
+  const [rotation, setRotation] = useState(0); // State lưu trạng thái "rotation" hiển thị và cập nhật trên giao diện
 
   if (!isOpen || !imageUrl) return null;
 
-  const handleDownload = () => {
+  const handleDownload = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleDownload
     const link = document.createElement('a');
     link.href = imageUrl;
     link.download = `aurora-avatar-${Date.now()}.jpg`;

@@ -1,10 +1,16 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/components/MarketingCampaignWorkspace.tsx
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: movies
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import { FormEvent, useCallback, useEffect, useMemo, useState } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
 import {
   BarChart3, CalendarDays, CheckCircle2, ChevronRight, CircleDollarSign, Edit3, Eye,
   Film, Flag, Megaphone, MousePointerClick, PauseCircle, PlayCircle, Plus, RefreshCw,
   Search, Target, Trash2, TrendingUp, Users, X
 } from 'lucide-react';
-import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput';
+import { VietnameseDateInput, formatVietnameseDate } from './VietnameseDateInput'; // Nạp module/thành phần từ ./VietnameseDateInput
 import './MarketingCampaignWorkspace.css';
 
 type ConfirmAction = (message: string, onConfirm: () => void | Promise<void>, actionLabel?: string, title?: string) => void;
@@ -36,24 +42,24 @@ const compact = (value: unknown) => number(value).toLocaleString('vi-VN', { nota
 const date = (value: string) => formatVietnameseDate(value, '—');
 const percent = (value: number, max: number) => max > 0 ? Math.min(100, Math.round(value * 100 / max)) : 0;
 
-export default function MarketingCampaignWorkspace({ apiBase, notify, requestConfirm }: {
+export default function MarketingCampaignWorkspace({ apiBase, notify, requestConfirm }: { // Hàm xử lý nghiệp vụ: MarketingCampaignWorkspace
   apiBase: string; notify: (message: string) => void; requestConfirm: ConfirmAction;
 }) {
-  const [rows, setRows] = useState<Campaign[]>([]);
-  const [movies, setMovies] = useState<Movie[]>([]);
+  const [rows, setRows] = useState<Campaign[]>([]); // State lưu trạng thái "rows" hiển thị và cập nhật trên giao diện
+  const [movies, setMovies] = useState<Movie[]>([]); // State lưu trạng thái "movies" hiển thị và cập nhật trên giao diện
   const [summary, setSummary] = useState<Summary>({ total: 0, running: 0, planned: 0, draft: 0, paused: 0, completed: 0, budget: 0, spent: 0, reach: 0 });
-  const [loading, setLoading] = useState(true);
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState<'all' | CampaignStatus>('all');
+  const [loading, setLoading] = useState(true); // State lưu trạng thái "loading" hiển thị và cập nhật trên giao diện
+  const [query, setQuery] = useState(''); // State lưu trạng thái "query" hiển thị và cập nhật trên giao diện
+  const [status, setStatus] = useState<'all' | CampaignStatus>('all'); // State lưu trạng thái "status" hiển thị và cập nhật trên giao diện
   const [viewing, setViewing] = useState<Campaign | null>(null);
   const [editing, setEditing] = useState<CampaignForm | null>(null);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(false); // State lưu trạng thái "saving" hiển thị và cập nhật trên giao diện
 
-  const load = useCallback(async () => {
+  const load = useCallback(async () => { // Khai báo hàm xử lý "load" có cache tham chiếu
     setLoading(true);
     try {
       const params = new URLSearchParams({ action: 'marketing-campaigns', q: query, status });
-      const response = await fetch(`${apiBase}?${params}`, { credentials: 'include', cache: 'no-store' });
+      const response = await fetch(`${apiBase}?${params}`, { credentials: 'include', cache: 'no-store' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
       const json = await response.json();
       if (!response.ok || !json.success) throw new Error(json.message || 'Không thể tải chiến dịch Marketing.');
       setRows(json.data || []);
@@ -64,7 +70,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
     } finally { setLoading(false); }
   }, [apiBase, notify, query, status]);
 
-  useEffect(() => { const timer = setTimeout(() => void load(), query ? 250 : 0); return () => clearTimeout(timer); }, [load, query]);
+  useEffect(() => { const timer = setTimeout(() => void load(), query ? 250 : 0); return () => clearTimeout(timer); }, [load, query]); // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
 
   const edit = (row?: Campaign) => setEditing(row ? {
     ...row, movie_id: row.movie_id ? number(row.movie_id) : null, budget: number(row.budget), spent_budget: number(row.spent_budget),
@@ -72,7 +78,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
     clicks: number(row.clicks), conversions: number(row.conversions)
   } : emptyForm());
 
-  const save = async (event: FormEvent) => {
+  const save = async (event: FormEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: save
     event.preventDefault();
     if (!editing) return;
     if (!editing.name.trim() || !editing.objective.trim() || !editing.channel.trim() || !editing.target_audience.trim()) {
@@ -94,7 +100,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
     finally { setSaving(false); }
   };
 
-  const changeStatus = async (row: Campaign, next: CampaignStatus) => {
+  const changeStatus = async (row: Campaign, next: CampaignStatus) => { // Hàm xử lý sự kiện / nghiệp vụ: changeStatus
     try {
       const response = await fetch(`${apiBase}?action=marketing-campaigns&id=${row.id}`, {
         method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...row, status: next })
@@ -109,7 +115,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
     `Bản nháp “${row.name}” sẽ bị xóa vĩnh viễn khỏi aurora_db.`,
     async () => {
       try {
-        const response = await fetch(`${apiBase}?action=marketing-campaigns&id=${row.id}`, { method: 'DELETE', credentials: 'include' });
+        const response = await fetch(`${apiBase}?action=marketing-campaigns&id=${row.id}`, { method: 'DELETE', credentials: 'include' }); // Gửi yêu cầu HTTP API sang Backend PHP để đọc/ghi CSDL aurora_db
         const json = await response.json();
         if (!response.ok || !json.success) throw new Error(json.message || 'Không thể xóa chiến dịch.');
         notify(json.message); setViewing(null); await load();
@@ -117,7 +123,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
     }, 'Xóa bản nháp', 'Xóa chiến dịch?'
   );
 
-  const tabs = useMemo(() => ([
+  const tabs = useMemo(() => ([ // Tính toán và ghi nhớ (cache) dữ liệu "tabs" để tối ưu tốc độ render
     ['all', 'Tất cả', summary.total], ['running', 'Đang chạy', summary.running], ['planned', 'Sắp triển khai', summary.planned],
     ['draft', 'Bản nháp', summary.draft], ['completed', 'Hoàn tất', summary.completed]
   ] as Array<[typeof status, string, number]>), [summary]);
@@ -166,7 +172,7 @@ export default function MarketingCampaignWorkspace({ apiBase, notify, requestCon
   </div>;
 }
 
-function CampaignDetail({ row, onClose, onEdit, onStatus, onDelete }: {
+function CampaignDetail({ row, onClose, onEdit, onStatus, onDelete }: { // Hàm xử lý nghiệp vụ: CampaignDetail
   row: Campaign; onClose: () => void; onEdit: () => void; onStatus: (row: Campaign, status: CampaignStatus) => void; onDelete: (row: Campaign) => void;
 }) {
   const reachRate = percent(number(row.actual_reach), number(row.expected_reach));
@@ -184,12 +190,12 @@ function CampaignDetail({ row, onClose, onEdit, onStatus, onDelete }: {
   </section></div>;
 }
 
-function CampaignEditor({ form, movies, saving, onChange, onClose, onSave }: {
+function CampaignEditor({ form, movies, saving, onChange, onClose, onSave }: { // Hàm xử lý nghiệp vụ: CampaignEditor
   form: CampaignForm; movies: Movie[]; saving: boolean; onChange: (form: CampaignForm) => void; onClose: () => void; onSave: (event: FormEvent) => void;
 }) {
   const selectedChannels = form.channel.split(',').map(value => value.trim()).filter(Boolean);
   const set = (key: keyof CampaignForm, value: string | number | null) => onChange({ ...form, [key]: value });
-  const toggleChannel = (channel: string) => {
+  const toggleChannel = (channel: string) => { // Hàm xử lý sự kiện / nghiệp vụ: toggleChannel
     const next = selectedChannels.includes(channel) ? selectedChannels.filter(value => value !== channel) : [...selectedChannels, channel];
     set('channel', next.join(', '));
   };

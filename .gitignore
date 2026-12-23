@@ -13,6 +13,7 @@ hosting-config.php
 deploy_cpanel/
 deploy_cpanel.zip
 aurora_update_cpanel.zip
+*_cpanel.zip
 tms_update.zip
 
 # Local environment and secrets
@@ -49,4 +50,9 @@ customer/backend/public/uploads/avatars/*
 *.ppt
 ~$*
 Báo cáo/
+Posters/
+Poster_Assets_Nhom9/
+Tai_Lieu_Word/
+SoDo_Activity_Va_TrinhTu/
+qa-verify.html
 

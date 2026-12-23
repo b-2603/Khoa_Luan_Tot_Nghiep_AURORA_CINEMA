@@ -1,13 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { User, Quiz, QuizAttempt } from '../types';
-import { getQuizzes, saveQuizAttempt, saveCertificate, getCertificates, getQuizAttempts } from '../services/storage';
-import { fetchQuizzes, submitQuizAttemptApi, saveCertificateApi } from '../services/apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/QuizzesPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect, useRef } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Quiz, QuizAttempt } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getQuizzes, saveQuizAttempt, saveCertificate, getCertificates, getQuizAttempts } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchQuizzes, submitQuizAttemptApi, saveCertificateApi } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import { 
   FileCheck, Clock, Award, CheckCircle2, XCircle, Search, BookOpen, 
   ArrowRight, RotateCcw, AlertCircle, Eye, Check, ChevronRight, ChevronLeft, 
   HelpCircle, Sparkles, Filter, Lock, Calendar, ShieldCheck, Maximize, Minimize, ShieldAlert
 } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import confetti from 'canvas-confetti'; // Nạp module/thành phần từ canvas-confetti
 
 interface QuizzesPageProps {
   currentUser: User;
@@ -20,30 +26,30 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   onNavigateToCertificates, 
   onNavigateToCourses 
 }) => {
-  const [quizzes, setQuizzes] = useState<Quiz[]>(getQuizzes());
-  const [attempts, setAttempts] = useState<QuizAttempt[]>(getQuizAttempts());
+  const [quizzes, setQuizzes] = useState<Quiz[]>(getQuizzes()); // State lưu trạng thái "quizzes" hiển thị và cập nhật trên giao diện
+  const [attempts, setAttempts] = useState<QuizAttempt[]>(getQuizAttempts()); // State lưu trạng thái "attempts" hiển thị và cập nhật trên giao diện
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
-  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, number>>({});
-  const [timeLeft, setTimeLeft] = useState(0);
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0); // State lưu trạng thái "currentQuestionIdx" hiển thị và cập nhật trên giao diện
+  const [answers, setAnswers] = useState<Record<string, number>>({}); // State lưu trạng thái "answers" hiển thị và cập nhật trên giao diện
+  const [timeLeft, setTimeLeft] = useState(0); // State lưu trạng thái "timeLeft" hiển thị và cập nhật trên giao diện
   const [result, setResult] = useState<QuizAttempt | null>(null);
-  const [searchFilter, setSearchFilter] = useState('');
-  const [selectedTag, setSelectedTag] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'unattempted' | 'completed'>('all');
-  const [selectedCompletedAttempt, setSelectedCompletedAttempt] = useState<{ quiz: Quiz; attempt: QuizAttempt } | null>(null);
+  const [searchFilter, setSearchFilter] = useState(''); // State lưu trạng thái "searchFilter" hiển thị và cập nhật trên giao diện
+  const [selectedTag, setSelectedTag] = useState<string>('all'); // State lưu trạng thái "selectedTag" hiển thị và cập nhật trên giao diện
+  const [statusFilter, setStatusFilter] = useState<'all' | 'unattempted' | 'completed'>('all'); // State lưu trạng thái "statusFilter" hiển thị và cập nhật trên giao diện
+  const [selectedCompletedAttempt, setSelectedCompletedAttempt] = useState<{ quiz: Quiz; attempt: QuizAttempt } | null>(null); // State lưu trạng thái "selectedCompletedAttempt" hiển thị và cập nhật trên giao diện
 
   // Fullscreen and anti-cheat tracking state
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [tabSwitchWarning, setTabSwitchWarning] = useState(0);
-  const [showConfirmSubmit, setShowConfirmSubmit] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false); // State lưu trạng thái "isFullscreen" hiển thị và cập nhật trên giao diện
+  const [tabSwitchWarning, setTabSwitchWarning] = useState(0); // State lưu trạng thái "tabSwitchWarning" hiển thị và cập nhật trên giao diện
+  const [showConfirmSubmit, setShowConfirmSubmit] = useState(false); // State lưu trạng thái "showConfirmSubmit" hiển thị và cập nhật trên giao diện
 
   // Keep a ref of latest answers for timer auto-submit callback
-  const answersRef = useRef(answers);
-  useEffect(() => {
+  const answersRef = useRef(answers); // Tham chiếu trực tiếp tới phần tử DOM / giá trị "answersRef" không gây render lại
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     answersRef.current = answers;
   }, [answers]);
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     fetchQuizzes().then(data => {
       if (data && data.length > 0) setQuizzes(data);
     });
@@ -51,8 +57,8 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   }, []);
 
   // Fullscreen event listener: lock fullscreen during exam
-  useEffect(() => {
-    const onFullscreenChange = () => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
+    const onFullscreenChange = () => { // Hàm xử lý sự kiện / nghiệp vụ: onFullscreenChange
       setIsFullscreen(!!document.fullscreenElement);
     };
     document.addEventListener('fullscreenchange', onFullscreenChange);
@@ -60,7 +66,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   }, []);
 
   // Disqualify and fail exam when leaving tab 3 times
-  const handleDisqualifyQuiz = (reason?: string) => {
+  const handleDisqualifyQuiz = (reason?: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleDisqualifyQuiz
     if (!activeQuiz) return;
 
     try {
@@ -92,11 +98,11 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   };
 
   // Anti-cheat tab switch & window blur monitoring: Max 3 violations -> Disqualified (Rớt thi lại)
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!activeQuiz || result) return;
 
     let lastRecorded = 0;
-    const recordViolation = () => {
+    const recordViolation = () => { // Hàm xử lý sự kiện / nghiệp vụ: recordViolation
       const now = Date.now();
       if (now - lastRecorded < 1200) return; // Debounce 1.2s to prevent duplicate triggers
       lastRecorded = now;
@@ -110,17 +116,17 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
       });
     };
 
-    const handleVisibilityChange = () => {
+    const handleVisibilityChange = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleVisibilityChange
       if (document.hidden) {
         recordViolation();
       }
     };
 
-    const handleWindowBlur = () => {
+    const handleWindowBlur = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleWindowBlur
       recordViolation();
     };
 
-    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => { // Hàm xử lý sự kiện / nghiệp vụ: handleBeforeUnload
       e.preventDefault();
       e.returnValue = 'Bạn đang trong ca thi trực tuyến. Nếu thoát trình duyệt, bài thi sẽ bị hủy!';
       return e.returnValue;
@@ -138,7 +144,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   }, [activeQuiz, result]);
 
   // Exam countdown timer: MUST wait until timeLeft <= 1 to automatically submit & exit
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     if (!activeQuiz || result || timeLeft <= 0) return;
 
     const timer = setInterval(() => {
@@ -156,7 +162,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   }, [activeQuiz, result, timeLeft]);
 
   // Format date helper: DD/MM/YYYY
-  const formatDateVN = (dateStr: string) => {
+  const formatDateVN = (dateStr: string) => { // Hàm xử lý sự kiện / nghiệp vụ: formatDateVN
     if (!dateStr) return '';
     const parts = dateStr.split('-');
     if (parts.length === 3) {
@@ -166,7 +172,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   };
 
   // Monthly test expiration deadline helper
-  const getMonthlyDeadline = () => {
+  const getMonthlyDeadline = () => { // Hàm xử lý sự kiện / nghiệp vụ: getMonthlyDeadline
     const now = new Date();
     const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0);
     const dayStr = String(lastDay.getDate()).padStart(2, '0');
@@ -187,7 +193,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   };
 
   // Find user attempt or certificate for a quiz
-  const getUserAttemptForQuiz = (quiz: Quiz): QuizAttempt | null => {
+  const getUserAttemptForQuiz = (quiz: Quiz): QuizAttempt | null => { // Hàm xử lý sự kiện / nghiệp vụ: getUserAttemptForQuiz
     // 1. In local attempts
     const found = attempts
       .filter(a => (a.userId === currentUser.id || a.userName === currentUser.name) && a.quizId === quiz.id)
@@ -219,7 +225,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   };
 
   // Enter quiz in Fullscreen mode (If previously passed, only view score. If failed, can retake!)
-  const handleStartQuiz = (q: Quiz) => {
+  const handleStartQuiz = (q: Quiz) => { // Hàm xử lý sự kiện / nghiệp vụ: handleStartQuiz
     const existing = getUserAttemptForQuiz(q);
     if (existing && existing.passed) {
       setSelectedCompletedAttempt({ quiz: q, attempt: existing });
@@ -242,7 +248,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
   };
 
   // Re-request fullscreen if accidentally exited
-  const handleRequestFullscreen = () => {
+  const handleRequestFullscreen = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRequestFullscreen
     try {
       if (document.documentElement.requestFullscreen) {
         document.documentElement.requestFullscreen().catch(() => {});
@@ -250,17 +256,17 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
     } catch (e) {}
   };
 
-  const handleSelectAnswer = (qId: string, optionIdx: number) => {
+  const handleSelectAnswer = (qId: string, optionIdx: number) => { // Hàm xử lý sự kiện / nghiệp vụ: handleSelectAnswer
     setAnswers(prev => ({ ...prev, [qId]: optionIdx }));
   };
 
-  const handleRequestSubmit = () => {
+  const handleRequestSubmit = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleRequestSubmit
     if (!activeQuiz) return;
     setShowConfirmSubmit(true);
   };
 
   // Automatic submission when timer expires or manual submit
-  const handleFinishQuizDirect = () => {
+  const handleFinishQuizDirect = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleFinishQuizDirect
     if (!activeQuiz) return;
     setShowConfirmSubmit(false);
 
@@ -332,7 +338,7 @@ export const QuizzesPage: React.FC<QuizzesPageProps> = ({
     }
   };
 
-  const formatTimer = (seconds: number) => {
+  const formatTimer = (seconds: number) => { // Hàm xử lý sự kiện / nghiệp vụ: formatTimer
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;

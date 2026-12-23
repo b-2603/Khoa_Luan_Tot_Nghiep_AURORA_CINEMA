@@ -1,11 +1,17 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/app/AI/Tools/MovieTool.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: movies
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
 
 namespace App\AI\Tools;
 
 use App\AI\Contracts\AITool;
 use PDO;
 
-class MovieTool implements AITool
+class MovieTool implements AITool // Lớp Controller/Service xử lý nghiệp vụ: MovieTool
 {
     public function name(): string
     {
@@ -43,7 +49,7 @@ class MovieTool implements AITool
         if ($cleanQuery === '') $cleanQuery = $query;
 
         if ($cleanQuery === '') {
-            $stmt = $pdo->query("SELECT id, title, original_title, genre, duration, age_rating, director, language, status, description FROM ems_movies LIMIT 6");
+            $stmt = $pdo->query("SELECT id, title, original_title, genre, duration, age_rating, director, language, status, description FROM ems_movies LIMIT 6"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_movies`
             $movies = $stmt->fetchAll(PDO::FETCH_ASSOC);
         } else {
             $stmt = $pdo->prepare("
@@ -62,7 +68,7 @@ class MovieTool implements AITool
                 foreach ($words as $w) {
                     $w = trim($w);
                     if (mb_strlen($w) >= 3) {
-                        $stmtW = $pdo->prepare("SELECT id, title, original_title, genre, duration, age_rating, director, cast, language, country, status, description FROM ems_movies WHERE title LIKE ? OR original_title LIKE ? LIMIT 6");
+                        $stmtW = $pdo->prepare("SELECT id, title, original_title, genre, duration, age_rating, director, cast, language, country, status, description FROM ems_movies WHERE title LIKE ? OR original_title LIKE ? LIMIT 6"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_movies`
                         $stmtW->execute(["%{$w}%", "%{$w}%"]);
                         $found = $stmtW->fetchAll(PDO::FETCH_ASSOC);
                         if (!empty($found)) {

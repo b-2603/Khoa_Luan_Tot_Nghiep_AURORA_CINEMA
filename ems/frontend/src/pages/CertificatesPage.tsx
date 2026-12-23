@@ -1,33 +1,39 @@
-import React, { useState, useEffect } from 'react';
-import { User, Certificate } from '../types';
-import { getCertificates } from '../services/storage';
-import { fetchCertificates } from '../services/apiClient';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/frontend/src/pages/CertificatesPage.tsx
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Frontend React/TypeScript (Giao diện)
+ * - Bảng CSDL liên quan: Không truy vấn trực tiếp (giao tiếp qua API / State)
+ * - Dịch vụ / Thư viện tích hợp: Nội bộ hệ thống AURORA CINEMA
+ */
+import React, { useState, useEffect } from 'react'; // Nạp thư viện React để xây dựng giao diện và quản lý trạng thái
+import { User, Certificate } from '../types'; // Nạp các kiểu dữ liệu TypeScript dùng chung trong phân hệ
+import { getCertificates } from '../services/storage'; // Nạp hàm đọc/lưu bộ nhớ tạm trình duyệt (localStorage)
+import { fetchCertificates } from '../services/apiClient'; // Nạp các hàm gọi API kết nối sang máy chủ Backend PHP
 import { 
   Award, ShieldCheck, QrCode, X, CheckCircle2, 
   Sparkles, Medal, Star, Copy, Check, ExternalLink, Calendar,
   GraduationCap, Download
 } from 'lucide-react';
 // @ts-ignore
-import html2pdf from 'html2pdf.js';
-import { formatDateDMY } from '../utils/dateUtils';
+import html2pdf from 'html2pdf.js'; // Nạp module/thành phần từ html2pdf.js
+import { formatDateDMY } from '../utils/dateUtils'; // Nạp module/thành phần từ ../utils/dateUtils
 
 interface CertificatesPageProps {
   currentUser: User;
 }
 
 export const CertificatesPage: React.FC<CertificatesPageProps> = ({ currentUser }) => {
-  const [allCerts, setAllCerts] = useState<Certificate[]>(getCertificates());
-  const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [allCerts, setAllCerts] = useState<Certificate[]>(getCertificates()); // State lưu trạng thái "allCerts" hiển thị và cập nhật trên giao diện
+  const [copiedCode, setCopiedCode] = useState<string | null>(null); // State lưu trạng thái "copiedCode" hiển thị và cập nhật trên giao diện
   const [previewCert, setPreviewCert] = useState<Certificate | null>(null);
-  const [isExporting, setIsExporting] = useState(false);
+  const [isExporting, setIsExporting] = useState(false); // State lưu trạng thái "isExporting" hiển thị và cập nhật trên giao diện
 
-  useEffect(() => {
+  useEffect(() => { // Hook tự động chạy khi mở màn hình hoặc khi dữ liệu phụ thuộc thay đổi
     fetchCertificates().then(data => {
       if (data && data.length > 0) setAllCerts(data);
     });
   }, []);
 
-  const isMatchUser = (certUserId: string, currentId: string) => {
+  const isMatchUser = (certUserId: string, currentId: string) => { // Hàm xử lý sự kiện / nghiệp vụ: isMatchUser
     const num1 = String(certUserId).replace('usr-', '');
     const num2 = String(currentId).replace('usr-', '');
     return certUserId === currentId || num1 === num2;
@@ -37,7 +43,7 @@ export const CertificatesPage: React.FC<CertificatesPageProps> = ({ currentUser 
     ? allCerts 
     : allCerts.filter(c => isMatchUser(c.userId, currentUser.id));
 
-  const handleCopyCode = (code: string) => {
+  const handleCopyCode = (code: string) => { // Hàm xử lý sự kiện / nghiệp vụ: handleCopyCode
     navigator.clipboard.writeText(code);
     setCopiedCode(code);
     setTimeout(() => setCopiedCode(null), 2000);
@@ -48,7 +54,7 @@ export const CertificatesPage: React.FC<CertificatesPageProps> = ({ currentUser 
     : 0;
 
   // Export PDF directly
-  const handleExportPdf = () => {
+  const handleExportPdf = () => { // Hàm xử lý sự kiện / nghiệp vụ: handleExportPdf
     if (!previewCert) return;
     setIsExporting(true);
 

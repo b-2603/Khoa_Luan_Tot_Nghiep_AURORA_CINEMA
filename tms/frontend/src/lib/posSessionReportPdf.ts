@@ -1,4 +1,10 @@
-import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: tms/frontend/src/lib/posSessionReportPdf.ts
+ * - Thuộc: Phân hệ TMS (Quản trị Chuỗi rạp, Lập lịch Heuristic, RBAC 5 vai trò & Kế toán) | Tầng: Frontend TypeScript (Logic/Service)
+ * - Bảng CSDL liên quan: payments
+ * - Dịch vụ / Thư viện tích hợp: Cổng thanh toán VNPAY (HMAC)
+ */
+import type { Content, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces'; // Nạp module/thành phần từ pdfmake/interfaces
 
 type ReportGroup = { label:string; quantity:number; revenue:number; items:Array<{code:string;name:string;quantity:number;unit_price:number;revenue:number}> };
 export type PosSessionReportPdfData = {
@@ -26,7 +32,7 @@ const emptyRow=(columns:number,message:string):TableCell[]=>[
 const sectionTitle=(title:string,note:string):Content=>({columns:[{text:title,color:NAVY,fontSize:12,bold:true},{text:note,color:MUTED,fontSize:7.5,alignment:'right',margin:[0,3,0,0]}],margin:[0,10,0,5]});
 const metric=(label:string,value:string,note:string,color=TEXT):TableCell=>({stack:[{text:label.toUpperCase(),color:MUTED,fontSize:7,bold:true,characterSpacing:.5},{text:value,color,fontSize:15,bold:true,margin:[0,5,0,2]},{text:note,color:MUTED,fontSize:7.5}],fillColor:'#fff',margin:[9,8,9,8]});
 
-export function buildPosSessionReportDocument(report:PosSessionReportPdfData):TDocumentDefinitions{
+export function buildPosSessionReportDocument(report:PosSessionReportPdfData):TDocumentDefinitions{ // Hàm xử lý nghiệp vụ: buildPosSessionReportDocument
   const groups=Object.values(report.groups||{});
   const detailRows:TableCell[][]=[];
   groups.forEach(group=>group.items.forEach(item=>detailRows.push([
@@ -77,7 +83,7 @@ export function buildPosSessionReportDocument(report:PosSessionReportPdfData):TD
   return {pageSize:'A4',pageOrientation:'landscape',pageMargins:[28,26,28,30],info:{title:`Báo cáo phiên PS-${String(report.shift.id).padStart(5,'0')}`,author:'Aurora Cinema',subject:'Báo cáo doanh thu phiên bán hàng',keywords:'Aurora Cinema, POS, session report, aurora_db'},content,defaultStyle:{font:'Roboto',color:TEXT,fontSize:8},background:()=>({canvas:[{type:'rect',x:0,y:0,w:842,h:595,color:'#fff'}]}),footer:(page,pages)=>({columns:[{text:'Aurora Cinema • Theater Management System',color:MUTED,fontSize:7},{text:`Trang ${page}/${pages}`,alignment:'right',color:MUTED,fontSize:7}],margin:[28,8,28,0]}),styles:{}};
 }
 
-export async function downloadPosSessionReportPdf(report:PosSessionReportPdfData){
+export async function downloadPosSessionReportPdf(report:PosSessionReportPdfData){ // Hàm xử lý nghiệp vụ: downloadPosSessionReportPdf
   const [{default:pdfMake},{default:pdfFonts}]=await Promise.all([import('pdfmake/build/pdfmake'),import('pdfmake/build/vfs_fonts')]);
   pdfMake.addVirtualFileSystem(pdfFonts);
   const blob=await pdfMake.createPdf(buildPosSessionReportDocument(report)).getBlob();

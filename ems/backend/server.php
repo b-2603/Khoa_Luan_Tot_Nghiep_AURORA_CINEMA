@@ -1,4 +1,10 @@
 <?php
+/*
+ * [HƯỚNG DẪN ĐỌC CODE BẢO VỆ] Tệp: ems/backend/server.php
+ * - Thuộc: Phân hệ EMS (Quản lý Nhân sự, Chấm công Face ID, Đào tạo & Tính lương) | Tầng: Backend PHP API
+ * - Bảng CSDL liên quan: promotions, users, ems_users, ems_courses, ems_quizzes, ems_certificates, ems_attendances, payrolls
+ * - Dịch vụ / Thư viện tích hợp: Google Gemini AI (RAG), VietQR – SePay
+ */
 /**
  * ==============================================================================
  * AURORA CINEMAS EMS - RESTful API Server Engine (PHP & MySQL Database Backend)
@@ -42,6 +48,11 @@ $hostingCfg = is_file($hostingCfgFile) ? (require $hostingCfgFile) : [];
 $hostingDb = (is_array($hostingCfg) && isset($hostingCfg['db']) && is_array($hostingCfg['db'])) ? $hostingCfg['db'] : [];
 
 $dbHost = (string)($hostingDb['host'] ?? ($env['DB_HOST'] ?? '127.0.0.1'));
+// =========================================================================
+// [BẢO VỆ] ĐỌC CẤU HÌNH CSDL & API KEY TỪ TỆP .env (KHÔNG LỘ RA FRONTEND)
+// - Kết nối chung cơ sở dữ liệu MySQL 'aurora_db' với Customer, TMS và POS
+// - Đọc GEMINI_API_KEY & GEMINI_MODEL phục vụ Trợ lý Aurora AI (RAG), AI soạn đề, AI nhận xét KPI
+// =========================================================================
 $dbPort = (string)($hostingDb['port'] ?? ($env['DB_PORT'] ?? '3306'));
 $dbName = (string)($hostingDb['database'] ?? ($env['DB_DATABASE'] ?? 'aurora_db'));
 $dbUser = (string)($hostingDb['username'] ?? ($env['DB_USERNAME'] ?? 'root'));
@@ -60,17 +71,17 @@ try {
         PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES utf8mb4"
     ]);
     // Dọn dẹp tài khoản rác tạo ngẫu nhiên trong quá trình thử nghiệm
-    $pdo->exec("DELETE FROM ems_users WHERE staff_code LIKE 'khach%' OR email LIKE 'khach%' OR name = 'Nhân viên Rạp Phim'");
+    $pdo->exec("DELETE FROM ems_users WHERE staff_code LIKE 'khach%' OR email LIKE 'khach%' OR name = 'Nhân viên Rạp Phim'"); // Xóa bản ghi (DELETE) khỏi bảng `ems_users`
     // Việt hóa chức danh tiếng Anh còn sót trong tài khoản mẫu đã lưu trên máy chủ.
-    $pdo->exec("UPDATE ems_users SET name = REPLACE(name, ' (Training Manager)', ' (Quản lý Đào tạo)') WHERE name LIKE '%Training Manager%'");
+    $pdo->exec("UPDATE ems_users SET name = REPLACE(name, ' (Training Manager)', ' (Quản lý Đào tạo)') WHERE name LIKE '%Training Manager%'"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     // Đồng bộ mật khẩu mặc định 8888 cho các hash khởi tạo mẫu đã biết.
     // Hash p2gw... bị đóng gói nhầm cho tài khoản mẫu của nhân viên #6,
     // nên tài khoản chưa từng đổi mật khẩu vẫn không đăng nhập được bằng 8888.
-    $defaultHash = password_hash('8888', PASSWORD_BCRYPT);
-    $pdo->exec("UPDATE ems_users SET password = '{$defaultHash}' WHERE password = '' OR password IS NULL OR password LIKE '%4Auid%' OR password = '\$2y\$10\$p2gwXLLcx308JRBAwNr7VemdWPpBJyYe56VQi6m2.CuPgvtCUtCH6'");
+    $defaultHash = password_hash('8888', PASSWORD_BCRYPT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+    $pdo->exec("UPDATE ems_users SET password = '{$defaultHash}' WHERE password = '' OR password IS NULL OR password LIKE '%4Auid%' OR password = '\$2y\$10\$p2gwXLLcx308JRBAwNr7VemdWPpBJyYe56VQi6m2.CuPgvtCUtCH6'"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     // Tất cả mã nhân viên đều là số điện thoại (SĐT)
     try {
-        $pdo->exec("UPDATE ems_users SET staff_code = phone WHERE phone IS NOT NULL AND phone != '' AND staff_code != phone");
+        $pdo->exec("UPDATE ems_users SET staff_code = phone WHERE phone IS NOT NULL AND phone != '' AND staff_code != phone"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     } catch (Exception $e) {}
 } catch (PDOException $e) {
     http_response_code(500);
@@ -105,16 +116,16 @@ if (strpos($cleanUri, '/api/v1') === 0) {
 }
 if ($route === '') $route = '/';
 
-function jsonResponse($data, $code = 200) {
+function jsonResponse($data, $code = 200) { // Hàm Backend xử lý nghiệp vụ: jsonResponse()
     http_response_code($code);
-    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+    echo json_encode($data, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     exit;
 }
 
-function verifyUserPassword($inputPass, $hashedPass) {
+function verifyUserPassword($inputPass, $hashedPass) { // Hàm Backend xử lý nghiệp vụ: verifyUserPassword()
     if ($inputPass === '' || $inputPass === null) return false;
     if (empty($hashedPass) && $inputPass === '8888') return true;
-    if (password_verify($inputPass, (string)$hashedPass)) return true;
+    if (password_verify($inputPass, (string)$hashedPass)) return true; // Đối chiếu mật khẩu người dùng nhập với chuỗi băm Bcrypt lưu trong CSDL
     if ((string)$inputPass === (string)$hashedPass) return true;
     return false;
 }
@@ -127,9 +138,9 @@ function verifyUserPassword($inputPass, $hashedPass) {
 if ($route === '/health' || $route === '/') {
     $stmt = $pdo->query("SHOW TABLES");
     $tables = $stmt->fetchAll(PDO::FETCH_COLUMN);
-    $userCount = $pdo->query("SELECT count(*) FROM ems_users")->fetchColumn();
-    $courseCount = $pdo->query("SELECT count(*) FROM ems_courses")->fetchColumn();
-    $quizCount = $pdo->query("SELECT count(*) FROM ems_quizzes")->fetchColumn();
+    $userCount = $pdo->query("SELECT count(*) FROM ems_users")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
+    $courseCount = $pdo->query("SELECT count(*) FROM ems_courses")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_courses`
+    $quizCount = $pdo->query("SELECT count(*) FROM ems_quizzes")->fetchColumn(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quizzes`
     $uptimeRow = $pdo->query("SHOW GLOBAL STATUS LIKE 'Uptime'")->fetch(PDO::FETCH_ASSOC);
     $mysqlUptime = (int)($uptimeRow['Value'] ?? 0);
     $bootTs = $mysqlUptime > 0 ? (time() - $mysqlUptime) : time();
@@ -151,6 +162,12 @@ if ($route === '/health' || $route === '/') {
     ]);
 }
 
+// =========================================================================
+// [BẢO VỆ] API TRẢ VỀ ĐỊA CHỈ IP THẬT CỦA NHÂN VIÊN ĐỂ KIỂM TRA WI-FI NỘI BỘ RẠP
+// - Được gọi từ Frontend: ems/frontend/src/services/biometrics.ts -> detectCurrentNetwork()
+// - Đọc IP thật qua Cloudflare/Proxy/REMOTE_ADDR, không truy vấn CSDL
+// - Nếu IP không khớp dải Wi-Fi rạp => Frontend & Backend chặn Check-in từ nhà!
+// =========================================================================
 if ($route === '/network-info') {
     $ip = $_SERVER['HTTP_CF_CONNECTING_IP'] ?? $_SERVER['HTTP_X_FORWARDED_FOR'] ?? $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1';
     if ($ip === '127.0.0.1' || $ip === '::1') {
@@ -169,7 +186,11 @@ if ($route === '/network-info') {
 }
 
 // ==============================================================================
-// CINEMA AI ENGINE v2 (4 BỘ NÃO: ĐIỆN ẢNH, DỮ LIỆU RẠP DB, RAG, WEB SEARCH)
+// [BẢO VỆ] CINEMA AI ENGINE v2 – TRỢ LÝ AURORA AI (KIẾN TRÚC RAG 4 BỘ NÃO)
+// - Nhận câu hỏi từ ems/frontend/src/hooks/useCinemaAiChat.ts
+// - Truy vấn trực tiếp dữ liệu thật từ CSDL aurora_db qua các Tool (MovieTool, ShowtimeTool,
+//   SeatTool, BookingTool, OpsTools) rồi gửi kèm ngữ cảnh sang Google Gemini API (AIOrchestrator.php)
+// - Có kiểm soát Token (cắt gọn ngữ cảnh) và Fallback dự phòng nếu API Gemini gián đoạn.
 // ==============================================================================
 require_once __DIR__ . '/app/AI/Contracts/AITool.php';
 require_once __DIR__ . '/app/AI/PermissionManager.php';
@@ -211,7 +232,7 @@ $aiOrchestrator
 if ($route === '/ai/chat' && $method === 'POST') {
     $message = trim($body['message'] ?? '');
     if ($message === '') {
-        jsonResponse(['status' => 'error', 'message' => 'Nội dung tin nhắn không được để trống.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Nội dung tin nhắn không được để trống.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $conversationId = !empty($body['conversation_id']) ? intval($body['conversation_id']) : null;
@@ -219,7 +240,7 @@ if ($route === '/ai/chat' && $method === 'POST') {
 
     // RBAC: xác thực vai trò trực tiếp từ bảng users trong MySQL (tránh giả mạo role)
     $uid = !empty($body['user_id']) ? intval(str_replace('usr-', '', (string)$body['user_id'])) : 1;
-    $uStmt = $pdo->prepare("SELECT id, name, role, department FROM ems_users WHERE id = ? LIMIT 1");
+    $uStmt = $pdo->prepare("SELECT id, name, role, department FROM ems_users WHERE id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $uStmt->execute([$uid]);
     $uRow = $uStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -264,7 +285,7 @@ if ($route === '/ai/tools' && $method === 'GET') {
 // Endpoint: GET /api/ai/tool-logs (Nhật ký thực thi AI Tools - Audit log)
 if ($route === '/ai/tool-logs' && $method === 'GET') {
     $limit = isset($_GET['limit']) ? intval($_GET['limit']) : 50;
-    $stmt = $pdo->prepare("SELECT * FROM ems_ai_tool_logs ORDER BY id DESC LIMIT ?");
+    $stmt = $pdo->prepare("SELECT * FROM ems_ai_tool_logs ORDER BY id DESC LIMIT ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_ai_tool_logs`
     $stmt->bindValue(1, $limit, PDO::PARAM_INT);
     $stmt->execute();
     $logs = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -302,7 +323,7 @@ if ($route === '/ai/conversations' && $method === 'GET') {
 // ------------------------------------------------------------------------------
 // AUTO-MIGRATE MANDATORY COMPANY PAYROLL BANK COLUMNS (MB Bank)
 // ------------------------------------------------------------------------------
-function emsEnsureUserBankColumns($pdo) {
+function emsEnsureUserBankColumns($pdo) { // Hàm Backend xử lý nghiệp vụ: emsEnsureUserBankColumns()
     static $checked = false;
     if ($checked) return;
     $checked = true;
@@ -331,11 +352,11 @@ if ($route === '/auth/login' && $method === 'POST') {
     $password = $body['password'] ?? '';
 
     if (empty($identifier)) {
-        jsonResponse(['status' => 'error', 'message' => 'Vui lòng nhập Mã nhân viên, Số điện thoại hoặc Email.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Vui lòng nhập Mã nhân viên, Số điện thoại hoặc Email.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $idLower = strtolower($identifier);
-    $stmt = $pdo->prepare("SELECT * FROM ems_users WHERE LOWER(staff_code) = ? OR phone = ? OR LOWER(email) = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT * FROM ems_users WHERE LOWER(staff_code) = ? OR phone = ? OR LOWER(email) = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $stmt->execute([$idLower, $identifier, $idLower]);
     $user = $stmt->fetch();
 
@@ -369,23 +390,23 @@ if ($route === '/auth/change-password' && $method === 'POST') {
     $newPassword = $body['newPassword'] ?? '';
 
     if ($userId <= 0 || empty($newPassword)) {
-        jsonResponse(['status' => 'error', 'message' => 'Vui lòng cung cấp đầy đủ thông tin mật khẩu.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Vui lòng cung cấp đầy đủ thông tin mật khẩu.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    $stmt = $pdo->prepare("SELECT * FROM ems_users WHERE id = ? LIMIT 1");
+    $stmt = $pdo->prepare("SELECT * FROM ems_users WHERE id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $stmt->execute([$userId]);
     $user = $stmt->fetch();
 
     if (!$user) {
-        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy tài khoản nhân viên.'], 404);
+        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy tài khoản nhân viên.'], 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     if (!empty($user['password']) && !verifyUserPassword($currentPassword, $user['password'])) {
-        jsonResponse(['status' => 'error', 'message' => 'Mật khẩu hiện tại không chính xác.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Mật khẩu hiện tại không chính xác.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    $hashed = password_hash($newPassword, PASSWORD_BCRYPT);
-    $upd = $pdo->prepare("UPDATE ems_users SET password = ? WHERE id = ?");
+    $hashed = password_hash($newPassword, PASSWORD_BCRYPT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+    $upd = $pdo->prepare("UPDATE ems_users SET password = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     $upd->execute([$hashed, $userId]);
     emsSyncEmployeeToPosUsers($pdo, [
         'staff_code' => $user['staff_code'] ?? '',
@@ -413,27 +434,27 @@ if ($route === '/auth/register' && $method === 'POST') {
     $password = $body['password'] ?? '123456';
 
     if (empty($email) || empty($name)) {
-        jsonResponse(['status' => 'error', 'message' => 'Vui lòng điền đủ Tên và Email.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Vui lòng điền đủ Tên và Email.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // Check existing
-    $stmt = $pdo->prepare("SELECT id FROM ems_users WHERE LOWER(email) = ?");
+    $stmt = $pdo->prepare("SELECT id FROM ems_users WHERE LOWER(email) = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $stmt->execute([$email]);
     if ($stmt->fetch()) {
-        jsonResponse(['status' => 'error', 'message' => 'Địa chỉ Email này đã tồn tại trên hệ thống.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Địa chỉ Email này đã tồn tại trên hệ thống.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $staffCode = !empty($phone) ? $phone : ('09' . rand(10000000, 99999999));
-    $hashed = password_hash($password, PASSWORD_BCRYPT);
+    $hashed = password_hash($password, PASSWORD_BCRYPT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     $avatar = $role === 'manager'
         ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'
         : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
 
-    $ins = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90)");
+    $ins = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_users`
     $ins->execute([$staffCode, $name, $email, $hashed, $role, $dept, $avatar, $phone]);
 
     $newId = $pdo->lastInsertId();
-    $user = $pdo->query("SELECT * FROM ems_users WHERE id = {$newId}")->fetch();
+    $user = $pdo->query("SELECT * FROM ems_users WHERE id = {$newId}")->fetch(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     unset($user['password'], $user['remember_token']);
 
     jsonResponse([
@@ -455,7 +476,7 @@ if (strpos($route, '/communications') === 0) {
 // ------------------------------------------------------------------------------
 // UC02, UC03, UC04: EMPLOYEES MANAGEMENT (+ ĐỒNG BỘ SANG POS/TMS pos_users)
 // ------------------------------------------------------------------------------
-function emsMapDeptToPosCounterRole($dept) {
+function emsMapDeptToPosCounterRole($dept) { // Hàm Backend xử lý nghiệp vụ: emsMapDeptToPosCounterRole()
     $d = strtolower(trim((string)$dept));
     if (strpos($d, 'concession') !== false || strpos($d, 'bắp') !== false || strpos($d, 'nước') !== false) {
         return 'concession';
@@ -466,7 +487,7 @@ function emsMapDeptToPosCounterRole($dept) {
     return 'box_ticket';
 }
 
-function emsSyncEmployeeToPosUsers($pdo, $emp, $oldUsername = null) {
+function emsSyncEmployeeToPosUsers($pdo, $emp, $oldUsername = null) { // Hàm Backend xử lý nghiệp vụ: emsSyncEmployeeToPosUsers()
     try {
         $username = trim((string)($emp['staff_code'] ?: $emp['phone'] ?: ''));
         if ($username === '') return;
@@ -479,21 +500,21 @@ function emsSyncEmployeeToPosUsers($pdo, $emp, $oldUsername = null) {
         $now = date('Y-m-d H:i:s');
 
         $lookup = $oldUsername ?: $username;
-        $chk = $pdo->prepare("SELECT id FROM pos_users WHERE username = ? LIMIT 1");
+        $chk = $pdo->prepare("SELECT id FROM pos_users WHERE username = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `pos_users`
         $chk->execute([$lookup]);
         $existingId = $chk->fetchColumn();
 
         if ($existingId) {
-            if (!empty($emp['password_hash'])) {
-                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, password_hash=?, updated_at=? WHERE id=?");
-                $upd->execute([$username, $fullName, $phone, $email, $posRole, $posStatus, $counterRole, $emp['password_hash'], $now, $existingId]);
+            if (!empty($emp['password_hash'])) { // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, password_hash=?, updated_at=? WHERE id=?"); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+                $upd->execute([$username, $fullName, $phone, $email, $posRole, $posStatus, $counterRole, $emp['password_hash'], $now, $existingId]); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             } else {
-                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, updated_at=? WHERE id=?");
+                $upd = $pdo->prepare("UPDATE pos_users SET username=?, full_name=?, phone=?, email=?, role=?, status=?, counter_role_code=?, updated_at=? WHERE id=?"); // Cập nhật dữ liệu (UPDATE) trên bảng `pos_users`
                 $upd->execute([$username, $fullName, $phone, $email, $posRole, $posStatus, $counterRole, $now, $existingId]);
             }
         } else {
-            $hash = !empty($emp['password_hash']) ? $emp['password_hash'] : password_hash('8888', PASSWORD_BCRYPT);
-            $ins = $pdo->prepare("INSERT INTO pos_users (username, password_hash, full_name, phone, email, employee_code, role, status, theater_id, counter_code, counter_role_code, issued_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'AURORA BOX 02', ?, 'EMS Sync', ?, ?)");
+            $hash = !empty($emp['password_hash']) ? $emp['password_hash'] : password_hash('8888', PASSWORD_BCRYPT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
+            $ins = $pdo->prepare("INSERT INTO pos_users (username, password_hash, full_name, phone, email, employee_code, role, status, theater_id, counter_code, counter_role_code, issued_by_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 'AURORA BOX 02', ?, 'EMS Sync', ?, ?)"); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
             $ins->execute([$username, $hash, $fullName, $phone, $email, $username, $posRole, $posStatus, $counterRole, $now, $now]);
         }
     } catch (\Throwable $e) {
@@ -543,7 +564,7 @@ if ($route === '/employees' && $method === 'POST') {
     $bankName = 'MB Bank';
     $bankAccountNo = preg_replace('/\s+/', '', trim((string)($body['bank_account_no'] ?? $body['bankAccountNo'] ?? '')));
     if ($bankAccountNo !== '' && !preg_match('/^\d{6,20}$/', $bankAccountNo)) {
-        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422);
+        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $bankAccountName = trim((string)($body['bank_account_name'] ?? $body['bankAccountName'] ?? ''));
     if ($bankAccountName === '' && $bankAccountNo !== '') {
@@ -551,17 +572,17 @@ if ($route === '/employees' && $method === 'POST') {
     }
 
     $staffCode = !empty($phone) ? $phone : ('09' . rand(10000000, 99999999));
-    $hashed = password_hash($password, PASSWORD_BCRYPT);
+    $hashed = password_hash($password, PASSWORD_BCRYPT); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
     $avatar = $role === 'manager'
         ? 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80'
         : 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80';
 
-    $stmt = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90, ?, ?, ?)");
+    $stmt = $pdo->prepare("INSERT INTO ems_users (staff_code, name, email, password, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURDATE(), 'active', 90, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_users`
     $stmt->execute([$staffCode, $name, $email, $hashed, $role, $dept, $avatar, $phone, $bankName, $bankAccountNo, $bankAccountName]);
 
     $id = $pdo->lastInsertId();
-    $newUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$id}")->fetch();
-    emsSyncEmployeeToPosUsers($pdo, array_merge($newUser, ['password_hash' => $hashed]));
+    $newUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$id}")->fetch(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
+    emsSyncEmployeeToPosUsers($pdo, array_merge($newUser, ['password_hash' => $hashed])); // Băm mật khẩu một chiều bằng thuật toán Bcrypt kèm chuỗi muối Salt
 
     jsonResponse([
         'status' => 'success',
@@ -575,17 +596,17 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
     emsEnsureUserBankColumns($pdo);
     $empId = isset($matches[1]) ? intval($matches[1]) : intval(str_replace('usr-', '', (string)($body['id'] ?? 0)));
     if ($empId <= 0) {
-        jsonResponse(['status' => 'error', 'message' => 'Mã nhân viên không hợp lệ.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Mã nhân viên không hợp lệ.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    $existing = $pdo->prepare("SELECT * FROM ems_users WHERE id = ?");
+    $existing = $pdo->prepare("SELECT * FROM ems_users WHERE id = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $existing->execute([$empId]);
     $user = $existing->fetch();
     if (!$user) {
         $fallbackPhone = trim((string)($body['phone'] ?? $body['staff_code'] ?? $body['staffCode'] ?? ''));
         $fallbackEmail = strtolower(trim((string)($body['email'] ?? '')));
         if ($fallbackPhone !== '' || $fallbackEmail !== '') {
-            $findFb = $pdo->prepare("SELECT * FROM ems_users WHERE (? <> '' AND (phone = ? OR staff_code = ?)) OR (? <> '' AND LOWER(email) = ?) LIMIT 1");
+            $findFb = $pdo->prepare("SELECT * FROM ems_users WHERE (? <> '' AND (phone = ? OR staff_code = ?)) OR (? <> '' AND LOWER(email) = ?) LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             $findFb->execute([$fallbackPhone, $fallbackPhone, $fallbackPhone, $fallbackEmail, $fallbackEmail]);
             $user = $findFb->fetch();
             if ($user) {
@@ -594,7 +615,7 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
         }
     }
     if (!$user) {
-        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy hồ sơ nhân viên này.'], 404);
+        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy hồ sơ nhân viên này.'], 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $name = trim($body['name'] ?? $user['name']);
@@ -611,7 +632,7 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
         ? preg_replace('/\s+/', '', trim((string)($body['bank_account_no'] ?? $body['bankAccountNo'] ?? '')))
         : (string)($user['bank_account_no'] ?? '');
     if ($bankAccountNo !== '' && !preg_match('/^\d{6,20}$/', $bankAccountNo)) {
-        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422);
+        jsonResponse(['status' => 'error', 'message' => 'Số tài khoản MB Bank không hợp lệ (chỉ gồm 6–20 chữ số).'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $hasBankNameInput = array_key_exists('bank_account_name', $body) || array_key_exists('bankAccountName', $body);
     $bankAccountName = $hasBankNameInput
@@ -623,18 +644,18 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
 
     // Kiểm tra trùng email nếu đổi email
     if ($email !== strtolower($user['email'])) {
-        $chk = $pdo->prepare("SELECT id FROM ems_users WHERE LOWER(email) = ? AND id != ?");
+        $chk = $pdo->prepare("SELECT id FROM ems_users WHERE LOWER(email) = ? AND id != ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
         $chk->execute([$email, $empId]);
         if ($chk->fetch()) {
-            jsonResponse(['status' => 'error', 'message' => 'Địa chỉ Email này đã được sử dụng bởi nhân viên khác.'], 400);
+            jsonResponse(['status' => 'error', 'message' => 'Địa chỉ Email này đã được sử dụng bởi nhân viên khác.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
     }
 
     $staffCode = !empty($phone) ? $phone : $user['staff_code'];
-    $upd = $pdo->prepare("UPDATE ems_users SET staff_code=?, name=?, email=?, role=?, department=?, phone=?, status=?, performance_score=?, avatar=?, bank_name=?, bank_account_no=?, bank_account_name=? WHERE id=?");
+    $upd = $pdo->prepare("UPDATE ems_users SET staff_code=?, name=?, email=?, role=?, department=?, phone=?, status=?, performance_score=?, avatar=?, bank_name=?, bank_account_no=?, bank_account_name=? WHERE id=?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     $upd->execute([$staffCode, $name, $email, $role, $dept, $phone, $status, $score, $avatar, $bankName, $bankAccountNo, $bankAccountName, $empId]);
 
-    $updatedUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$empId}")->fetch();
+    $updatedUser = $pdo->query("SELECT id, staff_code, name, email, role, department, avatar, phone, join_date, status, performance_score, bank_name, bank_account_no, bank_account_name FROM ems_users WHERE id = {$empId}")->fetch(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     emsSyncEmployeeToPosUsers($pdo, $updatedUser, $user['staff_code'] ?? null);
 
     jsonResponse([
@@ -648,18 +669,18 @@ if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method
 if ((preg_match('#^/employees/([0-9]+)$#', $route, $matches) && in_array($method, ['DELETE'])) || ($route === '/employees/delete' && $method === 'POST')) {
     $empId = isset($matches[1]) ? intval($matches[1]) : intval(str_replace('usr-', '', (string)($body['id'] ?? 0)));
     if ($empId <= 0) {
-        jsonResponse(['status' => 'error', 'message' => 'Mã nhân viên không hợp lệ.'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Mã nhân viên không hợp lệ.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     if ($empId === 1) {
-        jsonResponse(['status' => 'error', 'message' => 'Không thể xóa tài khoản Quản trị viên hệ thống cấp cao (ID #1).'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Không thể xóa tài khoản Quản trị viên hệ thống cấp cao (ID #1).'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
-    $oldStmt = $pdo->prepare("SELECT staff_code, phone, name, email, role, department FROM ems_users WHERE id = ? LIMIT 1");
+    $oldStmt = $pdo->prepare("SELECT staff_code, phone, name, email, role, department FROM ems_users WHERE id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
     $oldStmt->execute([$empId]);
     $oldUser = $oldStmt->fetch();
 
-    $del = $pdo->prepare("DELETE FROM ems_users WHERE id = ?");
+    $del = $pdo->prepare("DELETE FROM ems_users WHERE id = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_users`
     $del->execute([$empId]);
 
     if ($oldUser) {
@@ -1063,7 +1084,7 @@ if ($route === '/courses' && $method === 'GET') {
         ]
     ];
 
-    $stmt = $pdo->query("SELECT c.*, q.id as quiz_id FROM ems_courses c LEFT JOIN ems_quizzes q ON q.course_id = c.id ORDER BY c.id ASC");
+    $stmt = $pdo->query("SELECT c.*, q.id as quiz_id FROM ems_courses c LEFT JOIN ems_quizzes q ON q.course_id = c.id ORDER BY c.id ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_courses`
     $courses = $stmt->fetchAll();
 
     // Gắn thông tin nâng cao và modules chi tiết (ưu tiên metadata_json đã lưu trong MySQL)
@@ -1110,10 +1131,10 @@ if ($route === '/courses' && $method === 'POST') {
     ], JSON_UNESCAPED_UNICODE);
 
     try {
-        $stmt = $pdo->prepare("INSERT INTO ems_courses (title, description, category, duration_minutes, is_ctkm, thumbnail, enrolled_count, completed_count, metadata_json) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)");
+        $stmt = $pdo->prepare("INSERT INTO ems_courses (title, description, category, duration_minutes, is_ctkm, thumbnail, enrolled_count, completed_count, metadata_json) VALUES (?, ?, ?, ?, ?, ?, 0, 0, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_courses`
         $stmt->execute([$title, $desc, $category, $duration, $isCtkm, $thumbnail, $metadata]);
     } catch (Exception $e) {
-        $stmt = $pdo->prepare("INSERT INTO ems_courses (title, description, category, duration_minutes, is_ctkm, thumbnail, enrolled_count, completed_count) VALUES (?, ?, ?, ?, ?, ?, 0, 0)");
+        $stmt = $pdo->prepare("INSERT INTO ems_courses (title, description, category, duration_minutes, is_ctkm, thumbnail, enrolled_count, completed_count) VALUES (?, ?, ?, ?, ?, ?, 0, 0)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_courses`
         $stmt->execute([$title, $desc, $category, $duration, $isCtkm, $thumbnail]);
     }
     $newId = (int)$pdo->lastInsertId();
@@ -1145,10 +1166,10 @@ if (preg_match('#^/courses/([0-9]+)$#', $route, $matches) && $method === 'PUT') 
     ], JSON_UNESCAPED_UNICODE);
 
     try {
-        $stmt = $pdo->prepare("UPDATE ems_courses SET title = ?, description = ?, category = ?, duration_minutes = ?, is_ctkm = ?, thumbnail = ?, metadata_json = ? WHERE id = ?");
+        $stmt = $pdo->prepare("UPDATE ems_courses SET title = ?, description = ?, category = ?, duration_minutes = ?, is_ctkm = ?, thumbnail = ?, metadata_json = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_courses`
         $stmt->execute([$title, $desc, $category, $duration, $isCtkm, $thumbnail, $metadata, $courseId]);
     } catch (Exception $e) {
-        $stmt = $pdo->prepare("UPDATE ems_courses SET title = ?, description = ?, category = ?, duration_minutes = ?, is_ctkm = ?, thumbnail = ? WHERE id = ?");
+        $stmt = $pdo->prepare("UPDATE ems_courses SET title = ?, description = ?, category = ?, duration_minutes = ?, is_ctkm = ?, thumbnail = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_courses`
         $stmt->execute([$title, $desc, $category, $duration, $isCtkm, $thumbnail, $courseId]);
     }
 
@@ -1161,9 +1182,9 @@ if (preg_match('#^/courses/([0-9]+)$#', $route, $matches) && $method === 'PUT') 
 
 if (preg_match('#^/courses/([0-9]+)$#', $route, $matches) && $method === 'DELETE') {
     $courseId = (int)$matches[1];
-    $pdo->prepare("DELETE qq FROM ems_quiz_questions qq JOIN ems_quizzes q ON qq.quiz_id = q.id WHERE q.course_id = ?")->execute([$courseId]);
-    $pdo->prepare("DELETE FROM ems_quizzes WHERE course_id = ?")->execute([$courseId]);
-    $pdo->prepare("DELETE FROM ems_courses WHERE id = ?")->execute([$courseId]);
+    $pdo->prepare("DELETE qq FROM ems_quiz_questions qq JOIN ems_quizzes q ON qq.quiz_id = q.id WHERE q.course_id = ?")->execute([$courseId]); // Xóa bản ghi (DELETE) khỏi bảng `ems_quiz_questions`
+    $pdo->prepare("DELETE FROM ems_quizzes WHERE course_id = ?")->execute([$courseId]); // Xóa bản ghi (DELETE) khỏi bảng `ems_quizzes`
+    $pdo->prepare("DELETE FROM ems_courses WHERE id = ?")->execute([$courseId]); // Xóa bản ghi (DELETE) khỏi bảng `ems_courses`
 
     jsonResponse([
         'status' => 'success',
@@ -1183,11 +1204,11 @@ if ($route === '/quizzes' && $method === 'POST') {
     $questions = is_array($body['questions'] ?? null) ? $body['questions'] : [];
 
     if ($courseId <= 0) {
-        jsonResponse(['status' => 'error', 'message' => 'Thiếu course_id hợp lệ'], 400);
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu course_id hợp lệ'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // Kiểm tra khóa học đã có đề thi chưa -> cập nhật hoặc tạo mới
-    $check = $pdo->prepare("SELECT id FROM ems_quizzes WHERE course_id = ? LIMIT 1");
+    $check = $pdo->prepare("SELECT id FROM ems_quizzes WHERE course_id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quizzes`
     $check->execute([$courseId]);
     $existing = $check->fetch();
 
@@ -1195,14 +1216,14 @@ if ($route === '/quizzes' && $method === 'POST') {
         $quizId = (int)$existing['id'];
         $pdo->prepare("UPDATE ems_quizzes SET title = ?, pass_score = ?, duration_minutes = ?, is_ctkm = ? WHERE id = ?")
             ->execute([$title, $passScore, $duration, $isCtkm, $quizId]);
-        $pdo->prepare("DELETE FROM ems_quiz_questions WHERE quiz_id = ?")->execute([$quizId]);
+        $pdo->prepare("DELETE FROM ems_quiz_questions WHERE quiz_id = ?")->execute([$quizId]); // Xóa bản ghi (DELETE) khỏi bảng `ems_quiz_questions`
     } else {
         $pdo->prepare("INSERT INTO ems_quizzes (course_id, title, pass_score, duration_minutes, is_ctkm) VALUES (?, ?, ?, ?, ?)")
             ->execute([$courseId, $title, $passScore, $duration, $isCtkm]);
         $quizId = (int)$pdo->lastInsertId();
     }
 
-    $qStmt = $pdo->prepare("INSERT INTO ems_quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation) VALUES (?, ?, ?, ?, ?)");
+    $qStmt = $pdo->prepare("INSERT INTO ems_quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation) VALUES (?, ?, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_quiz_questions`
     foreach ($questions as $q) {
         $qText = trim($q['questionText'] ?? $q['question_text'] ?? '');
         if ($qText === '') continue;
@@ -1220,12 +1241,12 @@ if ($route === '/quizzes' && $method === 'POST') {
     ]);
 }
 if ($route === '/quizzes' && $method === 'GET') {
-    $stmt = $pdo->query("SELECT q.*, c.title as course_title FROM ems_quizzes q JOIN ems_courses c ON q.course_id = c.id ORDER BY q.id ASC");
+    $stmt = $pdo->query("SELECT q.*, c.title as course_title FROM ems_quizzes q JOIN ems_courses c ON q.course_id = c.id ORDER BY q.id ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quizzes`
     $quizzes = $stmt->fetchAll();
 
     foreach ($quizzes as &$qz) {
         $qz['is_ctkm'] = (bool)$qz['is_ctkm'];
-        $qStmt = $pdo->prepare("SELECT id, question_text, options, correct_answer_index, explanation FROM ems_quiz_questions WHERE quiz_id = ?");
+        $qStmt = $pdo->prepare("SELECT id, question_text, options, correct_answer_index, explanation FROM ems_quiz_questions WHERE quiz_id = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quiz_questions`
         $qStmt->execute([$qz['id']]);
         $questions = $qStmt->fetchAll();
 
@@ -1258,7 +1279,7 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
     $userAnswers = $body['answers'] ?? []; // Map question_id => selected_index
 
     // Fetch quiz questions
-    $stmt = $pdo->prepare("SELECT id, correct_answer_index FROM ems_quiz_questions WHERE quiz_id = ?");
+    $stmt = $pdo->prepare("SELECT id, correct_answer_index FROM ems_quiz_questions WHERE quiz_id = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quiz_questions`
     $stmt->execute([$quizId]);
     $questions = $stmt->fetchAll();
 
@@ -1290,7 +1311,7 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
 
     // Save attempt
     $feedback = $passed ? 'Chúc mừng bạn đã hoàn thành xuất sắc bài kiểm tra!' : 'Bạn chưa đạt điểm tối thiểu. Vui lòng ôn tập lại.';
-    $ins = $pdo->prepare("INSERT INTO ems_quiz_attempts (quiz_id, user_id, score, passed, feedback, completed_at) VALUES (?, ?, ?, ?, ?, NOW())");
+    $ins = $pdo->prepare("INSERT INTO ems_quiz_attempts (quiz_id, user_id, score, passed, feedback, completed_at) VALUES (?, ?, ?, ?, ?, NOW())"); // Thêm bản ghi mới (INSERT) vào bảng `ems_quiz_attempts`
     $ins->execute([$quizId, $userId, $score, $passed ? 1 : 0, $feedback]);
 
     // Issue certificate if passed
@@ -1299,25 +1320,25 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
         $qrCode = !empty($body['qr_code_url']) ? $body['qr_code_url'] : ("https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($certCode));
 
         // Find course_id
-        $cStmt = $pdo->prepare("SELECT course_id FROM ems_quizzes WHERE id = ?");
+        $cStmt = $pdo->prepare("SELECT course_id FROM ems_quizzes WHERE id = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_quizzes`
         $cStmt->execute([$quizId]);
         $courseId = $cStmt->fetchColumn() ?: 1;
 
         // Check if certificate already exists for this user and course or code
-        $chk = $pdo->prepare("SELECT id FROM ems_certificates WHERE user_id = ? AND course_id = ? LIMIT 1");
+        $chk = $pdo->prepare("SELECT id FROM ems_certificates WHERE user_id = ? AND course_id = ? LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_certificates`
         $chk->execute([$userId, $courseId]);
         $existing = $chk->fetch();
 
         if ($existing) {
-            $upd = $pdo->prepare("UPDATE ems_certificates SET score = ?, certificate_code = ?, issued_at = CURDATE(), qr_code_url = ? WHERE id = ?");
+            $upd = $pdo->prepare("UPDATE ems_certificates SET score = ?, certificate_code = ?, issued_at = CURDATE(), qr_code_url = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_certificates`
             $upd->execute([$score, $certCode, $qrCode, $existing['id']]);
         } else {
-            $cIns = $pdo->prepare("INSERT INTO ems_certificates (user_id, course_id, certificate_code, issued_at, score, qr_code_url) VALUES (?, ?, ?, CURDATE(), ?, ?)");
+            $cIns = $pdo->prepare("INSERT INTO ems_certificates (user_id, course_id, certificate_code, issued_at, score, qr_code_url) VALUES (?, ?, ?, CURDATE(), ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_certificates`
             $cIns->execute([$userId, $courseId, $certCode, $score, $qrCode]);
         }
 
         // Increment course completed_count
-        $pdo->query("UPDATE ems_courses SET completed_count = completed_count + 1 WHERE id = {$courseId}");
+        $pdo->query("UPDATE ems_courses SET completed_count = completed_count + 1 WHERE id = {$courseId}"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_courses`
     }
 
     jsonResponse([
@@ -1331,7 +1352,7 @@ if (preg_match('#^/quizzes/([0-9]+)/attempt$#', $route, $matches) && $method ===
 }
 
 // Helper to call Gemini API (ưu tiên key thật trong .env) + fallback Pollinations
-function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 1600, $allowFallback = true, $jsonResponse = false) {
+function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 1600, $allowFallback = true, $jsonResponse = false) { // Hàm Backend xử lý nghiệp vụ: callOpenAiIntegratedModel()
     global $geminiApiKey, $geminiModel;
     if (!empty($geminiApiKey)) {
         $sysText = '';
@@ -1359,7 +1380,7 @@ function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 
         $models = array_values(array_unique([$geminiModel ?: 'gemini-3.5-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest']));
         foreach ($models as $model) {
             $url = 'https://generativelanguage.googleapis.com/v1beta/models/' . rawurlencode($model) . ':generateContent?key=' . urlencode($geminiApiKey);
-            $ch = curl_init($url);
+            $ch = curl_init($url); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
@@ -1368,7 +1389,7 @@ function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
                 CURLOPT_POSTFIELDS => json_encode($payload, JSON_UNESCAPED_UNICODE),
             ]);
-            $resp = curl_exec($ch);
+            $resp = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
             $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
             if ($code === 200 && $resp) {
@@ -1385,14 +1406,14 @@ function callOpenAiIntegratedModel($messages, $timeout = 20, $maxOutputTokens = 
         'messages' => $messages,
         'model' => 'openai'
     ];
-    $ch = curl_init('https://text.pollinations.ai/');
+    $ch = curl_init('https://text.pollinations.ai/'); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_POST, true);
     curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
     curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json']);
     curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    $resp = curl_exec($ch);
+    $resp = curl_exec($ch); // Gửi yêu cầu HTTP ra dịch vụ tích hợp ngoài (Gemini AI / SePay / VNPAY / OAuth)
     $err = curl_error($ch);
     curl_close($ch);
 
@@ -1407,7 +1428,7 @@ if ($route === '/quizzes/generate-ai' && $method === 'POST') {
     $topicPrompt = trim((string)($body['topic_prompt'] ?? 'Quy tr?nh ph?c v? b?p n??c r?p phim'));
     $courseId = (int)($body['course_id'] ?? 1);
     $questionCount = max(1, min(100, (int)($body['question_count'] ?? 3)));
-    if ($topicPrompt === '') jsonResponse(['status' => 'error', 'message' => 'Vui l?ng nh?p ch? ?? ho?c n?i dung c?n t?o c?u h?i.'], 400);
+    if ($topicPrompt === '') jsonResponse(['status' => 'error', 'message' => 'Vui l?ng nh?p ch? ?? ho?c n?i dung c?n t?o c?u h?i.'], 400); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 
     // Generate in batches so large custom counts do not get cut off by model output limits.
     $generatedQuestions = [];
@@ -1457,7 +1478,7 @@ if ($route === '/quizzes/generate-ai' && $method === 'POST') {
         }
         if ($lastCount !== $batchCount) {
             $completed = count($generatedQuestions) + $lastCount;
-            jsonResponse(['status' => 'error', 'message' => "Gemini generated only {$completed}/{$questionCount} valid questions. The quiz was not saved; please retry or request fewer questions."], 502);
+            jsonResponse(['status' => 'error', 'message' => "Gemini generated only {$completed}/{$questionCount} valid questions. The quiz was not saved; please retry or request fewer questions."], 502); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $generatedQuestions = array_merge($generatedQuestions, $batchQuestions);
         foreach ($batchQuestions as $question) {
@@ -1468,16 +1489,16 @@ if ($route === '/quizzes/generate-ai' && $method === 'POST') {
 
     if (!empty($body['save_to_db'])) {
         $qTitle = "Ki?m Tra Nghi?p V? AI: " . $topicPrompt;
-        $qIns = $pdo->prepare("INSERT INTO ems_quizzes (course_id, title, pass_score, duration_minutes, is_ctkm) VALUES (?, ?, 80, 15, 1)");
+        $qIns = $pdo->prepare("INSERT INTO ems_quizzes (course_id, title, pass_score, duration_minutes, is_ctkm) VALUES (?, ?, 80, 15, 1)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_quizzes`
         $qIns->execute([$courseId, $qTitle]);
         $newQuizId = $pdo->lastInsertId();
-        $itemIns = $pdo->prepare("INSERT INTO ems_quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation) VALUES (?, ?, ?, ?, ?)");
+        $itemIns = $pdo->prepare("INSERT INTO ems_quiz_questions (quiz_id, question_text, options, correct_answer_index, explanation) VALUES (?, ?, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_quiz_questions`
         foreach ($generatedQuestions as $gq) {
             $itemIns->execute([$newQuizId, $gq['question_text'], json_encode($gq['options'], JSON_UNESCAPED_UNICODE), $gq['correct_answer_index'], $gq['explanation']]);
         }
     }
 
-    jsonResponse(['status' => 'success', 'message' => 'Gemini đã tạo đủ câu hỏi thành công.', 'topic' => $topicPrompt, 'ai_powered' => true, 'model' => 'Gemini', 'data' => $generatedQuestions]);
+    jsonResponse(['status' => 'success', 'message' => 'Gemini đã tạo đủ câu hỏi thành công.', 'topic' => $topicPrompt, 'ai_powered' => true, 'model' => 'Gemini', 'data' => $generatedQuestions]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // General AI Chatbot Endpoint (Hỏi gì cũng biết như ChatGPT, hoàn toàn tự động 100%)
@@ -1563,22 +1584,22 @@ if ($route === '/certificates' && $method === 'POST') {
     $qrCode = !empty($body['qr_code_url']) ? $body['qr_code_url'] : ("https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=" . urlencode($certCode));
 
     // Check if certificate exists with certCode or (user_id, course_id)
-    $chk = $pdo->prepare("SELECT id FROM ems_certificates WHERE certificate_code = ? OR (user_id = ? AND course_id = ?) LIMIT 1");
+    $chk = $pdo->prepare("SELECT id FROM ems_certificates WHERE certificate_code = ? OR (user_id = ? AND course_id = ?) LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_certificates`
     $chk->execute([$certCode, $userId, $courseId]);
     $existing = $chk->fetch();
 
     if ($existing) {
-        $upd = $pdo->prepare("UPDATE ems_certificates SET user_id = ?, course_id = ?, score = ?, issued_at = ?, qr_code_url = ?, certificate_code = ? WHERE id = ?");
+        $upd = $pdo->prepare("UPDATE ems_certificates SET user_id = ?, course_id = ?, score = ?, issued_at = ?, qr_code_url = ?, certificate_code = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_certificates`
         $upd->execute([$userId, $courseId, $score, $issuedAt, $qrCode, $certCode, $existing['id']]);
         $certId = (int)$existing['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO ems_certificates (user_id, course_id, certificate_code, issued_at, score, qr_code_url) VALUES (?, ?, ?, ?, ?, ?)");
+        $ins = $pdo->prepare("INSERT INTO ems_certificates (user_id, course_id, certificate_code, issued_at, score, qr_code_url) VALUES (?, ?, ?, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_certificates`
         $ins->execute([$userId, $courseId, $certCode, $issuedAt, $score, $qrCode]);
         $certId = (int)$pdo->lastInsertId();
     }
 
     // Increment completed_count of course
-    $pdo->query("UPDATE ems_courses SET completed_count = completed_count + 1 WHERE id = {$courseId}");
+    $pdo->query("UPDATE ems_courses SET completed_count = completed_count + 1 WHERE id = {$courseId}"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_courses`
 
     jsonResponse([
         'status' => 'success',
@@ -1592,9 +1613,9 @@ if ($route === '/certificates' && $method === 'POST') {
 // UC09, UC10, UC11: SHIFTS & WORK SCHEDULES (ĐĂNG KÝ NGUYỆN VỌNG & XẾP LỊCH AI)
 // ------------------------------------------------------------------------------
 if ($route === '/shifts' && $method === 'GET') {
-    $stmt = $pdo->query("SELECT * FROM ems_shifts ORDER BY id ASC");
+    $stmt = $pdo->query("SELECT * FROM ems_shifts ORDER BY id ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shifts`
     $shifts = $stmt->fetchAll();
-    jsonResponse(['status' => 'success', 'data' => $shifts]);
+    jsonResponse(['status' => 'success', 'data' => $shifts]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // 1. Lấy danh sách nguyện vọng đăng ký ca (UC09, UC11)
@@ -1654,7 +1675,7 @@ if ($route === '/shifts/register' && $method === 'POST') {
     }
 
     // Kiểm tra xem đã đăng ký chưa
-    $chk = $pdo->prepare("SELECT id, status FROM ems_shift_registrations WHERE user_id = ? AND shift_id = ? AND date = ?");
+    $chk = $pdo->prepare("SELECT id, status FROM ems_shift_registrations WHERE user_id = ? AND shift_id = ? AND date = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_registrations`
     $chk->execute([$userId, $shiftId, $date]);
     $existing = $chk->fetch();
 
@@ -1667,7 +1688,7 @@ if ($route === '/shifts/register' && $method === 'POST') {
         ]);
     }
 
-    $stmt = $pdo->prepare("INSERT INTO ems_shift_registrations (user_id, shift_id, date, status) VALUES (?, ?, ?, 'pending')");
+    $stmt = $pdo->prepare("INSERT INTO ems_shift_registrations (user_id, shift_id, date, status) VALUES (?, ?, ?, 'pending')"); // Thêm bản ghi mới (INSERT) vào bảng `ems_shift_registrations`
     $stmt->execute([$userId, $shiftId, $date]);
     $newId = (int)$pdo->lastInsertId();
 
@@ -1695,7 +1716,7 @@ if ($route === '/shifts/register/cancel' && $method === 'POST') {
         ], 403);
     }
 
-    $stmt = $pdo->prepare("DELETE FROM ems_shift_registrations WHERE user_id = ? AND shift_id = ? AND date = ? AND status = 'pending'");
+    $stmt = $pdo->prepare("DELETE FROM ems_shift_registrations WHERE user_id = ? AND shift_id = ? AND date = ? AND status = 'pending'"); // Xóa bản ghi (DELETE) khỏi bảng `ems_shift_registrations`
     $stmt->execute([$userId, $shiftId, $date]);
     $deleted = $stmt->rowCount();
 
@@ -1709,7 +1730,7 @@ if ($route === '/shifts/register/cancel' && $method === 'POST') {
 // Hủy đăng ký theo ID
 if (preg_match('#^/shifts/registrations/([0-9]+)$#', $route, $matches) && $method === 'DELETE') {
     $regId = (int)$matches[1];
-    $stmt = $pdo->prepare("DELETE FROM ems_shift_registrations WHERE id = ?");
+    $stmt = $pdo->prepare("DELETE FROM ems_shift_registrations WHERE id = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_shift_registrations`
     $stmt->execute([$regId]);
 
     jsonResponse([
@@ -1725,16 +1746,16 @@ if (preg_match('#^/shifts/registrations/([0-9]+)/approve$#', $route, $matches) &
     $managerName = $body['manager_name'] ?? 'Phạm Thu Hương (Quản lý Đào tạo)';
 
     // Tìm thông tin đăng ký ca
-    $stmt = $pdo->prepare("SELECT sr.*, u.name as user_name, u.department, s.name as shift_name FROM ems_shift_registrations sr JOIN ems_users u ON sr.user_id = u.id JOIN ems_shifts s ON sr.shift_id = s.id WHERE sr.id = ?");
+    $stmt = $pdo->prepare("SELECT sr.*, u.name as user_name, u.department, s.name as shift_name FROM ems_shift_registrations sr JOIN ems_users u ON sr.user_id = u.id JOIN ems_shifts s ON sr.shift_id = s.id WHERE sr.id = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_registrations`
     $stmt->execute([$regId]);
     $reg = $stmt->fetch();
 
     if (!$reg) {
-        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy nguyện vọng đăng ký ca này.'], 404);
+        jsonResponse(['status' => 'error', 'message' => 'Không tìm thấy nguyện vọng đăng ký ca này.'], 404); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     // Cập nhật trạng thái thành approved
-    $upd = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE id = ?");
+    $upd = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
     $upd->execute([$regId]);
 
     // Gán vị trí trực rạp theo bộ phận nếu chưa có
@@ -1752,10 +1773,10 @@ if (preg_match('#^/shifts/registrations/([0-9]+)/approve$#', $route, $matches) &
 
     // Đưa vào bảng work_schedules (Lịch làm việc chính thức)
     // Xóa lịch cũ của user trong ngày này nếu có
-    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
+    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
     $del->execute([$reg['user_id'], $reg['date']]);
 
-    $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
+    $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_work_schedules`
     $ins->execute([$reg['user_id'], $reg['shift_id'], $reg['date'], $location, $managerName]);
 
     jsonResponse([
@@ -1774,7 +1795,7 @@ if (preg_match('#^/shifts/registrations/([0-9]+)/reject$#', $route, $matches) &&
     $regId = (int)$matches[1];
     $reason = $body['reason'] ?? 'Ca trực đã đủ định biên nhân sự theo quy định rạp.';
 
-    $stmt = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'rejected' WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'rejected' WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
     $stmt->execute([$regId]);
 
     jsonResponse([
@@ -1806,7 +1827,7 @@ if ($route === '/shifts/registrations/approve-all' && $method === 'POST') {
     $approvedCount = 0;
     foreach ($pendingList as $p) {
         // Cập nhật approved
-        $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE id = ?")->execute([$p['id']]);
+        $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE id = ?")->execute([$p['id']]); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
 
         // Vị trí rạp
         $loc = 'Cụm Rạp 1 - Quầy Vé Box Office';
@@ -1815,10 +1836,10 @@ if ($route === '/shifts/registrations/approve-all' && $method === 'POST') {
         elseif (str_contains($p['department'], 'Vé')) $loc = 'Cụm Rạp 1 - Quầy Vé Box Office';
 
         // Ghi vào work_schedules
-        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
+        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
         $del->execute([$p['user_id'], $p['date']]);
 
-        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
+        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_work_schedules`
         $ins->execute([$p['user_id'], $p['shift_id'], $p['date'], $loc, $managerName]);
         $approvedCount++;
     }
@@ -1881,8 +1902,8 @@ if ($route === '/shifts/auto-schedule' && $method === 'POST') {
 
     $seed = (int)($body['seed'] ?? ($body['iteration'] ?? time()));
 
-    $users = $pdo->query("SELECT id, name, staff_code, department FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY id ASC")->fetchAll();
-    $shifts = $pdo->query("SELECT id, name, code FROM ems_shifts ORDER BY id ASC")->fetchAll();
+    $users = $pdo->query("SELECT id, name, staff_code, department FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY id ASC")->fetchAll(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
+    $shifts = $pdo->query("SELECT id, name, code FROM ems_shifts ORDER BY id ASC")->fetchAll(); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shifts`
     $shiftsById = [];
     foreach ($shifts as $s) {
         $shiftsById[$s['id']] = $s;
@@ -1912,10 +1933,10 @@ if ($route === '/shifts/auto-schedule' && $method === 'POST') {
         'Phòng Máy Chiếu & Kỹ Thuật IMAX'
     ];
 
-    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
-    $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
-    $updApproved = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?");
-    $updRejected = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'rejected' WHERE user_id = ? AND shift_id != ? AND date = ?");
+    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
+    $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_work_schedules`
+    $updApproved = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
+    $updRejected = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'rejected' WHERE user_id = ? AND shift_id != ? AND date = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
 
     $allCreatedSchedules = [];
     $totalMatchedCount = 0;
@@ -1926,7 +1947,7 @@ if ($route === '/shifts/auto-schedule' && $method === 'POST') {
 
     foreach ($datesToSchedule as $dayIndex => $targetDate) {
         // Lấy toàn bộ nguyện vọng đăng ký vào ngày này
-        $regStmt = $pdo->prepare("SELECT user_id, shift_id FROM ems_shift_registrations WHERE date = ?");
+        $regStmt = $pdo->prepare("SELECT user_id, shift_id FROM ems_shift_registrations WHERE date = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_registrations`
         $regStmt->execute([$targetDate]);
         $registrations = $regStmt->fetchAll();
 
@@ -2045,16 +2066,16 @@ if ($route === '/schedules/assign' && $method === 'POST') {
     $managerName = $body['manager_name'] ?? 'Quản lý Phạm Thu Hương (Đã Tinh Chỉnh Thủ Công)';
 
     // Xóa lịch cũ của user trong ngày này nếu có (chống trùng ca)
-    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
+    $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
     $del->execute([$userId, $date]);
 
     if ($shiftId > 0) {
-        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
+        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_work_schedules`
         $ins->execute([$userId, $shiftId, $date, $location, $managerName]);
         $newId = (int)$pdo->lastInsertId();
 
         // Đồng thời cập nhật đăng ký ca thành approved
-        $upd = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?");
+        $upd = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
         $upd->execute([$userId, $shiftId, $date]);
 
         jsonResponse([
@@ -2078,14 +2099,14 @@ if ($route === '/schedules/delete' && $method === 'POST') {
     $id = isset($body['id']) ? (int)str_replace('sch-', '', (string)$body['id']) : null;
 
     if ($id) {
-        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE id = ?");
+        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE id = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
         $del->execute([$id]);
     } elseif ($date && $userId) {
-        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
+        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
         $del->execute([$userId, $date]);
     }
 
-    jsonResponse(['status' => 'success', 'message' => 'Đã hủy ca phân công!']);
+    jsonResponse(['status' => 'success', 'message' => 'Đã hủy ca phân công!']); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // 6. Quản lý Xuất bản / Lưu Lịch làm việc Chính thức (UC11 -> UC10)
@@ -2096,20 +2117,20 @@ if ($route === '/schedules/publish' && $method === 'POST') {
     $managerName = $body['manager_name'] ?? 'Phạm Thu Hương (Quản lý Đào tạo & Nhân sự)';
 
     if (!empty($replaceDates)) {
-        $delDate = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
+        $delDate = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
         foreach ($replaceDates as $rd) {
             if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$rd)) {
                 $delDate->execute([(string)$rd]);
             }
         }
     } elseif ($targetDate) {
-        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?");
+        $del = $pdo->prepare("DELETE FROM ems_work_schedules WHERE date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
         $del->execute([$targetDate]);
     }
 
     if (!empty($schedules) && is_array($schedules)) {
-        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)");
-        $updApproved = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?");
+        $ins = $pdo->prepare("INSERT INTO ems_work_schedules (user_id, shift_id, date, location, status, assigned_by) VALUES (?, ?, ?, ?, 'assigned', ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_work_schedules`
+        $updApproved = $pdo->prepare("UPDATE ems_shift_registrations SET status = 'approved' WHERE user_id = ? AND shift_id = ? AND date = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_shift_registrations`
 
         foreach ($schedules as $s) {
             $uid = (int)($s['user_id'] ?? str_replace('usr-', '', $s['userId'] ?? '2'));
@@ -2119,7 +2140,7 @@ if ($route === '/schedules/publish' && $method === 'POST') {
 
             // Xóa lịch cũ trùng ngày của user nếu chưa xóa theo targetDate/replace_dates
             if (!$targetDate && empty($replaceDates)) {
-                $delUser = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?");
+                $delUser = $pdo->prepare("DELETE FROM ems_work_schedules WHERE user_id = ? AND date = ?"); // Xóa bản ghi (DELETE) khỏi bảng `ems_work_schedules`
                 $delUser->execute([$uid, $sDate]);
             }
 
@@ -2161,16 +2182,16 @@ if ($route === '/attendances' && $method === 'POST') {
     $note = $body['note'] ?? '';
 
     // Check if record exists for this user and date
-    $stmt = $pdo->prepare("SELECT id FROM ems_attendances WHERE user_id = ? AND date = ?");
+    $stmt = $pdo->prepare("SELECT id FROM ems_attendances WHERE user_id = ? AND date = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
     $stmt->execute([$userId, $date]);
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $up = $pdo->prepare("UPDATE ems_attendances SET check_in = COALESCE(?, check_in), check_out = ?, status = ?, hours_worked = ?, note = ? WHERE id = ?");
+        $up = $pdo->prepare("UPDATE ems_attendances SET check_in = COALESCE(?, check_in), check_out = ?, status = ?, hours_worked = ?, note = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_attendances`
         $up->execute([$checkIn, $checkOut, $status, $hoursWorked, $note, $existing['id']]);
         $recordId = $existing['id'];
     } else {
-        $ins = $pdo->prepare("INSERT INTO ems_attendances (user_id, date, check_in, check_out, status, hours_worked, note) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $ins = $pdo->prepare("INSERT INTO ems_attendances (user_id, date, check_in, check_out, status, hours_worked, note) VALUES (?, ?, ?, ?, ?, ?, ?)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_attendances`
         $ins->execute([$userId, $date, $checkIn, $checkOut, $status, $hoursWorked, $note]);
         $recordId = $pdo->lastInsertId();
     }
@@ -2188,12 +2209,12 @@ if ($route === '/attendances/check-in' && $method === 'POST') {
     $date = date('Y-m-d');
 
     // Check if record exists for today
-    $stmt = $pdo->prepare("SELECT id, check_in FROM ems_attendances WHERE user_id = ? AND date = ?");
+    $stmt = $pdo->prepare("SELECT id, check_in FROM ems_attendances WHERE user_id = ? AND date = ?"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
     $stmt->execute([$userId, $date]);
     $existing = $stmt->fetch();
 
     if ($existing) {
-        $up = $pdo->prepare("UPDATE ems_attendances SET check_out = ?, hours_worked = 8.0 WHERE id = ?");
+        $up = $pdo->prepare("UPDATE ems_attendances SET check_out = ?, hours_worked = 8.0 WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_attendances`
         $up->execute([$time, $existing['id']]);
         jsonResponse([
             'status' => 'success',
@@ -2201,7 +2222,7 @@ if ($route === '/attendances/check-in' && $method === 'POST') {
             'message' => "Điểm danh Check-Out ca làm thành công lúc {$time}!"
         ]);
     } else {
-        $ins = $pdo->prepare("INSERT INTO ems_attendances (user_id, date, check_in, status, hours_worked) VALUES (?, ?, ?, 'on_time', 8.0)");
+        $ins = $pdo->prepare("INSERT INTO ems_attendances (user_id, date, check_in, status, hours_worked) VALUES (?, ?, ?, 'on_time', 8.0)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_attendances`
         $ins->execute([$userId, $date, $time]);
         jsonResponse([
             'status' => 'success',
@@ -2234,7 +2255,7 @@ if ($route === '/attendance-exceptions' && $method === 'POST') {
     $targetDate = $body['target_date'] ?? date('Y-m-d');
     $proof = $body['proof_image'] ?? null;
 
-    $stmt = $pdo->prepare("INSERT INTO ems_attendance_exceptions (user_id, type, type_title, reason, target_date, proof_image, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')");
+    $stmt = $pdo->prepare("INSERT INTO ems_attendance_exceptions (user_id, type, type_title, reason, target_date, proof_image, status) VALUES (?, ?, ?, ?, ?, ?, 'pending')"); // Thêm bản ghi mới (INSERT) vào bảng `ems_attendance_exceptions`
     $stmt->execute([$userId, $type, $typeTitle, $reason, $targetDate, $proof]);
 
     jsonResponse([
@@ -2251,7 +2272,7 @@ if (preg_match('#^/attendance-exceptions/([0-9]+)/action$#', $route, $matches) &
     $reviewer = $body['reviewer'] ?? 'Phạm Thu Hương (Manager)';
     $comment = $body['comment'] ?? ($action === 'approved' ? 'Chấp thuận đơn.' : 'Từ chối đơn.');
 
-    $stmt = $pdo->prepare("UPDATE ems_attendance_exceptions SET status = ?, reviewed_by = ?, review_comment = ? WHERE id = ?");
+    $stmt = $pdo->prepare("UPDATE ems_attendance_exceptions SET status = ?, reviewed_by = ?, review_comment = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_attendance_exceptions`
     $stmt->execute([$action, $reviewer, $comment, $id]);
 
     jsonResponse([
@@ -2263,7 +2284,7 @@ if (preg_match('#^/attendance-exceptions/([0-9]+)/action$#', $route, $matches) &
 // ------------------------------------------------------------------------------
 // PAYROLL SYNC (EMS MANAGER <-> AURORA_DB <-> TMS ACCOUNTING)
 // ------------------------------------------------------------------------------
-function emsEnsureMonthlyPayrollsTable($pdo) {
+function emsEnsureMonthlyPayrollsTable($pdo) { // Hàm Backend xử lý nghiệp vụ: emsEnsureMonthlyPayrollsTable()
     $pdo->exec("CREATE TABLE IF NOT EXISTS ems_monthly_payrolls (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         month_key VARCHAR(7) NOT NULL,
@@ -2298,14 +2319,14 @@ if ($route === '/payrolls' && $method === 'GET') {
     emsEnsureUserBankColumns($pdo);
     $month = isset($_GET['month']) ? trim((string)$_GET['month']) : date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
-    $stmt = $pdo->prepare("SELECT * FROM ems_monthly_payrolls WHERE month_key = ? ORDER BY user_name ASC");
+    $stmt = $pdo->prepare("SELECT * FROM ems_monthly_payrolls WHERE month_key = ? ORDER BY user_name ASC"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_monthly_payrolls`
     $stmt->execute([$month]);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     $usersById = [];
     $usersByCode = [];
     try {
-        foreach ($pdo->query("SELECT id, staff_code, phone, bank_name, bank_account_no, bank_account_name FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        foreach ($pdo->query("SELECT id, staff_code, phone, bank_name, bank_account_no, bank_account_name FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) { // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             $usersById[(string)(int)$u['id']] = $u;
             if (!empty($u['staff_code'])) $usersByCode[trim((string)$u['staff_code'])] = $u;
             if (!empty($u['phone'])) $usersByCode[trim((string)$u['phone'])] = $u;
@@ -2324,7 +2345,7 @@ if ($route === '/payrolls' && $method === 'GET') {
     }
     unset($r);
 
-    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $rows]);
+    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $rows]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/payrolls/sync' && $method === 'POST') {
@@ -2334,7 +2355,7 @@ if ($route === '/payrolls/sync' && $method === 'POST') {
         $items = isset($body['items']) && is_array($body['items']) ? $body['items'] : [];
         $submittedBy = isset($body['submitted_by']) ? trim((string)$body['submitted_by']) : 'Quản lý EMS';
         if (!preg_match('/^\d{4}-\d{2}$/', $month) || count($items) === 0) {
-            jsonResponse(['status' => 'error', 'message' => 'Dữ liệu bảng lương không hợp lệ.'], 422);
+            jsonResponse(['status' => 'error', 'message' => 'Dữ liệu bảng lương không hợp lệ.'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
         }
         $now = date('Y-m-d H:i:s');
         $sql = "INSERT INTO ems_monthly_payrolls (
@@ -2367,12 +2388,14 @@ if ($route === '/payrolls/sync' && $method === 'POST') {
         // Chuẩn hóa user_id về id thật trong ems_users (tránh trùng dòng do id tạm trên trình duyệt)
         $dbUsersById = [];
         $dbUsersByCode = [];
-        foreach ($pdo->query("SELECT id, name, staff_code, phone FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        foreach ($pdo->query("SELECT id, name, staff_code, phone FROM ems_users")->fetchAll(PDO::FETCH_ASSOC) as $u) { // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
             $dbUsersById[(string)(int)$u['id']] = $u;
             if (!empty($u['staff_code'])) $dbUsersByCode[trim((string)$u['staff_code'])] = $u;
             if (!empty($u['phone'])) $dbUsersByCode[trim((string)$u['phone'])] = $u;
         }
-        $cleanupStmt = $pdo->prepare("DELETE FROM ems_monthly_payrolls WHERE month_key = ? AND staff_code = ? AND user_id <> ? AND status <> 'paid'");
+        $cleanupStmt = $pdo->prepare("DELETE FROM ems_monthly_payrolls WHERE month_key = ? AND staff_code = ? AND user_id <> ? AND status <> 'paid'"); // Xóa bản ghi (DELETE) khỏi bảng `ems_monthly_payrolls`
+        // Dọn các dòng lương rác từ tài khoản ảo cũ "Nhân Viên (SĐT)" chưa chi trả
+        $pdo->prepare("DELETE FROM ems_monthly_payrolls WHERE month_key = ? AND user_name LIKE 'Nhân Viên (%' AND status <> 'paid'")->execute([$month]); // Xóa bản ghi (DELETE) khỏi bảng `ems_monthly_payrolls`
         $processedNet = [];
 
         foreach ($items as $it) {
@@ -2382,6 +2405,9 @@ if ($route === '/payrolls/sync' && $method === 'POST') {
             $rawUid = preg_replace('/^usr-/', '', $uid);
             $dbUser = isset($dbUsersById[$rawUid]) ? $dbUsersById[$rawUid] : ($sc !== '' && isset($dbUsersByCode[$sc]) ? $dbUsersByCode[$sc] : null);
             $userName = (string)($it['userName'] ?? '');
+            if (!$dbUser && preg_match('/^Nhân\s*Viên\s*\(/iu', trim($userName))) {
+                continue;
+            }
             if ($dbUser) {
                 $uid = 'usr-' . (int)$dbUser['id'];
                 $sc = trim((string)($dbUser['staff_code'] ?: $dbUser['phone'] ?: $sc));
@@ -2419,16 +2445,16 @@ if ($route === '/payrolls/sync' && $method === 'POST') {
             }
             $count++;
         }
-        jsonResponse(['status' => 'success', 'synced' => $count, 'month' => $month]);
+        jsonResponse(['status' => 'success', 'synced' => $count, 'month' => $month]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     } catch (\Throwable $e) {
-        jsonResponse(['status' => 'error', 'message' => 'Lỗi đồng bộ bảng lương MySQL: ' . $e->getMessage()], 500);
+        jsonResponse(['status' => 'error', 'message' => 'Lỗi đồng bộ bảng lương MySQL: ' . $e->getMessage()], 500); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 }
 
 // ------------------------------------------------------------------------------
 // MONTHLY SHIFT PLANNER: GATE, AVAILABILITIES & SWAPS (Đồng bộ MySQL aurora_db)
 // ------------------------------------------------------------------------------
-function emsEnsurePlannerTables($pdo) {
+function emsEnsurePlannerTables($pdo) { // Hàm Backend xử lý nghiệp vụ: emsEnsurePlannerTables()
     $pdo->exec("CREATE TABLE IF NOT EXISTS ems_planner_settings (
         setting_key VARCHAR(64) PRIMARY KEY,
         setting_value VARCHAR(255) NOT NULL,
@@ -2471,25 +2497,25 @@ function emsEnsurePlannerTables($pdo) {
 
 if ($route === '/planner/gate' && $method === 'GET') {
     emsEnsurePlannerTables($pdo);
-    $stmt = $pdo->prepare("SELECT setting_value FROM ems_planner_settings WHERE setting_key = 'registration_gate_status' LIMIT 1");
+    $stmt = $pdo->prepare("SELECT setting_value FROM ems_planner_settings WHERE setting_key = 'registration_gate_status' LIMIT 1"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_planner_settings`
     $stmt->execute();
     $val = $stmt->fetchColumn();
     $status = $val === 'locked' ? 'locked' : 'open';
-    jsonResponse(['status' => 'success', 'gate' => $status]);
+    jsonResponse(['status' => 'success', 'gate' => $status]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/planner/gate' && $method === 'POST') {
     emsEnsurePlannerTables($pdo);
     $gate = (($body['gate'] ?? 'open') === 'locked') ? 'locked' : 'open';
     $now = date('Y-m-d H:i:s');
-    $stmt = $pdo->prepare("INSERT INTO ems_planner_settings (setting_key, setting_value, updated_at) VALUES ('registration_gate_status', ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)");
+    $stmt = $pdo->prepare("INSERT INTO ems_planner_settings (setting_key, setting_value, updated_at) VALUES ('registration_gate_status', ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)"); // Thêm bản ghi mới (INSERT) vào bảng `ems_planner_settings`
     $stmt->execute([$gate, $now]);
-    jsonResponse(['status' => 'success', 'gate' => $gate]);
+    jsonResponse(['status' => 'success', 'gate' => $gate]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/planner/availabilities' && $method === 'GET') {
     emsEnsurePlannerTables($pdo);
-    $rows = $pdo->query("SELECT user_id, user_name, month_key, weekly_json, blocked_dates_json, updated_at FROM ems_shift_availabilities ORDER BY month_key DESC, user_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $pdo->query("SELECT user_id, user_name, month_key, weekly_json, blocked_dates_json, updated_at FROM ems_shift_availabilities ORDER BY month_key DESC, user_name ASC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_availabilities`
     $data = array_map(function($r) {
         return [
             'userId' => $r['user_id'],
@@ -2500,7 +2526,7 @@ if ($route === '/planner/availabilities' && $method === 'GET') {
             'updatedAt' => $r['updated_at'],
         ];
     }, $rows);
-    jsonResponse(['status' => 'success', 'data' => $data]);
+    jsonResponse(['status' => 'success', 'data' => $data]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/planner/availabilities' && $method === 'POST') {
@@ -2512,7 +2538,7 @@ if ($route === '/planner/availabilities' && $method === 'POST') {
     $blocked = isset($body['blockedDates']) && is_array($body['blockedDates']) ? $body['blockedDates'] : [];
 
     if ($userId === '' || !preg_match('/^\d{4}-\d{2}$/', $month)) {
-        jsonResponse(['status' => 'error', 'message' => 'Thiếu mã nhân viên hoặc tháng không hợp lệ.'], 422);
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu mã nhân viên hoặc tháng không hợp lệ.'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 
     $now = date('Y-m-d H:i:s');
@@ -2531,12 +2557,12 @@ if ($route === '/planner/availabilities' && $method === 'POST') {
         json_encode(array_values($blocked), JSON_UNESCAPED_UNICODE),
         $now,
     ]);
-    jsonResponse(['status' => 'success', 'updatedAt' => $now]);
+    jsonResponse(['status' => 'success', 'updatedAt' => $now]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/planner/swaps' && $method === 'GET') {
     emsEnsurePlannerTables($pdo);
-    $rows = $pdo->query("SELECT * FROM ems_shift_swaps ORDER BY created_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
+    $rows = $pdo->query("SELECT * FROM ems_shift_swaps ORDER BY created_at DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_shift_swaps`
     $data = array_map(function($r) {
         return [
             'id' => $r['swap_key'],
@@ -2556,7 +2582,7 @@ if ($route === '/planner/swaps' && $method === 'GET') {
             'createdAt' => $r['created_at'],
         ];
     }, $rows);
-    jsonResponse(['status' => 'success', 'data' => $data]);
+    jsonResponse(['status' => 'success', 'data' => $data]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/planner/swaps' && $method === 'POST') {
@@ -2566,7 +2592,7 @@ if ($route === '/planner/swaps' && $method === 'POST') {
     $shiftId = trim((string)($body['shiftId'] ?? ''));
     $fromUserId = trim((string)($body['fromUserId'] ?? ''));
     if ($swapKey === '' || $date === '' || $shiftId === '' || $fromUserId === '') {
-        jsonResponse(['status' => 'error', 'message' => 'Thiếu thông tin yêu cầu đổi ca.'], 422);
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu thông tin yêu cầu đổi ca.'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $now = date('Y-m-d H:i:s');
     $createdAt = !empty($body['createdAt']) ? date('Y-m-d H:i:s', strtotime((string)$body['createdAt'])) : $now;
@@ -2603,13 +2629,13 @@ if ($route === '/planner/swaps' && $method === 'POST') {
         $createdAt,
         $now,
     ]);
-    jsonResponse(['status' => 'success', 'id' => $swapKey]);
+    jsonResponse(['status' => 'success', 'id' => $swapKey]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // ------------------------------------------------------------------------------
 // INTERNAL CHAT MESSAGES (Đồng bộ MySQL aurora_db)
 // ------------------------------------------------------------------------------
-function emsEnsureChatTable($pdo) {
+function emsEnsureChatTable($pdo) { // Hàm Backend xử lý nghiệp vụ: emsEnsureChatTable()
     $pdo->exec("CREATE TABLE IF NOT EXISTS ems_chat_messages (
         id INT AUTO_INCREMENT PRIMARY KEY,
         msg_key VARCHAR(80) NOT NULL UNIQUE,
@@ -2626,13 +2652,13 @@ function emsEnsureChatTable($pdo) {
 
 if ($route === '/chat/messages' && $method === 'GET') {
     emsEnsureChatTable($pdo);
-    $rows = $pdo->query("SELECT payload_json FROM ems_chat_messages ORDER BY created_at ASC, id ASC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+    $rows = $pdo->query("SELECT payload_json FROM ems_chat_messages ORDER BY created_at ASC, id ASC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_chat_messages`
     $data = [];
     foreach ($rows as $raw) {
         $decoded = json_decode($raw, true);
         if (is_array($decoded)) $data[] = $decoded;
     }
-    jsonResponse(['status' => 'success', 'data' => $data]);
+    jsonResponse(['status' => 'success', 'data' => $data]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/chat/messages' && $method === 'POST') {
@@ -2641,7 +2667,7 @@ if ($route === '/chat/messages' && $method === 'POST') {
     $threadId = trim((string)($body['threadStaffId'] ?? ''));
     $senderId = trim((string)($body['senderId'] ?? ''));
     if ($msgKey === '' || $threadId === '' || $senderId === '') {
-        jsonResponse(['status' => 'error', 'message' => 'Thiếu dữ liệu tin nhắn.'], 422);
+        jsonResponse(['status' => 'error', 'message' => 'Thiếu dữ liệu tin nhắn.'], 422); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
     $now = date('Y-m-d H:i:s');
     $createdAt = !empty($body['createdAt']) ? date('Y-m-d H:i:s', strtotime((string)$body['createdAt'])) : $now;
@@ -2660,7 +2686,7 @@ if ($route === '/chat/messages' && $method === 'POST') {
         $createdAt,
         $now,
     ]);
-    jsonResponse(['status' => 'success', 'id' => $msgKey]);
+    jsonResponse(['status' => 'success', 'id' => $msgKey]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // ------------------------------------------------------------------------------
@@ -2701,7 +2727,7 @@ if ($route === '/integrations/live-promotions' && $method === 'GET') {
         // Kiểm tra CTKM nào đã được Quản lý Đào tạo soạn bài học trong ems_courses
         $courseTitles = [];
         try {
-            foreach ($pdo->query("SELECT id, title FROM ems_courses")->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+            foreach ($pdo->query("SELECT id, title FROM ems_courses")->fetchAll(PDO::FETCH_ASSOC) as $cr) { // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_courses`
                 $courseTitles[] = ['id' => (int)$cr['id'], 'title' => mb_strtolower((string)$cr['title'], 'UTF-8')];
             }
         } catch (\Throwable $e) {}
@@ -2722,20 +2748,20 @@ if ($route === '/integrations/live-promotions' && $method === 'GET') {
         }
         unset($r);
 
-        jsonResponse(['status' => 'success', 'data' => $rows]);
+        jsonResponse(['status' => 'success', 'data' => $rows]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     } catch (\Throwable $e) {
-        jsonResponse(['status' => 'success', 'data' => []]);
+        jsonResponse(['status' => 'success', 'data' => []]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
     }
 }
 
 // ------------------------------------------------------------------------------
 // KPI RANKING: TỔNG HỢP CHUYÊN CẦN (EMS) + ĐÀO TẠO (EMS) + DOANH SỐ (POS)
 // ------------------------------------------------------------------------------
-function emsComputeKpiRanking($pdo, $month) {
-    $staffRows = $pdo->query("SELECT id, staff_code, name, department, avatar, phone, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC);
+function emsComputeKpiRanking($pdo, $month) { // Hàm Backend xử lý nghiệp vụ: emsComputeKpiRanking()
+    $staffRows = $pdo->query("SELECT id, staff_code, name, department, avatar, phone, performance_score FROM ems_users WHERE role = 'staff' AND status = 'active' ORDER BY name ASC")->fetchAll(PDO::FETCH_ASSOC); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_users`
 
     // 1. Chấm công trong tháng (fallback sang toàn bộ nếu tháng chọn chưa có bản ghi)
-    $attStmt = $pdo->prepare("SELECT user_id, COUNT(*) AS total_shifts, SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) AS late_count, SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent_count, COALESCE(SUM(hours_worked), 0) AS total_hours FROM ems_attendances WHERE DATE_FORMAT(date, '%Y-%m') = ? GROUP BY user_id");
+    $attStmt = $pdo->prepare("SELECT user_id, COUNT(*) AS total_shifts, SUM(CASE WHEN status = 'late' THEN 1 ELSE 0 END) AS late_count, SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END) AS absent_count, COALESCE(SUM(hours_worked), 0) AS total_hours FROM ems_attendances WHERE DATE_FORMAT(date, '%Y-%m') = ? GROUP BY user_id"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
     $attStmt->execute([$month]);
     $attMap = [];
     foreach ($attStmt->fetchAll(PDO::FETCH_ASSOC) as $a) {
@@ -2745,7 +2771,7 @@ function emsComputeKpiRanking($pdo, $month) {
     // 2. Chứng chỉ đạt được
     $certMap = [];
     try {
-        foreach ($pdo->query("SELECT user_id, COUNT(*) AS cert_count FROM ems_certificates GROUP BY user_id") as $c) {
+        foreach ($pdo->query("SELECT user_id, COUNT(*) AS cert_count FROM ems_certificates GROUP BY user_id") as $c) { // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_certificates`
             $certMap[(int)$c['user_id']] = (int)$c['cert_count'];
         }
     } catch (\Throwable $e) {}
@@ -2830,18 +2856,18 @@ if ($route === '/kpi/ranking' && $method === 'GET') {
     $month = isset($_GET['month']) ? trim((string)$_GET['month']) : date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
     $ranking = emsComputeKpiRanking($pdo, $month);
-    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $ranking]);
+    jsonResponse(['status' => 'success', 'month' => $month, 'data' => $ranking]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/kpi/sync-scores' && $method === 'POST') {
     $month = isset($body['month']) ? trim((string)$body['month']) : date('Y-m');
     if (!preg_match('/^\d{4}-\d{2}$/', $month)) $month = date('Y-m');
     $ranking = emsComputeKpiRanking($pdo, $month);
-    $upd = $pdo->prepare("UPDATE ems_users SET performance_score = ? WHERE id = ?");
+    $upd = $pdo->prepare("UPDATE ems_users SET performance_score = ? WHERE id = ?"); // Cập nhật dữ liệu (UPDATE) trên bảng `ems_users`
     foreach ($ranking as $r) {
         $upd->execute([$r['totalScore'], $r['numericId']]);
     }
-    jsonResponse(['status' => 'success', 'month' => $month, 'updated' => count($ranking), 'data' => $ranking]);
+    jsonResponse(['status' => 'success', 'month' => $month, 'updated' => count($ranking), 'data' => $ranking]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/kpi/ai-review' && $method === 'POST') {
@@ -2866,7 +2892,7 @@ if ($route === '/kpi/ai-review' && $method === 'POST') {
         $topName = $top5[0]['name'] ?? 'nhân sự dẫn đầu';
         $aiText = "• Ghi nhận thành tích nổi bật của {$topName} cùng nhóm dẫn đầu KPI kỳ {$month}.\n• Cần theo sát nhóm nhân sự có ít chứng chỉ đào tạo và nhắc nhở hoàn thành bài thi SOP.\n• Khuyến khích nhóm bán vé/bắp nước đẩy mạnh combo để tăng điểm doanh số POS.";
     }
-    jsonResponse(['status' => 'success', 'month' => $month, 'review' => $aiText]);
+    jsonResponse(['status' => 'success', 'month' => $month, 'review' => $aiText]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/ai/payroll-audit' && $method === 'POST') {
@@ -2886,7 +2912,7 @@ if ($route === '/ai/payroll-audit' && $method === 'POST') {
     if (!$review) {
         $review = "• Tổng quỹ lương {$monthName}: " . number_format($totalFund, 0, ',', '.') . "đ cho {$totalEmployees} nhân sự ({$totalHours}h).\n• Tổng phạt đi muộn: " . number_format($totalPenalties, 0, ',', '.') . "đ.\n• Số liệu hợp lệ, Quản lý có thể chốt và gửi sang Kế toán TMS.";
     }
-    jsonResponse(['status' => 'success', 'audit' => $review]);
+    jsonResponse(['status' => 'success', 'audit' => $review]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/ai/exception-advice' && $method === 'POST') {
@@ -2901,10 +2927,10 @@ if ($route === '/ai/exception-advice' && $method === 'POST') {
     $excCount30 = 0;
     if ($userId > 0) {
         try {
-            $s1 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendances WHERE user_id=? AND status='late' AND date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)");
+            $s1 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendances WHERE user_id=? AND status='late' AND date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendances`
             $s1->execute([$userId]);
             $lateCount30 = (int)$s1->fetchColumn();
-            $s2 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendance_exceptions WHERE user_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)");
+            $s2 = $pdo->prepare("SELECT COUNT(*) FROM ems_attendance_exceptions WHERE user_id=? AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY)"); // Truy vấn đọc dữ liệu (SELECT) từ bảng `ems_attendance_exceptions`
             $s2->execute([$userId]);
             $excCount30 = (int)$s2->fetchColumn();
         } catch (\Throwable $e) {}
@@ -2920,7 +2946,7 @@ if ($route === '/ai/exception-advice' && $method === 'POST') {
         $rec = $hasProof ? 'NÊN DUYỆT' : 'CẦN XÁC MINH THÊM';
         $advice = "• Khuyến nghị: **{$rec}** ({$proofTxt}, 30 ngày qua đi muộn {$lateCount30} lần).\n• Lý do: \"{$reason}\".\n• Phản hồi mẫu: Đã tiếp nhận giải trình ngày {$targetDate}, Quản lý sẽ cập nhật trạng thái miễn trừ cho bạn.";
     }
-    jsonResponse(['status' => 'success', 'advice' => $advice]);
+    jsonResponse(['status' => 'success', 'advice' => $advice]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 if ($route === '/ai/chat-draft' && $method === 'POST') {
@@ -2945,7 +2971,7 @@ if ($route === '/ai/chat-draft' && $method === 'POST') {
             ? 'Chào cả nhà, mọi người kiểm tra lịch trực tuần này và nhớ check-in đúng giờ nhé!'
             : 'Dạ em chào chị quản lý, em xin phép trao đổi nhanh về lịch ca trực của em ạ.';
     }
-    jsonResponse(['status' => 'success', 'draft' => trim($draft, "\" \n\r")]);
+    jsonResponse(['status' => 'success', 'draft' => trim($draft, "\" \n\r")]); // Trả kết quả định dạng JSON về cho giao diện Frontend hiển thị
 }
 
 // Route not found
